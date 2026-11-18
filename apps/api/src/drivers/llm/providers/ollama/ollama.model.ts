@@ -1,8 +1,9 @@
 import { Driver } from "#src/core/manifest/driver.js";
 import { LLMCapability } from "@snipet/shared/core";
-import type { LLMModel } from "@snipet/shared/core";
 
 import { ollamaClient, ollamaOptionsSchema, toLlmError } from "./ollama.client.js";
+
+import type { LLMModel } from "@snipet/shared/core";
 
 import type { ModelDriver } from "#src/core/llm/driver.js";
 import type { OllamaOptions } from "./ollama.client.js";
@@ -17,6 +18,7 @@ const CAPABILITIES: Record<string, LLMCapability> = {
   tools: LLMCapability.TOOLS,
   vision: LLMCapability.VISION,
   embedding: LLMCapability.EMBEDDING,
+  decision: LLMCapability.DECISION,
 };
 
 export function toLlmModel(name: string, show: OllamaShow): LLMModel {

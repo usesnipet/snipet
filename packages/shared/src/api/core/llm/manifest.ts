@@ -11,6 +11,8 @@ export const llmManifestSchema = baseManifestSchema.extend({
     models: driverSchema,
     /** generate + stream */
     chat: driverSchema.optional(),
+    /** Typed decisions (System One): probabilities per question instead of text. */
+    decision: driverSchema.optional(),
     healthCheck: driverSchema.optional(),
   }),
 });

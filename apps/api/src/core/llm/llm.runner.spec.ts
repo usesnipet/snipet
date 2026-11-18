@@ -71,6 +71,7 @@ const runner = new LLMRunner(
       fake("ok"),
     ],
     models: [],
+    decision: [],
     healthCheck: [],
   }),
 );
@@ -112,7 +113,10 @@ describe("LLMRunner", () => {
   });
 
   it("rethrows errors that aren't an LLMError without failing over", async () => {
-    const boom = new LLMRunner(llms, new LLMDriverRegistry({ chat: [crash("boom")], models: [], healthCheck: [] }));
+    const boom = new LLMRunner(
+      llms,
+      new LLMDriverRegistry({ chat: [crash("boom")], models: [], decision: [], healthCheck: [] }),
+    );
     await expect(boom.generate(run("boom/m", "ok/m"))).rejects.toThrow("crash");
   });
 
@@ -132,7 +136,10 @@ describe("LLMRunner", () => {
         }
       },
     };
-    const slow = new LLMRunner(llms, new LLMDriverRegistry({ chat: [driver], models: [], healthCheck: [] }));
+    const slow = new LLMRunner(
+      llms,
+      new LLMDriverRegistry({ chat: [driver], models: [], decision: [], healthCheck: [] }),
+    );
     for await (const event of slow.stream(run("slow/m"))) if (event.event === LLMStreamEventType.TEXT_DELTA) break;
     expect(closed).toBe(true);
   });

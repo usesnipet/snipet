@@ -45,6 +45,15 @@
         "temperature": "{{ connection.temperature }}"
       }
     },
+    "decision": {
+      "driver": "typesafe",
+      "options": {
+        "url": "{{ connection.baseUrl || \"https://openrouter.ai/api/v1\" }}/systemone",
+        "headers": {
+          "Authorization": "Bearer {{ connection.apiKey }}"
+        }
+      }
+    },
     "healthCheck": {
       "driver": "http",
       "options": {

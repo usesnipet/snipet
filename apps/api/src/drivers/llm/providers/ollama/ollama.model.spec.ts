@@ -18,6 +18,10 @@ describe("ollama toLlmModel", () => {
     });
   });
 
+  it("maps decision models", () => {
+    expect(toLlmModel("laya:latest", { capabilities: ["decision"] }).capabilities).toEqual([LLMCapability.DECISION]);
+  });
+
   it("defaults when show has no data", () => {
     expect(toLlmModel("x", {})).toMatchObject({ capabilities: [], contextWindow: 0 });
   });

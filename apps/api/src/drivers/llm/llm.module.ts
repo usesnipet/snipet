@@ -11,6 +11,7 @@ import { OllamaChatDriver } from "./providers/ollama/ollama.chat.js";
 import { OllamaModelDriver } from "./providers/ollama/ollama.model.js";
 import { OpenAiChatDriver } from "./providers/openai/openai.chat.js";
 import { OpenAiModelDriver } from "./providers/openai/openai.model.js";
+import { TypeSafeDecisionDriver } from "./providers/typesafe/typesafe.decision.js";
 import { StaticModelDriver } from "./providers/static/static.model.js";
 
 @Module({
@@ -20,6 +21,7 @@ import { StaticModelDriver } from "./providers/static/static.model.js";
       useFactory: () =>
         new LLMDriverRegistry({
           chat: [new OpenAiChatDriver(), new OllamaChatDriver()],
+          decision: [new TypeSafeDecisionDriver()],
           models: [new StaticModelDriver(), new OpenAiModelDriver(), new OllamaModelDriver()],
           healthCheck: [new HttpHealthCheckDriver()],
         }),

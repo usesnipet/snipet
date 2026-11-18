@@ -72,6 +72,15 @@
         "think": "{{ connection.think }}"
       }
     },
+    "decision": {
+      "driver": "typesafe",
+      "options": {
+        "url": "{{ connection.baseUrl }}/v1/systemone",
+        "headers": {
+          "Authorization": "Bearer {{ connection.apiKey }}"
+        }
+      }
+    },
     "healthCheck": {
       "driver": "http",
       "options": {

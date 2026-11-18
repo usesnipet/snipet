@@ -1,0 +1,72 @@
+{
+  "key": "typesafe",
+  "name": "TypeSafe",
+  "icon": "https://typesafe.ai/favicon.ico",
+  "description": "TypeSafe serves Jev, a decision model that answers typed questions with probabilities instead of generating text.",
+  "connection": {
+    "type": "object",
+    "properties": {
+      "apiKey": {
+        "type": "string",
+        "secret": true,
+        "format": "password",
+        "title": "API key",
+        "description": "TypeSafe API key, from console.typesafe.ai/keys."
+      },
+      "baseUrl": {
+        "type": "string",
+        "title": "Base URL",
+        "description": "Optional override, defaults to https://api.typesafe.ai."
+      }
+    },
+    "required": ["apiKey"]
+  },
+  "capabilities": {
+    "models": {
+      "driver": "static",
+      "options": {
+        "models": [
+          {
+            "key": "jev-latest",
+            "name": "Jev (latest)",
+            "description": "Alias for the current Jev release.",
+            "capabilities": ["decision", "vision"],
+            "contextWindow": 64000
+          },
+          {
+            "key": "jev-1.14.0",
+            "name": "Jev 1.14",
+            "description": "Choice, score, yes/no and box questions over text and images.",
+            "capabilities": ["decision", "vision"],
+            "contextWindow": 64000
+          },
+          {
+            "key": "jev-1.13.0",
+            "name": "Jev 1.13",
+            "description": "Choice, score and yes/no questions over text and images.",
+            "capabilities": ["decision", "vision"],
+            "contextWindow": 64000
+          }
+        ]
+      }
+    },
+    "decision": {
+      "driver": "typesafe",
+      "options": {
+        "url": "{{ connection.baseUrl || \"https://api.typesafe.ai\" }}/v1/systemone",
+        "headers": {
+          "Authorization": "Bearer {{ connection.apiKey }}"
+        }
+      }
+    },
+    "healthCheck": {
+      "driver": "http",
+      "options": {
+        "url": "{{ connection.baseUrl || \"https://api.typesafe.ai\" }}/v1/models",
+        "headers": {
+          "Authorization": "Bearer {{ connection.apiKey }}"
+        }
+      }
+    }
+  }
+}

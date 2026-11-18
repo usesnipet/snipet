@@ -5,6 +5,7 @@ export enum LLMCapability {
   VISION = "vision",
   TOOLS = "tools",
   EMBEDDING = "embedding",
+  DECISION = "decision",
 }
 export const llmCapabilitySchema = z.enum(LLMCapability);
 

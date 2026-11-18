@@ -1,6 +1,14 @@
 import type { BaseDriver } from "#src/core/manifest/driver.js";
 import type { HealthCheckDriver } from "#src/core/manifest/health-check.js";
-import type { LLMMessage, LLMModel, LLMResponse, LLMStreamEvent, LLMTool } from "@snipet/shared/core";
+import type {
+  LLMDecisionRequest,
+  LLMDecisionResponse,
+  LLMMessage,
+  LLMModel,
+  LLMResponse,
+  LLMStreamEvent,
+  LLMTool,
+} from "@snipet/shared/core";
 
 export interface ModelDriver<Opts = unknown> extends BaseDriver<Opts> {
   listModels(options: Opts): Promise<LLMModel[]>;
@@ -23,9 +31,19 @@ export interface ChatDriver<Opts = unknown> extends BaseDriver<Opts> {
   stream(req: ChatRequest, options: Opts): AsyncGenerator<ChatStreamEvent>;
 }
 
+export interface DecisionRequest extends LLMDecisionRequest {
+  model: string;
+  signal?: AbortSignal;
+}
+
+export interface DecisionDriver<Opts = unknown> extends BaseDriver<Opts> {
+  decide(req: DecisionRequest, options: Opts): Promise<LLMDecisionResponse>;
+}
+
 /** Driver per capability, keyed by the manifest field that names it. */
 export type LLMDrivers = {
   models: ModelDriver;
   chat: ChatDriver;
+  decision: DecisionDriver;
   healthCheck: HealthCheckDriver;
 };
