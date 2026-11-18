@@ -1,12 +1,19 @@
-import { LLMFinishReason, LLMMessagePartType, LLMRole, LLMStreamEventType } from "@snipet/shared/core";
+import { LLMDecisionType, LLMFinishReason, LLMMessagePartType, LLMRole, LLMStreamEventType } from "@snipet/shared/core";
 
 import { FailoverError, LLMError, LLMErrorCode, llmProviderError } from "./errors.js";
 import { LLMDriverRegistry } from "./llm.registry.js";
 import { LLMRunner } from "./llm.runner.js";
 
-import type { ChatDriver, ChatStreamEvent } from "./driver.js";
+import type { ChatDriver, ChatStreamEvent, DecisionDriver } from "./driver.js";
 import type { LLMManifestRegistry } from "./llm.registry.js";
-import type { LLMManifest, LLMResponse, LLMStreamEvent, LLMTarget } from "@snipet/shared/core";
+import type {
+  LLMDecisionRequest,
+  LLMDecisionResponse,
+  LLMManifest,
+  LLMResponse,
+  LLMStreamEvent,
+  LLMTarget,
+} from "@snipet/shared/core";
 
 const reply = (text: string): LLMResponse => ({
   message: { role: LLMRole.ASSISTANT, parts: [{ type: LLMMessagePartType.TEXT, text }] },
@@ -33,6 +40,21 @@ function fake(key: string, error?: LLMError): ChatDriver {
   };
 }
 
+const decision = (model: string): LLMDecisionResponse => ({
+  model,
+  answers: { urgent: { type: LLMDecisionType.NOUL, noul: 0.9 } },
+  usage: { inputTokens: 1, outputTokens: 0 },
+});
+
+/** A decision driver that fails with `error` (if set) or answers with the requested model. */
+function fakeDecider(key: string, error?: LLMError): DecisionDriver {
+  return {
+    key,
+    validateOptions: (o) => o,
+    decide: (req) => (error ? Promise.reject(error) : Promise.resolve(decision(req.model))),
+  };
+}
+
 /** A chat driver that fails with a plain Error, which is not an LLMError. */
 function crash(key: string): ChatDriver {
   return {
@@ -46,7 +68,7 @@ function crash(key: string): ChatDriver {
   };
 }
 
-// Each llm "x" uses chat driver "x"; "nochat" has none; "gone" has no manifest.
+// Each llm "x" uses chat and decision driver "x"; "nochat" has neither; "gone" has no manifest.
 const llms = {
   find: (key: string) =>
     key === "gone"
@@ -55,7 +77,7 @@ const llms = {
           key,
           capabilities: {
             models: { driver: "static", options: {} },
-            ...(key !== "nochat" && { chat: { driver: key, options: {} } }),
+            ...(key !== "nochat" && { chat: { driver: key, options: {} }, decision: { driver: key, options: {} } }),
           },
         } as LLMManifest),
 } as unknown as LLMManifestRegistry;
@@ -71,7 +93,10 @@ const runner = new LLMRunner(
       fake("ok"),
     ],
     models: [],
-    decision: [],
+    decision: [
+      fakeDecider("limited", llmProviderError(LLMErrorCode.RATE_LIMIT, new Error("slow down"))),
+      fakeDecider("ok"),
+    ],
     healthCheck: [],
   }),
 );
@@ -110,6 +135,15 @@ describe("LLMRunner", () => {
     await expect(runner.generate(run("nochat/m", "ok/m"))).resolves.toEqual(reply("ok"));
     await expect(runner.generate(run("limited/m"))).rejects.toBeInstanceOf(FailoverError);
     await expect(runner.generate(run("nochat/m"))).rejects.toBeInstanceOf(FailoverError);
+  });
+
+  it("decides through the first target that answers", async () => {
+    const { targets } = run("limited/m", "nochat/m", "ok/jev");
+    const questions: LLMDecisionRequest["questions"] = {
+      urgent: { type: LLMDecisionType.NOUL, instructions: "Urgent?" },
+    };
+    await expect(runner.decide({ targets, state: "prod is down", questions })).resolves.toEqual(decision("jev"));
+    await expect(runner.decide({ ...run("limited/m"), state: "s", questions })).rejects.toBeInstanceOf(FailoverError);
   });
 
   it("rethrows errors that aren't an LLMError without failing over", async () => {

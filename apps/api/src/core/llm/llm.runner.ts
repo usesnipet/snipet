@@ -1,4 +1,6 @@
 import {
+  LLMDecisionRequest,
+  LLMDecisionResponse,
   LLMMessage,
   LLMMessagePart,
   LLMMessagePartType,
@@ -22,9 +24,14 @@ export interface RunInput {
   signal?: AbortSignal;
 }
 
+export interface DecideInput extends LLMDecisionRequest {
+  targets: LLMTarget[];
+  signal?: AbortSignal;
+}
+
 /**
- * Runs a conversation against an ordered list of targets, failing over to
- * the next one on any LLMError.
+ * Runs a conversation or a decision against an ordered list of targets,
+ * failing over to the next one on any LLMError.
  */
 export class LLMRunner {
   constructor(
@@ -32,14 +39,33 @@ export class LLMRunner {
     private readonly llmDriversRegistry: LLMDriverRegistry,
   ) {}
 
-  async generate({ targets, messages, tools, signal }: RunInput): Promise<LLMResponse> {
+  generate({ targets, messages, tools, signal }: RunInput): Promise<LLMResponse> {
+    return this.failover(targets, signal, (target) => {
+      const { driver, options } = this.resolve(target, "chat");
+      return driver.generate({ model: target.model, messages, tools, signal }, options);
+    });
+  }
+
+  /** Asks the targets' decision models the questions, failing over like generate. */
+  decide({ targets, signal, ...decision }: DecideInput): Promise<LLMDecisionResponse> {
+    return this.failover(targets, signal, (target) => {
+      const { driver, options } = this.resolve(target, "decision");
+      return driver.decide({ ...decision, model: target.model, signal }, options);
+    });
+  }
+
+  /** Runs `attempt` per target until one succeeds; only an LLMError moves on to the next. */
+  private async failover<T>(
+    targets: LLMTarget[],
+    signal: AbortSignal | undefined,
+    attempt: (target: LLMTarget) => Promise<T>,
+  ): Promise<T> {
     if (targets.length === 0) throw new LLMError(LLMErrorCode.BAD_REQUEST, "no targets");
     const attempts: FailoverError["attempts"] = [];
     for (const target of targets) {
       signal?.throwIfAborted();
       try {
-        const { driver, request, options } = this.resolve(target, messages, tools, signal);
-        return await driver.generate(request, options);
+        return await attempt(target);
       } catch (error) {
         if (!(error instanceof LLMError)) throw error;
         attempts.push({ model: target.model, error });
@@ -62,8 +88,9 @@ export class LLMRunner {
       let first: IteratorResult<LLMStreamEvent>;
       let connectionId: string;
       try {
-        const { driver, request, options, ...resolved } = this.resolve(target, messages, tools, signal);
+        const { driver, options, ...resolved } = this.resolve(target, "chat");
         connectionId = resolved.connectionId;
+        const request: ChatRequest = { model: target.model, messages, tools, signal };
         iterator = driver.stream(request, options)[Symbol.asyncIterator]();
         first = await iterator.next();
       } catch (error) {
@@ -102,17 +129,15 @@ export class LLMRunner {
   }
 
   /**
-   * The target's chat driver with its options. Throws an LLMError, so the
-   * caller fails over, when the target can't be used.
+   * The target's driver for `capability` with its options. Throws an
+   * LLMError, so the caller fails over, when the target can't be used.
    */
-  private resolve(target: LLMTarget, messages: LLMMessage[], tools: LLMTool[] | undefined, signal?: AbortSignal) {
+  private resolve<K extends "chat" | "decision">(target: LLMTarget, capability: K) {
     if ("error" in target) throw new LLMError(LLMErrorCode.BAD_REQUEST, target.error);
     const llmManifest = this.llmManifestsRegistry.find(target.llm);
     if (!llmManifest) throw new LLMError(LLMErrorCode.LLM_NOT_FOUND, `llm "${target.llm}" not found`);
-    const chat = this.llmDriversRegistry.resolve(llmManifest, "chat", target.connection);
-    if (!chat) throw new LLMError(LLMErrorCode.BAD_REQUEST, `"${target.llm}" does not support chat`);
-
-    const request: ChatRequest = { model: target.model, messages, tools, signal };
-    return { driver: chat.driver, options: chat.options, request, connectionId: target.connectionId };
+    const resolved = this.llmDriversRegistry.resolve(llmManifest, capability, target.connection);
+    if (!resolved) throw new LLMError(LLMErrorCode.BAD_REQUEST, `"${target.llm}" does not support ${capability}`);
+    return { ...resolved, connectionId: target.connectionId };
   }
 }
