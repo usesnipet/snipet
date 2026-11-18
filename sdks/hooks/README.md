@@ -54,5 +54,26 @@ app.post("/hooks", async (req, res, next) => {
 
 ## Authentication
 
-The `http` driver sends the headers set in the plugin's options with every request. Put a secret there (for example
-`authorization: Bearer <token>`) and check it before calling the handler.
+Set `secret` in the plugin's `http` driver options (from a connection field marked `secret: true`) and the driver signs
+every request:
+
+```json
+{ "driver": "http", "options": { "url": "{{ connection.url }}/hooks", "secret": "{{ connection.signingSecret }}" } }
+```
+
+- `x-snipet-timestamp`: Unix time, in seconds.
+- `x-snipet-signature`: `sha256=` and the hex HMAC-SHA256 of `<timestamp>.<raw body>`, keyed with the secret.
+
+`createHookHandler(handlers, { secret })` answers requests without a valid signature with 401. On servers that parse
+JSON, check the raw body before calling `handleHook`:
+
+```ts
+import { verifyHookSignature } from "@snipet/hooks";
+
+if (!(await verifyHookSignature(secret, req.rawBody, req.headers))) return res.status(401).end();
+```
+
+A signature older than `toleranceSeconds` (default 300) fails, so a captured request can't be replayed later.
+
+Without a secret, the driver still sends the headers set in its options: a static `authorization: Bearer <token>` works
+too, checked by your server before calling the handler.

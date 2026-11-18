@@ -1,5 +1,6 @@
 import { AgentRunStatus } from "@snipet/shared";
-import { HookAction, HookName } from "@snipet/shared/core";
+import { HOOK_SIGNATURE_HEADER, HOOK_TIMESTAMP_HEADER, HookAction, HookName } from "@snipet/shared/core";
+import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 
 import type { HookContext } from "#src/core/plugin/driver.js";
@@ -25,12 +26,12 @@ const context = { signal: new AbortController().signal } as HookContext;
 
 /** A fake service answering every request with status and body; resolves its url and the requests it got. */
 async function serve(status: number, body: unknown) {
-  const received: { headers: Record<string, unknown>; body: unknown }[] = [];
+  const received: { headers: Record<string, unknown>; raw: string; body: unknown }[] = [];
   const server = createServer((request, response) => {
     let raw = "";
     request.on("data", (chunk: Buffer) => (raw += chunk.toString()));
     request.on("end", () => {
-      received.push({ headers: request.headers, body: JSON.parse(raw) });
+      received.push({ headers: request.headers, raw, body: JSON.parse(raw) });
       response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     });
   });
@@ -49,8 +50,36 @@ describe("HttpHooksDriver", () => {
       const options = driver.validateOptions({ url: service.url, headers: { authorization: "Bearer k" } });
       await expect(driver.handle(event, options, context)).resolves.toEqual(reply);
       expect(service.received).toEqual([
-        { headers: expect.objectContaining({ authorization: "Bearer k" }) as unknown, body: event },
+        expect.objectContaining({
+          headers: expect.objectContaining({ authorization: "Bearer k" }) as unknown,
+          body: event,
+        }),
       ]);
+      expect(service.received[0].headers).not.toHaveProperty(HOOK_SIGNATURE_HEADER);
+    } finally {
+      service.close();
+    }
+  });
+
+  it("signs the body with the secret over the timestamp", async () => {
+    const service = await serve(200, { action: HookAction.CONTINUE });
+    try {
+      await driver.handle(event, driver.validateOptions({ url: service.url, secret: "s3cret" }), context);
+      const [{ headers, raw }] = service.received;
+      const timestamp = headers[HOOK_TIMESTAMP_HEADER] as string;
+      expect(Math.abs(Number(timestamp) - Date.now() / 1000)).toBeLessThan(5);
+      const expected = createHmac("sha256", "s3cret").update(`${timestamp}.${raw}`).digest("hex");
+      expect(headers[HOOK_SIGNATURE_HEADER]).toBe(`sha256=${expected}`);
+    } finally {
+      service.close();
+    }
+  });
+
+  it("leaves the request unsigned when the secret rendered empty", async () => {
+    const service = await serve(200, { action: HookAction.CONTINUE });
+    try {
+      await driver.handle(event, driver.validateOptions({ url: service.url, secret: "" }), context);
+      expect(service.received[0].headers).not.toHaveProperty(HOOK_SIGNATURE_HEADER);
     } finally {
       service.close();
     }
