@@ -13,21 +13,9 @@ import { RunStore } from "#src/core/store/run.store.js";
 import { UsageStore } from "#src/core/store/usage.store.js";
 import { LLMModule } from "#src/drivers/llm/llm.module.js";
 import { PluginModule } from "#src/drivers/plugin/plugin.module.js";
-import { AgentRun } from "#src/modules/agent-run/agent-run.entity.js";
-import { AgentMessage } from "#src/modules/agent-session/agent-message.entity.js";
-import { LlmConnection } from "#src/modules/llm-connection/llm-connection.entity.js";
-import { PluginConnection } from "#src/modules/plugin-connection/plugin-connection.entity.js";
-import { UsageRecord } from "#src/modules/usage/usage-record.entity.js";
-import { PluginConnectionModule } from "#src/modules/plugin-connection/plugin-connection.module.js";
-import { UsageModule } from "#src/modules/usage/usage.module.js";
 import { Logger, Module } from "@nestjs/common";
-import { TypeOrmModule } from "@nestjs/typeorm";
 
-import { DatabaseLLMConnectionStore } from "./stores/llm-connection.store.js";
-import { DatabaseMessageStore } from "./stores/message.store.js";
-import { DatabasePluginConnectionStore } from "./stores/plugin-connection.store.js";
-import { DatabaseRunStore } from "./stores/run.store.js";
-import { DatabaseUsageStore } from "./stores/usage.store.js";
+import { StoresModule } from "./stores/stores.module.js";
 
 /**
  * Builds the core for the application: its stores on the database, its
@@ -35,20 +23,9 @@ import { DatabaseUsageStore } from "./stores/usage.store.js";
  * factories build them. Only what the modules use is exported.
  */
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([AgentRun, AgentMessage, PluginConnection, LlmConnection, UsageRecord]),
-    LLMModule,
-    PluginModule,
-    PluginConnectionModule,
-    UsageModule,
-  ],
+  imports: [LLMModule, PluginModule, StoresModule],
   providers: [
     RunEvents,
-    { provide: MessageStore, useClass: DatabaseMessageStore },
-    { provide: RunStore, useClass: DatabaseRunStore },
-    { provide: UsageStore, useClass: DatabaseUsageStore },
-    { provide: PluginConnectionStore, useClass: DatabasePluginConnectionStore },
-    { provide: LLMConnectionStore, useClass: DatabaseLLMConnectionStore },
     {
       provide: HistoryResolver,
       useFactory: (messages: MessageStore) => new HistoryResolver(messages),
@@ -107,6 +84,6 @@ import { DatabaseUsageStore } from "./stores/usage.store.js";
       ],
     },
   ],
-  exports: [AgentRunner, RunEvents],
+  exports: [AgentRunner, RunEvents, StoresModule],
 })
 export class CoreModule {}

@@ -103,6 +103,20 @@ const envSchema = z
     STORAGE_S3_SECRET_ACCESS_KEY: z.string().optional(),
     STORAGE_S3_FORCE_PATH_STYLE: z.stringbool().default(false),
 
+    // Agent memory. With mem0: pgvector in MEMORY_MEM0_DATABASE_URL (defaults to
+    // DATABASE_URL); one Mem0 provider (openai, ollama, ...) serves the embedder
+    // and the LLM; empty model, key and URL take the provider's defaults.
+    // Unset MEMORY_MEM0_EMBEDDING_DIMS probes the embedder once at startup.
+    MEMORY_ENABLED: z.stringbool().default(false),
+    MEMORY_PROVIDER: z.enum(["mem0"]).default("mem0"),
+    MEMORY_MEM0_PROVIDER: z.string().default("openai"),
+    MEMORY_MEM0_API_KEY: z.string().optional(),
+    MEMORY_MEM0_URL: z.string().optional(),
+    MEMORY_MEM0_EMBEDDER_MODEL: z.string().optional(),
+    MEMORY_MEM0_LLM_MODEL: z.string().optional(),
+    MEMORY_MEM0_DATABASE_URL: z.string().optional(),
+    MEMORY_MEM0_EMBEDDING_DIMS: z.coerce.number().int().positive().optional(),
+
     // Origins allowed to call the API from a browser (the widget's host pages),
     // comma-separated; "*" allows any. Unset disables CORS.
     CORS_ORIGINS: z
@@ -145,7 +159,13 @@ const envSchema = z
   })
   .transform((e) => {
     const publicUrl = e.PUBLIC_URL ?? `http://localhost:${e.PORT}`;
-    return { ...e, PUBLIC_URL: publicUrl, WEB_URL: e.WEB_URL ?? publicUrl };
+    return {
+      ...e,
+      PUBLIC_URL: publicUrl,
+      WEB_URL: e.WEB_URL ?? publicUrl,
+      // Unset, Mem0's pgvector would fall back to its own defaults and create a vector_store database.
+      MEMORY_MEM0_DATABASE_URL: e.MEMORY_MEM0_DATABASE_URL ?? e.DATABASE_URL,
+    };
   });
 
 export const env = envSchema.parse(process.env);

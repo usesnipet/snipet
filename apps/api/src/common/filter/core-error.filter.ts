@@ -8,6 +8,7 @@ const STATUS: Record<CoreErrorCode | LLMErrorCode, HttpStatus> = {
   [CoreErrorCode.INVALID_JSON_SCHEMA]: HttpStatus.BAD_REQUEST,
   [CoreErrorCode.INVALID_DRIVER_OPTIONS]: HttpStatus.BAD_REQUEST,
   [CoreErrorCode.NOT_FOUND]: HttpStatus.NOT_FOUND,
+  [CoreErrorCode.MEMORY_DISABLED]: HttpStatus.SERVICE_UNAVAILABLE,
   [LLMErrorCode.MODEL_NOT_FOUND]: HttpStatus.NOT_FOUND,
   [LLMErrorCode.LLM_NOT_FOUND]: HttpStatus.NOT_FOUND,
   [LLMErrorCode.CONNECTION_NOT_FOUND]: HttpStatus.NOT_FOUND,

@@ -39,4 +39,7 @@ export class AgentSession extends BaseEntity implements AgentSessionContract {
 
   @Column({ length: 255 })
   title: string;
+
+  @Column({ type: "int", default: 0 })
+  memoryCursor: number;
 }

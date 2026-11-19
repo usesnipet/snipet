@@ -4,6 +4,7 @@ export enum CoreErrorCode {
   INVALID_JSON_SCHEMA = "INVALID_JSON_SCHEMA",
   NOT_FOUND = "NOT_FOUND",
   INVALID_DRIVER_OPTIONS = "INVALID_DRIVER_OPTIONS",
+  MEMORY_DISABLED = "MEMORY_DISABLED",
 }
 
 /** What an error carries besides its message: `details` is public, `cause` is private. */
