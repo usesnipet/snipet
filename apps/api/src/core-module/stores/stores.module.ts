@@ -1,4 +1,3 @@
-import { RunEvents } from "#src/core/run/run.events.js";
 import { LLMConnectionStore } from "#src/core/store/llm-connection.store.js";
 import { MemoryStore } from "#src/core/store/memory.store.js";
 import { MessageStore } from "#src/core/store/message.store.js";
@@ -34,7 +33,6 @@ import { DatabaseUsageStore } from "./usage.store.js";
     TypeOrmModule.forFeature([AgentRun, AgentMessage, PluginConnection, LlmConnection, UsageRecord]),
   ],
   providers: [
-    RunEvents,
     { provide: MessageStore, useClass: DatabaseMessageStore },
     { provide: RunStore, useClass: DatabaseRunStore },
     { provide: UsageStore, useClass: DatabaseUsageStore },
