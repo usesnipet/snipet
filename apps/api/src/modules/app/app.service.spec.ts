@@ -1,6 +1,6 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
-import { LayeredCache, MemoryStore } from "#src/infra/cache/index.js";
+import { LayeredCache, InMemoryCacheStore } from "#src/infra/cache/index.js";
 import { JwtService } from "@nestjs/jwt";
 import { createAppSchema, issueAppTokenSchema } from "@snipet/shared";
 
@@ -10,7 +10,7 @@ import type { AppTokenPayload } from "@snipet/shared";
 import type { EntityManager } from "typeorm";
 import type { App } from "./app.entity.js";
 /** A real in-memory cache, fresh per service so tests don't share entries. */
-const memoryCache = () => new LayeredCache([new MemoryStore({ sweepMs: 0 })]);
+const memoryCache = () => new LayeredCache([new InMemoryCacheStore({ sweepMs: 0 })]);
 
 const ctx = AppContext.create("test");
 

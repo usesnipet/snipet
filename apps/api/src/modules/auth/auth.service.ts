@@ -2,10 +2,10 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { InjectRepository } from "@nestjs/typeorm";
 import { compare } from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
-import { IsNull, Repository } from "typeorm";
+import { BaseService } from "@snipet/server-common";
+import { EntityManager, IsNull, Repository } from "typeorm";
 
 import { User } from "../user/user.entity.js";
 import { UserService } from "../user/user.service.js";
@@ -23,12 +23,19 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 const DUMMY_HASH = "$2b$10$iAUNUSSZXAaWjiua2JVePebu/Y89bK0ftvKbhFFWk/jjafAjD5.ee";
 
 @Injectable()
-export class AuthService {
+export class AuthService extends BaseService<AppContext> {
   constructor(
+    protected readonly manager: EntityManager,
     private readonly users: UserService,
     private readonly jwt: JwtService,
-    @InjectRepository(RefreshToken) private readonly refreshTokens: Repository<RefreshToken>,
-  ) {}
+  ) {
+    super(manager);
+  }
+
+  /** The refresh_tokens repository, inside ctx's transaction when there is one. */
+  private refreshTokenRepo(ctx: AppContext): Repository<RefreshToken> {
+    return this.repositoryOf(ctx, RefreshToken);
+  }
 
   async login(ctx: AppContext, dto: Login): Promise<AuthResponse> {
     const user = await this.users.findByUsernameWithPassword(ctx, dto.username);
@@ -39,11 +46,11 @@ export class AuthService {
 
   /** Trades a valid refresh token for a new pair and revokes the old one. */
   async refresh(ctx: AppContext, token: string): Promise<AuthResponse> {
-    const record = await this.refreshTokens.findOneBy({ hash: hashToken(token), revokedAt: IsNull() });
+    const record = await this.refreshTokenRepo(ctx).findOneBy({ hash: hashToken(token), revokedAt: IsNull() });
     if (!record || record.expiresAt < new Date()) throw new UnauthorizedException("invalid refresh token");
 
     // Conditional revoke: of two concurrent refreshes with the same token, only one wins.
-    const { affected } = await this.refreshTokens.update(
+    const { affected } = await this.refreshTokenRepo(ctx).update(
       { id: record.id, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
@@ -53,8 +60,8 @@ export class AuthService {
   }
 
   /** Revokes the refresh token. Idempotent: an unknown or already revoked token is not an error. */
-  async logout(_: AppContext, token: string): Promise<void> {
-    await this.refreshTokens.update({ hash: hashToken(token), revokedAt: IsNull() }, { revokedAt: new Date() });
+  async logout(ctx: AppContext, token: string): Promise<void> {
+    await this.refreshTokenRepo(ctx).update({ hash: hashToken(token), revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
   me(ctx: AppContext): Promise<User> {
@@ -72,16 +79,16 @@ export class AuthService {
       throw new UnauthorizedException("current password is incorrect");
     }
     await this.users.setPassword(ctx, userId, dto.newPassword);
-    await this.refreshTokens.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.refreshTokenRepo(ctx).update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
-  private async issueTokens(_: AppContext, user: User): Promise<AuthResponse> {
+  private async issueTokens(ctx: AppContext, user: User): Promise<AuthResponse> {
     const payload: AccessTokenPayload = { sub: user.id, role: user.role, name: user.name };
     const accessToken = await this.jwt.signAsync(payload, { expiresIn: env.JWT_EXPIRES_IN_SECONDS });
 
     const refreshToken = randomBytes(32).toString("base64url");
     const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000);
-    await this.refreshTokens.insert({
+    await this.refreshTokenRepo(ctx).insert({
       userId: user.id,
       hash: hashToken(refreshToken),
       expiresAt: refreshExpiresAt,

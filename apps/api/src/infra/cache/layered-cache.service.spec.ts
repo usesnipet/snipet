@@ -3,7 +3,7 @@ import { Logger } from "@nestjs/common";
 
 import { CacheStore } from "./cache.types.js";
 import { LayeredCache } from "./layered-cache.service.js";
-import { MemoryStore } from "./memory.store.js";
+import { InMemoryCacheStore } from "./in-memory-cache.store.js";
 
 /** A mock resolving to `value`; `never` so it fits any CacheStore method, generic ones included. */
 const resolves = (value?: unknown) => jest.fn(() => Promise.resolve(value)) as never;
@@ -16,13 +16,13 @@ function stubStore(overrides: Partial<CacheStore> = {}): CacheStore {
 }
 
 describe("LayeredCache", () => {
-  let fast: MemoryStore;
-  let slow: MemoryStore;
+  let fast: InMemoryCacheStore;
+  let slow: InMemoryCacheStore;
   let cache: LayeredCache;
 
   beforeEach(() => {
-    fast = new MemoryStore({ sweepMs: 0 });
-    slow = new MemoryStore({ sweepMs: 0 });
+    fast = new InMemoryCacheStore({ sweepMs: 0 });
+    slow = new InMemoryCacheStore({ sweepMs: 0 });
     cache = new LayeredCache([fast, slow]);
   });
 
@@ -60,7 +60,7 @@ describe("LayeredCache", () => {
     });
 
     it("backfills every layer faster than the one that hit", async () => {
-      const mid = new MemoryStore({ sweepMs: 0 });
+      const mid = new InMemoryCacheStore({ sweepMs: 0 });
       const three = new LayeredCache([fast, mid, slow]);
       slow.set("user", 1);
 

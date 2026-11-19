@@ -1,10 +1,10 @@
 import { jest } from "@jest/globals";
-import { MemoryStore } from "./memory.store.js";
+import { InMemoryCacheStore } from "./in-memory-cache.store.js";
 
-describe("MemoryStore", () => {
+describe("InMemoryCacheStore", () => {
   describe("get", () => {
     it("returns undefined when the key is missing", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
 
       expect(await store.get("missing")).toBeUndefined();
 
@@ -12,7 +12,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns the stored value when the key is present", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1);
 
       expect(await store.get("key")).toBe(1);
@@ -21,7 +21,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns the value when the TTL has not expired yet", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1, 1000);
 
       expect(await store.get("key")).toBe(1);
@@ -30,7 +30,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns undefined when the key is expired", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1, 10);
 
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -41,7 +41,7 @@ describe("MemoryStore", () => {
     });
 
     it("marks the key as most-recently-used so a later set evicts a different key", async () => {
-      const store = new MemoryStore({ sweepMs: 0, lruSize: 2 });
+      const store = new InMemoryCacheStore({ sweepMs: 0, lruSize: 2 });
       store.set("a", 1);
       store.set("b", 2);
       await store.get("a");
@@ -55,7 +55,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns a clone so mutating the result does not corrupt the cache", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", { n: 1 });
 
       const first = store.get<{ n: number }>("key");
@@ -67,7 +67,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns the same reference when useClone is false", async () => {
-      const store = new MemoryStore({ sweepMs: 0, useClone: false });
+      const store = new InMemoryCacheStore({ sweepMs: 0, useClone: false });
       store.set("key", { n: 1 });
 
       const first = store.get<{ n: number }>("key");
@@ -81,7 +81,7 @@ describe("MemoryStore", () => {
 
   describe("set", () => {
     it("should store a value that can be retrieved by its key", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1);
 
       expect(await store.get("key")).toBe(1);
@@ -90,7 +90,7 @@ describe("MemoryStore", () => {
     });
 
     it("should replace the value of an already existing key", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1);
       store.set("key", 2);
 
@@ -100,7 +100,7 @@ describe("MemoryStore", () => {
     });
 
     it("should remove the oldest entry when the LRU size is exceeded", async () => {
-      const store = new MemoryStore({
+      const store = new InMemoryCacheStore({
         sweepMs: 0,
         lruSize: 2,
       });
@@ -116,7 +116,7 @@ describe("MemoryStore", () => {
     });
 
     it("should apply the default ttlMs when set receives none", async () => {
-      const store = new MemoryStore({ sweepMs: 0, ttlMs: 10 });
+      const store = new InMemoryCacheStore({ sweepMs: 0, ttlMs: 10 });
       store.set("key", 1);
 
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -129,7 +129,7 @@ describe("MemoryStore", () => {
 
   describe("del", () => {
     it("removes an existing key", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1);
 
       store.del("key");
@@ -140,7 +140,7 @@ describe("MemoryStore", () => {
     });
 
     it("is a no-op when the key is missing", () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
 
       expect(store.del("missing")).toBeUndefined();
 
@@ -150,7 +150,7 @@ describe("MemoryStore", () => {
 
   describe("ttl", () => {
     it("returns undefined when the key is missing", () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
 
       expect(store.ttl("missing")).toBeUndefined();
 
@@ -158,7 +158,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns undefined when the entry has no expiry", () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1);
 
       expect(store.ttl("key")).toBeUndefined();
@@ -167,7 +167,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns the remaining time-to-live in ms", () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1, 1000);
 
       const remaining = store.ttl("key");
@@ -179,7 +179,7 @@ describe("MemoryStore", () => {
     });
 
     it("returns undefined when the entry has already expired", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1, 10);
 
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -192,7 +192,7 @@ describe("MemoryStore", () => {
 
   describe("dispose", () => {
     it("clears all entries", async () => {
-      const store = new MemoryStore({ sweepMs: 0 });
+      const store = new InMemoryCacheStore({ sweepMs: 0 });
       store.set("key", 1);
 
       store.dispose();
@@ -211,7 +211,7 @@ describe("MemoryStore", () => {
     });
 
     it("removes expired entries on the sweep interval", async () => {
-      const store = new MemoryStore({ sweepMs: 1000 });
+      const store = new InMemoryCacheStore({ sweepMs: 1000 });
       store.set("key", 1, 50);
 
       await jest.advanceTimersByTimeAsync(1000);

@@ -15,6 +15,7 @@ import { LLMModule } from "#src/drivers/llm/llm.module.js";
 import { PluginModule } from "#src/drivers/plugin/plugin.module.js";
 import { Logger, Module } from "@nestjs/common";
 
+import { factoryOf } from "./factory.js";
 import { StoresModule } from "./stores/stores.module.js";
 
 /**
@@ -26,52 +27,17 @@ import { StoresModule } from "./stores/stores.module.js";
   imports: [LLMModule, PluginModule, StoresModule],
   providers: [
     RunEvents,
-    {
-      provide: HistoryResolver,
-      useFactory: (messages: MessageStore) => new HistoryResolver(messages),
-      inject: [MessageStore],
-    },
-    {
-      provide: PluginResolver,
-      useFactory: (
-        connections: PluginConnectionStore,
-        manifests: PluginManifestRegistry,
-        drivers: PluginDriverRegistry,
-      ) => new PluginResolver(connections, manifests, drivers, new Logger(PluginResolver.name)),
-      inject: [PluginConnectionStore, PluginManifestRegistry, PluginDriverRegistry],
-    },
-    { provide: ContextResolver, useFactory: () => new ContextResolver() },
-    {
-      provide: TargetResolver,
-      useFactory: (connections: LLMConnectionStore) => new TargetResolver(connections),
-      inject: [LLMConnectionStore],
-    },
-    {
-      provide: AgentRunner,
-      useFactory: (
-        runEvents: RunEvents,
-        history: HistoryResolver,
-        plugins: PluginResolver,
-        context: ContextResolver,
-        targets: TargetResolver,
-        messages: MessageStore,
-        runs: RunStore,
-        usage: UsageStore,
-        llmRunner: LLMRunner,
-      ) =>
-        new AgentRunner(
-          runEvents,
-          history,
-          plugins,
-          context,
-          targets,
-          messages,
-          runs,
-          usage,
-          llmRunner,
-          new Logger(AgentRunner.name),
-        ),
-      inject: [
+    factoryOf(HistoryResolver, [MessageStore]),
+    factoryOf(
+      PluginResolver,
+      [PluginConnectionStore, PluginManifestRegistry, PluginDriverRegistry],
+      new Logger(PluginResolver.name),
+    ),
+    factoryOf(ContextResolver, []),
+    factoryOf(TargetResolver, [LLMConnectionStore]),
+    factoryOf(
+      AgentRunner,
+      [
         RunEvents,
         HistoryResolver,
         PluginResolver,
@@ -82,8 +48,9 @@ import { StoresModule } from "./stores/stores.module.js";
         UsageStore,
         LLMRunner,
       ],
-    },
+      new Logger(AgentRunner.name),
+    ),
   ],
-  exports: [AgentRunner, RunEvents, StoresModule],
+  exports: [AgentRunner, RunEvents],
 })
 export class CoreModule {}

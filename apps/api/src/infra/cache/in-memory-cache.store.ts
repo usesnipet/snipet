@@ -6,7 +6,7 @@ interface Entry {
   expiresAt: number;
 }
 
-export interface MemoryStoreOptions {
+export interface InMemoryCacheStoreOptions {
   /** Max entries kept; the least-recently-used are evicted past this. */
   lruSize?: number;
   /** Default TTL in ms applied when `set` receives none. `0` disables expiry. */
@@ -25,14 +25,14 @@ export interface MemoryStoreOptions {
  * order is used as the recency list: reads and writes move the key to the end,
  * evictions take from the front.
  */
-export class MemoryStore implements CacheStore {
+export class InMemoryCacheStore implements CacheStore {
   private readonly map = new Map<string, Entry>();
   private readonly lruSize: number;
   private readonly ttlMs: number;
   private readonly useClone: boolean;
   private readonly timer?: NodeJS.Timeout;
 
-  constructor(opts: MemoryStoreOptions = {}) {
+  constructor(opts: InMemoryCacheStoreOptions = {}) {
     this.lruSize = opts.lruSize ?? 5000;
     this.ttlMs = opts.ttlMs ?? 0;
     this.useClone = opts.useClone ?? true;
