@@ -15,7 +15,9 @@ import type { Memory as Mem0Memory, MemoryItem as Mem0MemoryItem } from "mem0ai/
 
 /**
  * The core's MemoryStore on Mem0. Every scope is a Mem0 `user_id` key built
- * from the target (`agent:<id>`, `app:<id>:user:<ext>`, `user:<id>`). Mem0's
+ * from the target: `agent:<id>`, and the user's under it
+ * (`agent:<id>:app:<id>:user:<ext>`, `agent:<id>:user:<id>`), so each agent
+ * keeps its own memories of a user, like the fixed memory. Mem0's
  * own agent_id isn't used: OSS filters it as a plain payload field and requires
  * a user/agent/run id on every call anyway.
  */
@@ -119,9 +121,11 @@ export class Mem0MemoryStore extends MemoryStore implements OnModuleInit {
   /** The Mem0 keys of the scopes the target has: no user scope for an API key call without an end user. */
   private keysOf(_ctx: CoreContext, target: MemoryTarget, scopes: MemoryScope[]): [MemoryScope, string][] {
     const { agentId, appId, userId, externalUserId } = target;
+    const agent = `agent:${agentId}`;
+    const user = appId ? (externalUserId ? `app:${appId}:user:${externalUserId}` : null) : `user:${userId}`;
     const keys: Record<MemoryScope, string | null> = {
-      [MemoryScope.USER]: appId ? (externalUserId ? `app:${appId}:user:${externalUserId}` : null) : `user:${userId}`,
-      [MemoryScope.AGENT]: `agent:${agentId}`,
+      [MemoryScope.USER]: user && `${agent}:${user}`,
+      [MemoryScope.AGENT]: agent,
     };
     return scopes.flatMap((scope) => (keys[scope] ? [[scope, keys[scope]] as [MemoryScope, string]] : []));
   }

@@ -13,7 +13,7 @@ function setup() {
     search: jest.fn((_query: string, { filters }: { filters: { user_id: string } }) =>
       Promise.resolve({ results: [{ id: filters.user_id, memory: "fact", score: filters.user_id.length }] }),
     ),
-    get: jest.fn((id: string) => Promise.resolve({ id, memory: "fact", user_id: "app:other:user:eve" })),
+    get: jest.fn((id: string) => Promise.resolve({ id, memory: "fact", user_id: "agent:a1:app:other:user:eve" })),
     delete: jest.fn(() => Promise.resolve({ message: "deleted" })),
     deleteAll: jest.fn((_options: { userId: string }) => Promise.resolve({ message: "deleted" })),
   };
@@ -34,7 +34,7 @@ describe("Mem0MemoryStore", () => {
     expect(entries.map((e) => e.scope)).toEqual([MemoryScope.AGENT]);
   });
 
-  it("keys an app's end user under the app, and a panel user apart", async () => {
+  it("keys a user under the agent, an app's end user also under the app", async () => {
     const { store, fake } = setup();
     const scopes = [MemoryScope.USER];
     await store.search(
@@ -44,7 +44,10 @@ describe("Mem0MemoryStore", () => {
     );
     await store.search(ctx, { agentId: "a1", appId: null, userId: "u1", externalUserId: null }, { query: "q", scopes });
 
-    expect(fake.search.mock.calls.map(([, { filters }]) => filters.user_id)).toEqual(["app:app1:user:bob", "user:u1"]);
+    expect(fake.search.mock.calls.map(([, { filters }]) => filters.user_id)).toEqual([
+      "agent:a1:app:app1:user:bob",
+      "agent:a1:user:u1",
+    ]);
   });
 
   it("won't delete another tenant's memory", async () => {
@@ -60,6 +63,6 @@ describe("Mem0MemoryStore", () => {
     const { store, fake } = setup();
     await store.clear(ctx, { agentId: "a1", appId: "app1", userId: null, externalUserId: "bob" }, MemoryScope.USER);
 
-    expect(fake.deleteAll.mock.calls).toEqual([[{ userId: "app:app1:user:bob" }]]);
+    expect(fake.deleteAll.mock.calls).toEqual([[{ userId: "agent:a1:app:app1:user:bob" }]]);
   });
 });
