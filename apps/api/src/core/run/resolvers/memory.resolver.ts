@@ -1,4 +1,4 @@
-import { memoryToolsOf } from "../../memory/memory.tools.js";
+import { MEMORY_INSTRUCTIONS, memoryToolsOf } from "../../memory/memory.tools.js";
 
 import type { Agent } from "@snipet/shared";
 import type { CoreContext } from "../../context.js";
@@ -12,6 +12,8 @@ export interface RunMemory {
   /** The fixed memories to inject; empty when they failed to load. */
   profiles: MemoryProfile[];
   tools: PluginTool[];
+  /** When to use the memory tools; null when the run has no memory tool to write with. */
+  instructions: string | null;
 }
 
 /**
@@ -36,6 +38,8 @@ export class MemoryResolver {
     } catch (err) {
       this.logger.warn(`memory of agent ${agent.id}: ${String(err)}`);
     }
-    return { profiles, tools: memoryToolsOf(ctx, target, this.memoryProfileStore, this.memoryStore) };
+    const tools = memoryToolsOf(ctx, target, this.memoryProfileStore, this.memoryStore);
+    const canWrite = tools.some(({ tool }) => tool.name === "memory");
+    return { profiles, tools, instructions: canWrite ? MEMORY_INSTRUCTIONS : null };
   }
 }

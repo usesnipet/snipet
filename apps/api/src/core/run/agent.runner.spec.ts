@@ -123,7 +123,7 @@ function setup(replies: LLMMessage[], handlers: BoundHandler[] = [], plugins: "o
     pluginResolver,
     new RunContextBuilder(
       new ContextResolver(),
-      { resolve: () => Promise.resolve({ profiles: [], tools: [] }) } as unknown as MemoryResolver,
+      { resolve: () => Promise.resolve({ profiles: [], tools: [], instructions: null }) } as unknown as MemoryResolver,
       { resolve: () => Promise.resolve([]) } as unknown as TargetResolver,
     ),
     messageStore,

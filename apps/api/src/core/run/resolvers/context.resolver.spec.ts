@@ -32,15 +32,16 @@ describe("ContextResolver", () => {
     ]);
   });
 
-  it("puts the agent's memory before the user's, after everything else", () => {
+  it("puts the memory instructions, then the agent's memory before the user's, after everything else", () => {
     const agent = { name: "Bot", systemPrompt: "" } as Agent;
     const updatedAt = new Date();
     const profiles = [
       { scope: MemoryScope.USER, content: "likes tea", updatedAt },
       { scope: MemoryScope.AGENT, content: "be kind", updatedAt },
     ];
-    expect(resolver.resolve(ctxOf(null), { agent, instructions: [], profiles })).toEqual([
+    expect(resolver.resolve(ctxOf(null), { agent, instructions: [], profiles, memoryInstructions: "save" })).toEqual([
       text("Your name is Bot"),
+      text("save"),
       text("<agent_memory>\nbe kind\n</agent_memory>"),
       text("<user_memory>\nlikes tea\n</user_memory>"),
     ]);

@@ -40,6 +40,7 @@ export class RunContextBuilder {
       agent,
       instructions: plugins.instructions,
       profiles: memory.profiles,
+      memoryInstructions: memory.instructions,
     });
     const targets = await this.targetResolver.resolve(ctx, agent);
     return { messages, toolRunner: plugins.tools.with(memory.tools), targets };

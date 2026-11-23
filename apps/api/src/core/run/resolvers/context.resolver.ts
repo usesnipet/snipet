@@ -14,6 +14,8 @@ type ContextResolverOptions = {
   instructions: PluginInstructions[];
   /** The fixed memories, injected after the instructions. */
   profiles: MemoryProfile[];
+  /** When to save memories, put before them; fixed text, so the prefix stays cacheable. */
+  memoryInstructions?: string | null;
 };
 
 /** The tag of each scope's memory; the agent's first, as it changes less often. */
@@ -37,13 +39,17 @@ const systemText = (text: string): LLMMessage => ({
  * so the cached prompt prefix survives a memory write.
  */
 export class ContextResolver {
-  resolve(ctx: CoreContext, { agent, instructions, profiles }: ContextResolverOptions): LLMMessage[] {
+  resolve(
+    ctx: CoreContext,
+    { agent, instructions, profiles, memoryInstructions }: ContextResolverOptions,
+  ): LLMMessage[] {
     const system = [systemText(`Your name is ${agent.name}`)];
     if (ctx.owner.name) system.push(systemText(`The user's name is ${ctx.owner.name}`));
     if (agent.systemPrompt) system.push(systemText(agent.systemPrompt));
     for (const { source, text } of instructions) {
       system.push(systemText(`<plugin name="${escapeAttr(source.name)}">\n${text}\n</plugin>`));
     }
+    if (memoryInstructions) system.push(systemText(memoryInstructions));
     for (const [scope, tag] of MEMORY_TAGS) {
       const profile = profiles.find((p) => p.scope === scope);
       if (profile) system.push(systemText(`<${tag}>\n${profile.content}\n</${tag}>`));

@@ -13,6 +13,16 @@ import type { MemoryStore, MemoryTarget } from "../store/memory.store.js";
  */
 export const USER_PROFILE_LIMIT = 1375;
 
+/**
+ * Tells the agent when to save, as the memory tool's description alone
+ * leaves it to save too little: there's no job reading the chats afterwards.
+ */
+export const MEMORY_INSTRUCTIONS =
+  "You remember this user across conversations only through your memory tools. " +
+  "When they share something lasting (their name, preferences, how they work, " +
+  "facts about their context) or ask you to remember something, save it with the memory tool " +
+  "right away, without asking. Keep entries short and current: replace what changed instead of adding beside it.";
+
 /** What the memory tools show as their plugin connection. */
 const MEMORY_SOURCE: PluginSource = { id: "memory", name: "memory" };
 
