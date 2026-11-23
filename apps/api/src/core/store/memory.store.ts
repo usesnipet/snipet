@@ -37,6 +37,9 @@ export interface MemorySearchOptions {
  * to the scope: keeping shared scopes behind the proposal flow is the caller's job.
  */
 export abstract class MemoryStore {
+  /** Off when memory isn't configured: the run then offers no remember/recall tools. */
+  abstract readonly enabled: boolean;
+
   /**
    * The memories most relevant to the query across the target's scopes, best first.
    * Empty while memory is disabled, so a run never fails for lack of it.

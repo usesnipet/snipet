@@ -13,7 +13,7 @@ import { clientMessage } from "../error.js";
 import { HookRunner, HookStoppedError } from "../plugin/runner/hook.runner.js";
 
 import type { Agent, AgentRun } from "@snipet/shared";
-import type { LLMMessage, LLMMessageToolCallPart, LLMToolResult, LLMUsage } from "@snipet/shared/core";
+import type { LLMMessage, LLMMessageToolCallPart, LLMTool, LLMToolResult, LLMUsage } from "@snipet/shared/core";
 import type { CoreContext } from "../context.js";
 import type { LLMRunner } from "../llm/llm.runner.js";
 import type { Logger } from "../logger.js";
@@ -21,10 +21,9 @@ import type { ToolRunner } from "../plugin/runner/tool.runner.js";
 import type { MessageStore } from "../store/message.store.js";
 import type { RunStore } from "../store/run.store.js";
 import type { LLMCall, UsageStore } from "../store/usage.store.js";
-import type { ContextResolver } from "./resolvers/context.resolver.js";
 import type { HistoryResolver } from "./resolvers/history.resolver.js";
 import type { PluginResolver, RunPlugins } from "./resolvers/plugin.resolver.js";
-import type { TargetResolver } from "./resolvers/target.resolver.js";
+import type { RunContext, RunContextBuilder } from "./run-context.builder.js";
 import type { RunEvents } from "./run.events.js";
 
 const INTERNAL_ERROR = "internal error";
@@ -51,8 +50,7 @@ export class AgentRunner {
     private readonly runEvents: RunEvents,
     private readonly historyResolver: HistoryResolver,
     private readonly pluginResolver: PluginResolver,
-    private readonly contextResolver: ContextResolver,
-    private readonly targetResolver: TargetResolver,
+    private readonly runContextBuilder: RunContextBuilder,
     private readonly messageStore: MessageStore,
     private readonly runStore: RunStore,
     private readonly usageStore: UsageStore,
@@ -105,16 +103,17 @@ export class AgentRunner {
       userInput = textOf(history.at(-1));
       await hooks.run(HookName.RUN_START, { input: userInput });
 
+      // Built after run.start, so a stopped run reads no memory; run.context sees and may change all of it.
+      const built = await this.runContextBuilder.build(ctx, { agent, plugins });
       const { payload: context } = await hooks.run(HookName.RUN_CONTEXT, {
         userInput,
-        messages: this.contextResolver.resolve(ctx, { agent, instructions: plugins.instructions }),
-        tools: plugins.tools.tools,
+        messages: built.messages,
+        tools: built.toolRunner.tools,
       });
       if (context.userInput !== userInput && history.length) {
         userInput = context.userInput;
         history[history.length - 1] = withText(history[history.length - 1], userInput);
       }
-      const targets = await this.targetResolver.resolve(ctx, agent);
 
       while (turns < agent.maxTurns) {
         turns++;
@@ -122,7 +121,7 @@ export class AgentRunner {
         const reply = await this.callLLM(ctx, agent, run, hooks, signal, {
           messages: [...context.messages, ...history],
           tools: context.tools,
-          targets,
+          targets: built.targets,
         });
         usage.inputTokens += reply.usage.inputTokens;
         usage.outputTokens += reply.usage.outputTokens;
@@ -137,7 +136,7 @@ export class AgentRunner {
         // Every call gets a result, even after a cancel, or the next run's
         // history would have calls the providers reject as unanswered.
         for (const asked of calls) {
-          const result = await this.callTool(asked, plugins.tools, hooks, signal);
+          const result = await this.callTool(asked, built.toolRunner, hooks, signal);
           // The result answers the call the model made, whatever a hook changed.
           const parts = [{ type: LLMMessagePartType.TOOL_RESULT as const, toolCallId: asked.id, ...result }];
           history.push(await this.save(ctx, run, { role: LLMRole.TOOL, parts }, null));
@@ -190,8 +189,8 @@ export class AgentRunner {
     signal: AbortSignal,
     request: {
       messages: LLMMessage[];
-      tools: ToolRunner["tools"];
-      targets: Awaited<ReturnType<TargetResolver["resolve"]>>;
+      tools: LLMTool[];
+      targets: RunContext["targets"];
     },
   ): Promise<{ message: LLMMessage; usage: LLMUsage; model: string | null }> {
     const started = Date.now();

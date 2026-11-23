@@ -27,6 +27,10 @@ export class Mem0MemoryStore extends MemoryStore implements OnModuleInit {
   /** Null while MEMORY_ENABLED is off. */
   private memory: Mem0Memory | null = null;
 
+  get enabled(): boolean {
+    return this.memory !== null;
+  }
+
   async onModuleInit(): Promise<void> {
     if (!env.MEMORY_ENABLED) return;
     // Mem0 reads this when its module loads, hence the dynamic import below.

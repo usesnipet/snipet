@@ -13,6 +13,7 @@ import { ToolRunner } from "../plugin/runner/tool.runner.js";
 
 import { AgentRunner } from "./agent.runner.js";
 import { ContextResolver } from "./resolvers/context.resolver.js";
+import { RunContextBuilder } from "./run-context.builder.js";
 import { RunEvents } from "./run.events.js";
 
 import type { Agent, AgentMessage, AgentRun, RunEvent } from "@snipet/shared";
@@ -25,6 +26,7 @@ import type { MessageStore } from "../store/message.store.js";
 import type { RunOutcome, RunStore } from "../store/run.store.js";
 import type { LLMCall, UsageStore } from "../store/usage.store.js";
 import type { HistoryResolver } from "./resolvers/history.resolver.js";
+import type { MemoryResolver } from "./resolvers/memory.resolver.js";
 import type { PluginResolver } from "./resolvers/plugin.resolver.js";
 import type { TargetResolver } from "./resolvers/target.resolver.js";
 
@@ -119,8 +121,11 @@ function setup(replies: LLMMessage[], handlers: BoundHandler[] = [], plugins: "o
     runEvents,
     { resolve: () => Promise.resolve([user]) } as unknown as HistoryResolver,
     pluginResolver,
-    new ContextResolver(),
-    { resolve: () => Promise.resolve([]) } as unknown as TargetResolver,
+    new RunContextBuilder(
+      new ContextResolver(),
+      { resolve: () => Promise.resolve({ profiles: [], tools: [] }) } as unknown as MemoryResolver,
+      { resolve: () => Promise.resolve([]) } as unknown as TargetResolver,
+    ),
     messageStore,
     runStore,
     usageStore,

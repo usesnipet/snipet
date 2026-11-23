@@ -30,7 +30,7 @@ export class ToolRunner {
   readonly tools: LLMTool[] = [];
   private readonly byName = new Map<string, PluginTool>();
 
-  constructor(pluginTools: PluginTool[]) {
+  constructor(private readonly pluginTools: PluginTool[]) {
     const sorted = pluginTools.toSorted(
       (a, b) => a.tool.name.localeCompare(b.tool.name) || a.source.id.localeCompare(b.source.id),
     );
@@ -42,6 +42,11 @@ export class ToolRunner {
       const description = `[${pluginTool.source.name}] ${pluginTool.tool.description}`.trim();
       this.tools.push({ ...pluginTool.tool, name, description });
     }
+  }
+
+  /** A runner with `more` tools besides these, such as the run's built-in ones. */
+  with(more: PluginTool[]): ToolRunner {
+    return new ToolRunner([...this.pluginTools, ...more]);
   }
 
   has(name: string): boolean {
