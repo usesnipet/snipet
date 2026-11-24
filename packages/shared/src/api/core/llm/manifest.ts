@@ -13,6 +13,8 @@ export const llmManifestSchema = baseManifestSchema.extend({
     chat: driverSchema.optional(),
     /** Typed decisions (System One): probabilities per question instead of text. */
     decision: driverSchema.optional(),
+    /** Text to vectors, for knowledge bases. */
+    embedding: driverSchema.optional(),
     healthCheck: driverSchema.optional(),
   }),
 });

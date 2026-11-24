@@ -24,7 +24,11 @@ export class KnowledgeBase extends BaseEntity implements KnowledgeBaseContract {
   @Column({ length: 255 })
   embeddingModel: string;
 
-  /** Set with the collection, once the model is first called. */
+  /** Sent to the provider on every call; null keeps the model's own size. */
   @Column({ type: "int", nullable: true })
-  dimensions: number | null;
+  embeddingDimensions: number | null;
+
+  /** The vectors' size, which picks the Qdrant collection. */
+  @Column({ type: "int" })
+  dimensions: number;
 }

@@ -5,7 +5,7 @@ export class KnowledgeBases1795542946498 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `CREATE TABLE "knowledge_bases" ("id" uuid NOT NULL DEFAULT uuid_generate_v4(), "createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "name" character varying(255) NOT NULL, "description" text NOT NULL DEFAULT '', "llmConnectionId" uuid NOT NULL, "embeddingModel" character varying(255) NOT NULL, "dimensions" integer, CONSTRAINT "PK_b7da0ee578e15ebb6213465440d" PRIMARY KEY ("id"))`,
+      `CREATE TABLE "knowledge_bases" ("id" uuid NOT NULL DEFAULT uuid_generate_v4(), "createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "name" character varying(255) NOT NULL, "description" text NOT NULL DEFAULT '', "llmConnectionId" uuid NOT NULL, "embeddingModel" character varying(255) NOT NULL, "embeddingDimensions" integer, "dimensions" integer NOT NULL, CONSTRAINT "PK_b7da0ee578e15ebb6213465440d" PRIMARY KEY ("id"))`,
     );
     await queryRunner.query(
       `CREATE TABLE "agent_knowledge_bases" ("agentId" uuid NOT NULL, "knowledgeBaseId" uuid NOT NULL, CONSTRAINT "PK_767934ff154c6264a1aff81bb50" PRIMARY KEY ("agentId", "knowledgeBaseId"))`,

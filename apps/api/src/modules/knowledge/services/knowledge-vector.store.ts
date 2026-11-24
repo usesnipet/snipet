@@ -17,14 +17,44 @@ type VectorTenant = Pick<KnowledgeBase, "id" | "dimensions">;
  */
 @Injectable()
 export class KnowledgeVectorStore {
-  private readonly qdrantClient = new QdrantClient({ url: env.QDRANT_URL, apiKey: env.QDRANT_API_KEY });
+  /** Made on first use: the client checks the server's version as soon as it is built. */
+  private qdrantClient?: QdrantClient;
 
   /** The collection holding every base of this embedding size. */
   collectionOf(dimensions: number): string {
     return `kb_${dimensions}`;
   }
 
-  /** Removes the base's points; a base never embedded has none. */
+  /**
+   * Creates the collection for this size unless it exists: a dense vector,
+   * a BM25 sparse vector whose IDF Qdrant computes, and one HNSW graph per
+   * base instead of a global one, which would mix models and never be used
+   * unfiltered.
+   */
+  async ensureCollection(_ctx: AppContext, dimensions: number): Promise<void> {
+    const collection = this.collectionOf(dimensions);
+    if ((await this.client().collectionExists(collection)).exists) return;
+    try {
+      await this.client().createCollection(collection, {
+        vectors: { dense: { size: dimensions, distance: "Cosine" } },
+        sparse_vectors: { bm25: { modifier: "idf" } },
+        hnsw_config: { m: 0, payload_m: 16 },
+      });
+    } catch (error) {
+      // Another base of the same size created it first.
+      if ((await this.client().collectionExists(collection)).exists) return;
+      throw error;
+    }
+    const indexes = [
+      { field_name: "knowledgeBaseId", field_schema: { type: "keyword", is_tenant: true } },
+      { field_name: "documentId", field_schema: "keyword" },
+      { field_name: "sourceId", field_schema: "keyword" },
+      { field_name: "position", field_schema: "integer" },
+    ] as const;
+    for (const index of indexes) await this.client().createPayloadIndex(collection, { ...index, wait: true });
+  }
+
+  /** Removes the base's points. */
   async deleteKnowledgeBase(ctx: AppContext, knowledgeBase: VectorTenant): Promise<void> {
     await this.deletePoints(ctx, knowledgeBase);
   }
@@ -40,14 +70,17 @@ export class KnowledgeVectorStore {
     knowledgeBase: VectorTenant,
     conditions: { key: string; match: { value: string } }[] = [],
   ): Promise<void> {
-    if (knowledgeBase.dimensions === null) return;
     const collection = this.collectionOf(knowledgeBase.dimensions);
-    const { exists } = await this.qdrantClient.collectionExists(collection);
+    const { exists } = await this.client().collectionExists(collection);
     if (!exists) return;
-    await this.qdrantClient.delete(collection, {
+    await this.client().delete(collection, {
       wait: true,
       filter: { must: [this.tenantCondition(knowledgeBase.id), ...conditions] },
     });
+  }
+
+  private client(): QdrantClient {
+    return (this.qdrantClient ??= new QdrantClient({ url: env.QDRANT_URL, apiKey: env.QDRANT_API_KEY }));
   }
 
   /** The filter every request carries: without it, a request would reach other bases. */

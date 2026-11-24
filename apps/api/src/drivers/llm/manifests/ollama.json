@@ -72,6 +72,16 @@
         "think": "{{ connection.think }}"
       }
     },
+    "embedding": {
+      "driver": "ollama",
+      "options": {
+        "baseUrl": "{{ connection.baseUrl }}",
+        "headers": {
+          "Authorization": "Bearer {{ connection.apiKey }}"
+        },
+        "keepAlive": "{{ connection.keepAlive }}"
+      }
+    },
     "decision": {
       "driver": "typesafe",
       "options": {

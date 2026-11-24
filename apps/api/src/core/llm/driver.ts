@@ -8,6 +8,7 @@ import type {
   LLMResponse,
   LLMStreamEvent,
   LLMTool,
+  LLMUsage,
 } from "@snipet/shared/core";
 
 export interface ModelDriver<Opts = unknown> extends BaseDriver<Opts> {
@@ -40,10 +41,30 @@ export interface DecisionDriver<Opts = unknown> extends BaseDriver<Opts> {
   decide(req: DecisionRequest, options: Opts): Promise<LLMDecisionResponse>;
 }
 
+export interface EmbeddingRequest {
+  model: string;
+  inputs: string[];
+  /** A smaller vector size, for models trained for it (Matryoshka); the model's own size when unset. */
+  dimensions?: number;
+  signal?: AbortSignal;
+}
+
+export interface EmbeddingResponse {
+  /** One per input, in the inputs' order. */
+  vectors: number[][];
+  /** Absent when the provider doesn't report it. */
+  usage?: LLMUsage;
+}
+
+export interface EmbeddingDriver<Opts = unknown> extends BaseDriver<Opts> {
+  embed(req: EmbeddingRequest, options: Opts): Promise<EmbeddingResponse>;
+}
+
 /** Driver per capability, keyed by the manifest field that names it. */
 export type LLMDrivers = {
   models: ModelDriver;
   chat: ChatDriver;
   decision: DecisionDriver;
+  embedding: EmbeddingDriver;
   healthCheck: HealthCheckDriver;
 };

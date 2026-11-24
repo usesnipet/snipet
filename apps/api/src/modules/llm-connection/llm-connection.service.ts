@@ -11,7 +11,7 @@ import { LlmConnectionSyncService } from "./sync/llm-connection-sync.service.js"
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { ExecuteLLM, ExecuteLLMTarget } from "@snipet/shared";
-import type { LLMDrivers } from "#src/core/llm/driver.js";
+import type { EmbeddingResponse, LLMDrivers } from "#src/core/llm/driver.js";
 /**
  * Service for managing LLM connections and running conversations.
  */
@@ -62,6 +62,18 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
     });
     if (!conn) throw new CoreError(CoreErrorCode.NOT_FOUND, `connection "${connectionId}" of "${llmKey}" not found`);
     return conn.models;
+  }
+
+  /** Embeds the inputs with the connection's model; no failover, the vectors must all come from that model. */
+  async embed(
+    ctx: AppContext,
+    target: ExecuteLLMTarget,
+    inputs: string[],
+    dimensions?: number,
+    signal?: AbortSignal,
+  ): Promise<EmbeddingResponse> {
+    const [resolved] = await this.resolveTargets(ctx, [target]);
+    return this.runner.embed({ target: resolved, inputs, dimensions, signal });
   }
 
   async generate(ctx: AppContext, dto: ExecuteLLM, signal?: AbortSignal): Promise<LLMResponse> {

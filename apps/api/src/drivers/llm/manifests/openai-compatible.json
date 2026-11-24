@@ -52,6 +52,14 @@
         "temperature": "{{ connection.temperature }}"
       }
     },
+    "embedding": {
+      "driver": "openai",
+      "options": {
+        "baseUrl": "{{ connection.baseUrl }}/v1",
+        "apiKey": "{{ connection.apiKey }}",
+        "organization": "{{ connection.organization }}"
+      }
+    },
     "decision": {
       "driver": "typesafe",
       "options": {

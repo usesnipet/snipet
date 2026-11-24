@@ -19,36 +19,79 @@ function setup(row: object | null = knowledgeBase) {
     update: jest.fn(() => Promise.resolve({ affected: 1 })),
     findOneBy: jest.fn(() => Promise.resolve(row)),
     findOne: jest.fn(() => Promise.resolve(row)),
+    create: jest.fn((dto: object) => dto),
+    save: jest.fn((entity: object) => Promise.resolve({ id: "kb1", ...entity })),
   };
   const manager = {
     getRepository: () => repo,
     dataSource: { getMetadata: () => ({ name: "X" }) },
   } as unknown as EntityManager;
   const vectorStore = {
+    ensureCollection: jest.fn(() => Promise.resolve()),
     deleteKnowledgeBase: jest.fn(() => Promise.resolve()),
     deleteSource: jest.fn(() => Promise.resolve()),
   };
   const store = vectorStore as unknown as KnowledgeVectorStore;
+  // A model whose vectors have 3 dimensions, or `dimensions` when asked for them.
+  const llmConnectionService = {
+    embed: jest.fn((_ctx: AppContext, _target: object, _inputs: string[], dimensions?: number) =>
+      Promise.resolve({ vectors: [Array<number>(dimensions ?? 3).fill(0)] }),
+    ),
+  };
   return {
     repo,
     vectorStore,
-    knowledgeBaseService: new KnowledgeBaseService(manager, store),
+    llmConnectionService,
+    knowledgeBaseService: new KnowledgeBaseService(manager, store, llmConnectionService as never),
     knowledgeSourceService: new KnowledgeSourceService(manager, store),
   };
 }
 
-/** A store whose Qdrant client records deletes; `exists` says whether the collection is there. */
+/** A store whose Qdrant client records calls; `exists` says whether the collection is there. */
 function storeWithClient(exists = true) {
   const store = new KnowledgeVectorStore();
   const qdrantClient = {
     collectionExists: jest.fn(() => Promise.resolve({ exists })),
     delete: jest.fn(() => Promise.resolve({})),
+    createCollection: jest.fn(() => Promise.resolve(true)),
+    createPayloadIndex: jest.fn(() => Promise.resolve({})),
   };
   Object.assign(store, { qdrantClient });
   return { store, qdrantClient };
 }
 
+const createDto = { name: "docs", llmConnectionId: "c1", embeddingModel: "bge-m3" };
+
 describe("knowledge services", () => {
+  it("creating a base probes the model's size and ensures its collection", async () => {
+    const { knowledgeBaseService, repo, vectorStore, llmConnectionService } = setup();
+    await knowledgeBaseService.create(ctx, createDto);
+    expect(llmConnectionService.embed).toHaveBeenCalledWith(
+      ctx,
+      { connectionId: "c1", model: "bge-m3" },
+      ["dimension probe"],
+      undefined,
+    );
+    expect(vectorStore.ensureCollection).toHaveBeenCalledWith(ctx, 3);
+    expect(repo.save).toHaveBeenCalledWith({ ...createDto, embeddingDimensions: null, dimensions: 3 });
+  });
+
+  it("a smaller size is asked of the model and stored", async () => {
+    const { knowledgeBaseService, repo } = setup();
+    await knowledgeBaseService.create(ctx, { ...createDto, embeddingDimensions: 2 });
+    expect(repo.save).toHaveBeenCalledWith({ ...createDto, embeddingDimensions: 2, dimensions: 2 });
+  });
+
+  it("a model that ignores the asked size is refused before anything is created", async () => {
+    const { knowledgeBaseService, repo, vectorStore, llmConnectionService } = setup();
+    llmConnectionService.embed.mockResolvedValueOnce({ vectors: [[0, 0, 0]] });
+    await expect(knowledgeBaseService.create(ctx, { ...createDto, embeddingDimensions: 2 })).rejects.toThrow(
+      "returned 3 dimensions instead of 2",
+    );
+    expect(vectorStore.ensureCollection).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
   it("deleting a base removes its points", async () => {
     const { knowledgeBaseService, repo, vectorStore } = setup();
     await knowledgeBaseService.deleteById(ctx, "kb1");
@@ -101,13 +144,36 @@ describe("KnowledgeVectorStore", () => {
     });
   });
 
-  it("does nothing for a base never embedded or a missing collection", async () => {
-    const neverEmbedded = storeWithClient();
-    await neverEmbedded.store.deleteKnowledgeBase(ctx, { id: "kb1", dimensions: null });
-    expect(neverEmbedded.qdrantClient.collectionExists).not.toHaveBeenCalled();
+  it("does nothing when the collection is missing", async () => {
     const missing = storeWithClient(false);
     await missing.store.deleteKnowledgeBase(ctx, knowledgeBase);
     expect(missing.qdrantClient.delete).not.toHaveBeenCalled();
+  });
+
+  it("creates a missing collection with the tenant index, and leaves an existing one alone", async () => {
+    const missing = storeWithClient(false);
+    await missing.store.ensureCollection(ctx, 1024);
+    expect(missing.qdrantClient.createCollection).toHaveBeenCalledWith("kb_1024", {
+      vectors: { dense: { size: 1024, distance: "Cosine" } },
+      sparse_vectors: { bm25: { modifier: "idf" } },
+      hnsw_config: { m: 0, payload_m: 16 },
+    });
+    expect(missing.qdrantClient.createPayloadIndex).toHaveBeenCalledWith("kb_1024", {
+      field_name: "knowledgeBaseId",
+      field_schema: { type: "keyword", is_tenant: true },
+      wait: true,
+    });
+    const existing = storeWithClient(true);
+    await existing.store.ensureCollection(ctx, 1024);
+    expect(existing.qdrantClient.createCollection).not.toHaveBeenCalled();
+  });
+
+  it("a collection created concurrently by another base counts as created", async () => {
+    const { store, qdrantClient } = storeWithClient(false);
+    qdrantClient.createCollection.mockRejectedValueOnce(new Error("already exists"));
+    qdrantClient.collectionExists.mockResolvedValueOnce({ exists: false }).mockResolvedValueOnce({ exists: true });
+    await expect(store.ensureCollection(ctx, 1024)).resolves.toBeUndefined();
+    expect(qdrantClient.createPayloadIndex).not.toHaveBeenCalled();
   });
 
   it("refuses a request without a base id", async () => {

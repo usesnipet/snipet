@@ -15,7 +15,7 @@ import {
 import { FailoverError, LLMError, LLMErrorCode } from "./errors.js";
 import { LLMDriverRegistry, LLMManifestRegistry } from "./llm.registry.js";
 
-import type { ChatRequest } from "./driver.js";
+import type { ChatRequest, EmbeddingResponse } from "./driver.js";
 
 export interface RunInput {
   targets: LLMTarget[];
@@ -28,6 +28,17 @@ export interface DecideInput extends LLMDecisionRequest {
   targets: LLMTarget[];
   signal?: AbortSignal;
 }
+
+export interface EmbedInput {
+  /** A single target: another model's vectors wouldn't match the ones already stored. */
+  target: LLMTarget;
+  inputs: string[];
+  dimensions?: number;
+  signal?: AbortSignal;
+}
+
+/** Inputs per embedding call; providers cap a request's inputs (OpenAI at 2048) and its size. */
+const EMBED_BATCH = 64;
 
 /**
  * Runs a conversation or a decision against an ordered list of targets,
@@ -52,6 +63,27 @@ export class LLMRunner {
       const { driver, options } = this.resolve(target, "decision");
       return driver.decide({ ...decision, model: target.model, signal }, options);
     });
+  }
+
+  /** Embeds the inputs in batches, without failover; the vectors come back in the inputs' order. */
+  async embed({ target, inputs, dimensions, signal }: EmbedInput): Promise<EmbeddingResponse> {
+    const { driver, options } = this.resolve(target, "embedding");
+    const vectors: number[][] = [];
+    let inputTokens: number | undefined;
+    for (let start = 0; start < inputs.length; start += EMBED_BATCH) {
+      signal?.throwIfAborted();
+      const batch = inputs.slice(start, start + EMBED_BATCH);
+      const response = await driver.embed({ model: target.model, inputs: batch, dimensions, signal }, options);
+      if (response.vectors.length !== batch.length) {
+        throw new LLMError(
+          LLMErrorCode.BAD_REQUEST,
+          `expected ${batch.length} embeddings, got ${response.vectors.length}`,
+        );
+      }
+      vectors.push(...response.vectors);
+      if (response.usage) inputTokens = (inputTokens ?? 0) + response.usage.inputTokens;
+    }
+    return { vectors, usage: inputTokens === undefined ? undefined : { inputTokens, outputTokens: 0 } };
   }
 
   /** Runs `attempt` per target until one succeeds; only an LLMError moves on to the next. */
@@ -132,7 +164,7 @@ export class LLMRunner {
    * The target's driver for `capability` with its options. Throws an
    * LLMError, so the caller fails over, when the target can't be used.
    */
-  private resolve<K extends "chat" | "decision">(target: LLMTarget, capability: K) {
+  private resolve<K extends "chat" | "decision" | "embedding">(target: LLMTarget, capability: K) {
     if ("error" in target) throw new LLMError(LLMErrorCode.BAD_REQUEST, target.error);
     const llmManifest = this.llmManifestsRegistry.find(target.llm);
     if (!llmManifest) throw new LLMError(LLMErrorCode.LLM_NOT_FOUND, `llm "${target.llm}" not found`);

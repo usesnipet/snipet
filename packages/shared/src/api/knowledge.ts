@@ -12,8 +12,10 @@ export const knowledgeBaseSchema = z.object({
   /** The LLM connection whose embedding model indexes and searches the base. */
   llmConnectionId: z.uuid(),
   embeddingModel: z.string(),
-  /** The embedding size; null until the model is first called. */
-  dimensions: z.number().int().nullable(),
+  /** The smaller size asked of the model (Matryoshka); null for the model's own. */
+  embeddingDimensions: z.number().int().nullable(),
+  /** The vectors' size, found by embedding a probe when the base is created. */
+  dimensions: z.number().int(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -26,6 +28,8 @@ export const createKnowledgeBaseSchema = z.object({
   description: z.string().optional(),
   llmConnectionId: z.uuid("Select a connection"),
   embeddingModel: z.string().min(1, "Select a model").max(255),
+  /** Only for models that support a smaller size, such as OpenAI's text-embedding-3; Qdrant takes up to 65536. */
+  embeddingDimensions: z.number().int().min(1).max(65_536).optional(),
 });
 export type CreateKnowledgeBase = z.infer<typeof createKnowledgeBaseSchema>;
 

@@ -8,8 +8,10 @@ import { llmManifestSchema } from "@snipet/shared/core";
 import { resolve } from "node:path";
 
 import { OllamaChatDriver } from "./providers/ollama/ollama.chat.js";
+import { OllamaEmbeddingDriver } from "./providers/ollama/ollama.embedding.js";
 import { OllamaModelDriver } from "./providers/ollama/ollama.model.js";
 import { OpenAiChatDriver } from "./providers/openai/openai.chat.js";
+import { OpenAiEmbeddingDriver } from "./providers/openai/openai.embedding.js";
 import { OpenAiModelDriver } from "./providers/openai/openai.model.js";
 import { TypeSafeDecisionDriver } from "./providers/typesafe/typesafe.decision.js";
 import { StaticModelDriver } from "./providers/static/static.model.js";
@@ -22,6 +24,7 @@ import { StaticModelDriver } from "./providers/static/static.model.js";
         new LLMDriverRegistry({
           chat: [new OpenAiChatDriver(), new OllamaChatDriver()],
           decision: [new TypeSafeDecisionDriver()],
+          embedding: [new OpenAiEmbeddingDriver(), new OllamaEmbeddingDriver()],
           models: [new StaticModelDriver(), new OpenAiModelDriver(), new OllamaModelDriver()],
           healthCheck: [new HttpHealthCheckDriver()],
         }),

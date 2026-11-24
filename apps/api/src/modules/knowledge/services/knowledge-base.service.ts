@@ -1,11 +1,16 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { CrudService } from "@snipet/server-common";
 import { EntityManager } from "typeorm";
 
+import { LlmConnectionService } from "../../llm-connection/llm-connection.service.js";
 import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
 import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
+import type { CreateKnowledgeBase } from "@snipet/shared";
+
+/** Embedded once when a base is created, to learn its vectors' size. */
+const DIMENSION_PROBE = "dimension probe";
 
 @Injectable()
 export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext> {
@@ -14,8 +19,20 @@ export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext>
   constructor(
     manager: EntityManager,
     private readonly knowledgeVectorStore: KnowledgeVectorStore,
+    private readonly llmConnectionService: LlmConnectionService,
   ) {
     super(manager, KnowledgeBase);
+  }
+
+  /**
+   * Embeds a probe with the base's model, so a wrong connection or model fails
+   * here rather than at the first document, and stores the vectors' size with
+   * its Qdrant collection ready.
+   */
+  override async create(ctx: AppContext, dto: CreateKnowledgeBase): Promise<KnowledgeBase> {
+    const dimensions = await this.probeDimensions(ctx, dto);
+    await this.knowledgeVectorStore.ensureCollection(ctx, dimensions);
+    return super.create(ctx, { ...dto, embeddingDimensions: dto.embeddingDimensions ?? null, dimensions });
   }
 
   /**
@@ -28,5 +45,18 @@ export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext>
     await this.knowledgeVectorStore.deleteKnowledgeBase(ctx, knowledgeBase).catch((error: unknown) => {
       this.logger.warn(`points of knowledge base ${id} not deleted: ${String(error)}`);
     });
+  }
+
+  /** The size of the model's vectors; a provider that ignores the asked size is refused, its vectors would not fit. */
+  private async probeDimensions(ctx: AppContext, dto: CreateKnowledgeBase): Promise<number> {
+    const target = { connectionId: dto.llmConnectionId, model: dto.embeddingModel };
+    const { vectors } = await this.llmConnectionService.embed(ctx, target, [DIMENSION_PROBE], dto.embeddingDimensions);
+    const dimensions = vectors[0].length;
+    if (dto.embeddingDimensions !== undefined && dimensions !== dto.embeddingDimensions) {
+      throw new BadRequestException(
+        `"${dto.embeddingModel}" returned ${dimensions} dimensions instead of ${dto.embeddingDimensions}; it may not support a custom size`,
+      );
+    }
+    return dimensions;
   }
 }
