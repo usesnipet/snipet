@@ -9,7 +9,6 @@ import {
 } from "@snipet/shared/core";
 
 import { HookRunner } from "../plugin/runner/hook.runner.js";
-import { ToolRunner } from "../plugin/runner/tool.runner.js";
 
 import { AgentRunner } from "./agent.runner.js";
 import { ContextResolver } from "./resolvers/context.resolver.js";
@@ -67,7 +66,7 @@ function setup(replies: LLMMessage[], handlers: BoundHandler[] = [], plugins: "o
   const recorded: LLMCall[] = [];
   const runEvents = new RunEvents();
 
-  const tools = new ToolRunner([
+  const tools = [
     {
       tool: { name: "search", description: "", inputSchema: {} },
       source: { id: "p", name: "P" },
@@ -76,7 +75,7 @@ function setup(replies: LLMMessage[], handlers: BoundHandler[] = [], plugins: "o
         return Promise.resolve({ content: "found", isError: false });
       },
     },
-  ]);
+  ];
   const pluginResolver = {
     resolve: () =>
       plugins === "fail"

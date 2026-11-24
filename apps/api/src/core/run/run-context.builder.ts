@@ -1,7 +1,9 @@
+import { pickTools, searchToolOf } from "../plugin/runner/tool.search.js";
+import { ToolRunner } from "../plugin/runner/tool.runner.js";
+
 import type { Agent } from "@snipet/shared";
 import type { LLMMessage, LLMTarget } from "@snipet/shared/core";
 import type { CoreContext } from "../context.js";
-import type { ToolRunner } from "../plugin/runner/tool.runner.js";
 import type { ContextResolver } from "./resolvers/context.resolver.js";
 import type { MemoryResolver } from "./resolvers/memory.resolver.js";
 import type { RunPlugins } from "./resolvers/plugin.resolver.js";
@@ -11,13 +13,18 @@ import type { TargetResolver } from "./resolvers/target.resolver.js";
 type RunContextOptions = {
   agent: Agent;
   plugins: RunPlugins;
+  /** The session's history; its latest user messages and its tool calls pick the tools. */
+  history: LLMMessage[];
 };
 
 /** What every LLM call of the run is made with, before run.context changes it. */
 export interface RunContext {
   /** The system messages, put before the history. */
   messages: LLMMessage[];
-  /** Runs the calls, the plugins' tools and the built-in ones; its `tools` are what the models see. */
+  /**
+   * Runs the calls, the plugins' tools and the built-in ones; its `tools` are what the models see.
+   * Grows during the run when search_tools finds more.
+   */
   toolRunner: ToolRunner;
   targets: LLMTarget[];
 }
@@ -34,7 +41,7 @@ export class RunContextBuilder {
     private readonly targetResolver: TargetResolver,
   ) {}
 
-  async build(ctx: CoreContext, { agent, plugins }: RunContextOptions): Promise<RunContext> {
+  async build(ctx: CoreContext, { agent, plugins, history }: RunContextOptions): Promise<RunContext> {
     const memory = await this.memoryResolver.resolve(ctx, agent);
     const messages = this.contextResolver.resolve(ctx, {
       agent,
@@ -43,6 +50,10 @@ export class RunContextBuilder {
       memoryInstructions: memory.instructions,
     });
     const targets = await this.targetResolver.resolve(ctx, agent);
-    return { messages, toolRunner: plugins.tools.with(memory.tools), targets };
+    // The built-in tools are always offered; only the plugins' are picked.
+    const { offered, hidden } = pickTools(plugins.tools, agent, history);
+    const toolRunner = new ToolRunner([...offered, ...memory.tools]);
+    if (hidden.length) toolRunner.add([searchToolOf(hidden, toolRunner)]);
+    return { messages, toolRunner, targets };
   }
 }

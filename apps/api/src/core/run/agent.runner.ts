@@ -104,7 +104,7 @@ export class AgentRunner {
       await hooks.run(HookName.RUN_START, { input: userInput });
 
       // Built after run.start, so a stopped run reads no memory; run.context sees and may change all of it.
-      const built = await this.runContextBuilder.build(ctx, { agent, plugins });
+      const built = await this.runContextBuilder.build(ctx, { agent, plugins, history });
       const { payload: context } = await hooks.run(HookName.RUN_CONTEXT, {
         userInput,
         messages: built.messages,
@@ -115,6 +115,7 @@ export class AgentRunner {
         history[history.length - 1] = withText(history[history.length - 1], userInput);
       }
 
+      let offeredCount = built.toolRunner.tools.length;
       while (turns < agent.maxTurns) {
         turns++;
         hooks.turn = turns;
@@ -140,6 +141,12 @@ export class AgentRunner {
           // The result answers the call the model made, whatever a hook changed.
           const parts = [{ type: LLMMessagePartType.TOOL_RESULT as const, toolCallId: asked.id, ...result }];
           history.push(await this.save(ctx, run, { role: LLMRole.TOOL, parts }, null));
+        }
+        // search_tools appends to the runner; the next call offers those too, after what run.context left.
+        const found = built.toolRunner.tools.slice(offeredCount);
+        if (found.length) {
+          context.tools = [...context.tools, ...found];
+          offeredCount += found.length;
         }
         signal.throwIfAborted();
       }
