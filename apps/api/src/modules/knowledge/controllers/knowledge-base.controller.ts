@@ -1,0 +1,45 @@
+import { Controller, Get, Param, ParseUUIDPipe, Query } from "@nestjs/common";
+import { CrudController, Ctx, ZodPipe } from "@snipet/server-common";
+import { Role } from "@snipet/shared";
+
+import { Private, UserAuth } from "#src/common/decorators/auth.decorator.js";
+
+import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
+import { KnowledgeBaseService } from "../services/knowledge-base.service.js";
+import { KnowledgeDocumentService } from "../services/knowledge-document.service.js";
+import {
+  createKnowledgeBaseSchema,
+  findKnowledgeBasesSchema,
+  findKnowledgeDocumentsSchema,
+  updateKnowledgeBaseSchema,
+} from "../knowledge.dto.js";
+
+import type { AppContext } from "#src/common/context/app-context.js";
+import type { FilterQuery } from "@snipet/server-common";
+import type { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
+
+@Private(UserAuth(Role.Admin))
+@Controller("knowledge-bases")
+export class KnowledgeBaseController extends CrudController<KnowledgeBase, AppContext>({
+  create: createKnowledgeBaseSchema,
+  update: updateKnowledgeBaseSchema,
+  filter: findKnowledgeBasesSchema,
+}) {
+  constructor(
+    override readonly service: KnowledgeBaseService,
+    private readonly knowledgeDocumentService: KnowledgeDocumentService,
+  ) {
+    super(service);
+  }
+
+  /** 404 for a base that doesn't exist, rather than an empty page. */
+  @Get(":id/documents")
+  async findDocuments(
+    @Ctx() ctx: AppContext,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(findKnowledgeDocumentsSchema)) query: FilterQuery<KnowledgeDocument>,
+  ) {
+    await this.service.findById(ctx, id);
+    return this.knowledgeDocumentService.filter(ctx, id, query);
+  }
+}

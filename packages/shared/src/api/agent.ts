@@ -27,6 +27,13 @@ export const agentPluginConnectionSchema = z.object({
 });
 export type AgentPluginConnection = z.infer<typeof agentPluginConnectionSchema>;
 
+/** A knowledge base the agent can search. */
+export const agentKnowledgeBaseSchema = z.object({
+  agentId: z.uuid(),
+  knowledgeBaseId: z.uuid(),
+});
+export type AgentKnowledgeBase = z.infer<typeof agentKnowledgeBaseSchema>;
+
 export const agentSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -39,6 +46,7 @@ export const agentSchema = z.object({
   enabled: z.boolean(),
   llms: z.array(agentLLMSchema),
   pluginConnections: z.array(agentPluginConnectionSchema),
+  knowledgeBases: z.array(agentKnowledgeBaseSchema),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -73,7 +81,7 @@ export const availableAgentSchema = agentSchema.pick({ id: true, name: true, des
 export type AvailableAgent = z.infer<typeof availableAgentSchema>;
 
 /**
- * The position in llms and pluginConnections is the order; both replace the whole list when sent.
+ * The position in llms and pluginConnections is the order; they and knowledgeBases replace the whole list when sent.
  */
 export const createAgentSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(255),
@@ -114,6 +122,7 @@ export const createAgentSchema = z.object({
       }),
     )
     .optional(),
+  knowledgeBases: z.array(z.object({ knowledgeBaseId: z.uuid("Select a knowledge base") })).optional(),
 });
 export type CreateAgent = z.infer<typeof createAgentSchema>;
 

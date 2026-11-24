@@ -12,6 +12,7 @@ import { ApiKeyModule } from "#src/modules/api-key/api-key.module.js";
 import { AppsModule } from "#src/modules/app/app.module.js";
 import { AuthModule } from "#src/modules/auth/auth.module.js";
 import { FilesModule } from "#src/modules/files/files.module.js";
+import { KnowledgeModule } from "#src/modules/knowledge/knowledge.module.js";
 import { LlmConnectionModule } from "#src/modules/llm-connection/llm-connection.module.js";
 import { PluginConnectionModule } from "#src/modules/plugin-connection/plugin-connection.module.js";
 import { SettingsModule } from "#src/modules/settings/settings.module.js";
@@ -46,6 +47,7 @@ import { AppContext } from "./common/context/app-context.js";
     AuthModule,
     CacheModule.register(),
     FilesModule,
+    KnowledgeModule,
     LlmConnectionModule,
     PluginConnectionModule,
     SettingsModule,

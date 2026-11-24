@@ -1,0 +1,112 @@
+import { z } from "zod";
+
+import { jsonObjectSchema } from "../schemas/json.js";
+
+import { paginatedSchema, paginationParamsSchema } from "./pagination.js";
+
+/** A searchable collection of documents, embedded with one model. */
+export const knowledgeBaseSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string(),
+  /** The LLM connection whose embedding model indexes and searches the base. */
+  llmConnectionId: z.uuid(),
+  embeddingModel: z.string(),
+  /** The embedding size; null until the model is first called. */
+  dimensions: z.number().int().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type KnowledgeBase = z.infer<typeof knowledgeBaseSchema>;
+
+export const paginatedKnowledgeBaseSchema = paginatedSchema(knowledgeBaseSchema);
+
+export const createKnowledgeBaseSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(255),
+  description: z.string().optional(),
+  llmConnectionId: z.uuid("Select a connection"),
+  embeddingModel: z.string().min(1, "Select a model").max(255),
+});
+export type CreateKnowledgeBase = z.infer<typeof createKnowledgeBaseSchema>;
+
+/** The embedding model is fixed: changing it means reindexing every document. */
+export const updateKnowledgeBaseSchema = createKnowledgeBaseSchema.pick({ name: true, description: true }).partial();
+export type UpdateKnowledgeBase = z.infer<typeof updateKnowledgeBaseSchema>;
+
+export const findKnowledgeBasesParamsSchema = paginationParamsSchema.extend({
+  name: z.string().optional(),
+});
+export type FindKnowledgeBasesParams = z.infer<typeof findKnowledgeBasesParamsSchema>;
+
+/** Where a knowledge base's documents come from: a driver (s3, upload, ...) and its config. */
+export const knowledgeSourceSchema = z.object({
+  id: z.uuid(),
+  knowledgeBaseId: z.uuid(),
+  name: z.string(),
+  driver: z.string(),
+  config: jsonObjectSchema,
+  enabled: z.boolean(),
+  lastSyncedAt: z.coerce.date().nullable(),
+  lastSyncedError: z.string().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type KnowledgeSource = z.infer<typeof knowledgeSourceSchema>;
+
+export const paginatedKnowledgeSourceSchema = paginatedSchema(knowledgeSourceSchema);
+
+export const createKnowledgeSourceSchema = z.object({
+  knowledgeBaseId: z.uuid(),
+  name: z.string().trim().min(1, "Name is required").max(255),
+  driver: z.string().min(1).max(255),
+  config: jsonObjectSchema,
+  enabled: z.boolean().optional(),
+});
+export type CreateKnowledgeSource = z.infer<typeof createKnowledgeSourceSchema>;
+
+/** A source can't move to another knowledge base: its documents are indexed there. */
+export const updateKnowledgeSourceSchema = createKnowledgeSourceSchema.omit({ knowledgeBaseId: true }).partial();
+export type UpdateKnowledgeSource = z.infer<typeof updateKnowledgeSourceSchema>;
+
+export const findKnowledgeSourcesParamsSchema = paginationParamsSchema.extend({
+  knowledgeBaseId: z.uuid().optional(),
+});
+export type FindKnowledgeSourcesParams = z.infer<typeof findKnowledgeSourcesParamsSchema>;
+
+export enum KnowledgeDocumentStatus {
+  PENDING = "pending",
+  PROCESSING = "processing",
+  INDEXED = "indexed",
+  FAILED = "failed",
+  /** Gone from the source; its chunks are removed, then the document. */
+  DELETED = "deleted",
+}
+
+/** One document of a source, as indexed. */
+export const knowledgeDocumentSchema = z.object({
+  id: z.uuid(),
+  knowledgeBaseId: z.uuid(),
+  sourceId: z.uuid(),
+  /** The document's id within the source (S3 key, Drive file id, ...). */
+  externalId: z.string(),
+  /** ETag, revision or edit time at the source; a new one means reindex. */
+  version: z.string(),
+  title: z.string(),
+  url: z.string().nullable(),
+  mimeType: z.string().nullable(),
+  status: z.enum(KnowledgeDocumentStatus),
+  error: z.string().nullable(),
+  attempts: z.number().int(),
+  indexedAt: z.coerce.date().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type KnowledgeDocument = z.infer<typeof knowledgeDocumentSchema>;
+
+export const paginatedKnowledgeDocumentSchema = paginatedSchema(knowledgeDocumentSchema);
+
+export const findKnowledgeDocumentsParamsSchema = paginationParamsSchema.extend({
+  sourceId: z.uuid().optional(),
+  status: z.enum(KnowledgeDocumentStatus).optional(),
+});
+export type FindKnowledgeDocumentsParams = z.infer<typeof findKnowledgeDocumentsParamsSchema>;

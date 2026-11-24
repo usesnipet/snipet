@@ -5,6 +5,7 @@ services:
       - "8852:8852"
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db/snipet
+      QDRANT_URL: http://qdrant:6333
       PLUGINS_DIR: "/app/plugins"
       STORAGE_FS_DIR: "/app/storage"
       CORS_ORIGINS: "*"
@@ -15,9 +16,16 @@ services:
     restart: unless-stopped
     depends_on:
       - db
+      - qdrant
     healthcheck:
       # The image has no curl.
-      test: ["CMD", "node", "-e", "fetch('http://localhost:8852/api/system/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:8852/api/system/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
       interval: 5s
       retries: 10
       timeout: 5s
@@ -38,5 +46,12 @@ services:
       retries: 10
     restart: unless-stopped
 
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    volumes:
+      - qdrant:/qdrant/storage
+    restart: unless-stopped
+
 volumes:
   db:
+  qdrant:

@@ -5,6 +5,7 @@ export * from "./agent.js";
 export * from "./api-key.js";
 export * from "./app.js";
 export * from "./auth.js";
+export * from "./knowledge.js";
 export * from "./llm-connection.js";
 export * from "./pagination.js";
 export * from "./plugin.js";

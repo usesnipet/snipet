@@ -38,6 +38,9 @@ const envSchema = z
 
     DATABASE_URL: z.string().default("postgresql://postgres:postgres@localhost:5432/postgres"),
     DB_AUTO_MIGRATE: z.stringbool().default(true),
+    // Knowledge base chunks and their vectors; one collection per knowledge base.
+    QDRANT_URL: z.url().default("http://localhost:6333"),
+    QDRANT_API_KEY: z.string().optional(),
 
     JWT_SECRET: z.string().min(32).default("change-me"),
     JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(900), // 15 minutes

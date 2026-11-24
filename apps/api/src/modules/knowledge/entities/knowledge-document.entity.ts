@@ -1,0 +1,56 @@
+import type { KnowledgeDocument as KnowledgeDocumentContract } from "@snipet/shared";
+import { KnowledgeDocumentStatus } from "@snipet/shared";
+import { BaseEntity } from "@snipet/server-common";
+import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
+
+import { KnowledgeBase } from "./knowledge-base.entity.js";
+import { KnowledgeSource } from "./knowledge-source.entity.js";
+
+/** A document of a source; its chunks and vectors are points in the base's Qdrant collection. */
+@Entity("knowledge_documents")
+@Index(["sourceId", "externalId"], { unique: true })
+@Index(["status", "updatedAt"])
+export class KnowledgeDocument extends BaseEntity implements KnowledgeDocumentContract {
+  /** Copied from the source, so a base's documents are listed without a join. */
+  @Index()
+  @Column({ type: "uuid" })
+  knowledgeBaseId: string;
+
+  @ManyToOne(() => KnowledgeBase, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "knowledgeBaseId" })
+  knowledgeBase?: KnowledgeBase;
+
+  @Column({ type: "uuid" })
+  sourceId: string;
+
+  @ManyToOne(() => KnowledgeSource, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "sourceId" })
+  source?: KnowledgeSource;
+
+  @Column({ type: "text" })
+  externalId: string;
+
+  @Column({ type: "text" })
+  version: string;
+
+  @Column({ type: "text" })
+  title: string;
+
+  @Column({ type: "text", nullable: true })
+  url: string | null;
+
+  @Column({ type: "varchar", length: 255, nullable: true })
+  mimeType: string | null;
+
+  @Column({ type: "varchar", length: 20, default: KnowledgeDocumentStatus.PENDING })
+  status: KnowledgeDocumentStatus;
+
+  @Column({ type: "text", nullable: true })
+  error: string | null;
+
+  @Column({ type: "int", default: 0 })
+  attempts: number;
+
+  @Column({ type: "timestamptz", nullable: true })
+  indexedAt: Date | null;
+}
