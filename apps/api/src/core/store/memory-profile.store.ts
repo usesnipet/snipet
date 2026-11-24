@@ -1,7 +1,19 @@
+import type { AgentSession } from "@snipet/shared";
 import type { CoreContext } from "../context.js";
-import type { MemoryScope, MemoryTarget } from "./memory.store.js";
 
-/** One scope's fixed memory: a short block injected into every run, unlike the searched memories. */
+/** The layer a memory belongs to; on a conflict the more specific one wins (user > agent). */
+export enum MemoryScope {
+  USER = "user",
+  AGENT = "agent",
+}
+
+/** All scopes, in order of precedence. */
+export const ALL_SCOPES = [MemoryScope.USER, MemoryScope.AGENT];
+
+/** Where a memory lives: the session fields that name the agent, the app and the end user. */
+export type MemoryTarget = Pick<AgentSession, "agentId" | "appId" | "userId" | "externalUserId">;
+
+/** One scope's fixed memory: a short block injected into every run. */
 export interface MemoryProfile {
   scope: MemoryScope;
   content: string;
@@ -11,9 +23,9 @@ export interface MemoryProfile {
 /**
  * Where the fixed memories live, one per scope: the agent's, shared by all its
  * users, and the user's, kept per agent so one agent's notes about a user
- * don't leak into another's. Like MemoryStore,
- * scopes come from the target; size limits and who may write a shared scope
- * are the caller's rules.
+ * don't leak into another's. Scopes come from the target, never from input,
+ * so a call can't reach another tenant's memory; size limits and who may
+ * write a shared scope are the caller's rules.
  */
 export abstract class MemoryProfileStore {
   /** The target's profiles in `scopes` (all by default), in one read for the run's context; scopes never written are left out. */

@@ -47,7 +47,6 @@
     "@snipet/shared": "workspace:*",
     "bcryptjs": "^3.0.3",
     "ioredis": "^6.0.0",
-    "mem0ai": "^3.3.1",
     "moment": "^2.31.0",
     "ollama": "^0.6.4",
     "openai": "^7.25.0",

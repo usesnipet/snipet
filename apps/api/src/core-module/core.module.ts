@@ -10,7 +10,6 @@ import { RunContextBuilder } from "#src/core/run/run-context.builder.js";
 import { RunEvents } from "#src/core/run/run.events.js";
 import { LLMConnectionStore } from "#src/core/store/llm-connection.store.js";
 import { MemoryProfileStore } from "#src/core/store/memory-profile.store.js";
-import { MemoryStore } from "#src/core/store/memory.store.js";
 import { MessageStore } from "#src/core/store/message.store.js";
 import { PluginConnectionStore } from "#src/core/store/plugin-connection.store.js";
 import { RunStore } from "#src/core/store/run.store.js";
@@ -39,7 +38,7 @@ import { StoresModule } from "./stores/stores.module.js";
     ),
     factoryOf(ContextResolver, []),
     factoryOf(TargetResolver, [LLMConnectionStore]),
-    factoryOf(MemoryResolver, [MemoryProfileStore, MemoryStore], new Logger(MemoryResolver.name)),
+    factoryOf(MemoryResolver, [MemoryProfileStore], new Logger(MemoryResolver.name)),
     factoryOf(RunContextBuilder, [ContextResolver, MemoryResolver, TargetResolver]),
     factoryOf(
       AgentRunner,

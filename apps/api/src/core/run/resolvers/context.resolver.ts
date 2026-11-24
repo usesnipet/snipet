@@ -1,6 +1,6 @@
 import { LLMMessagePartType, LLMRole } from "@snipet/shared/core";
 
-import { MemoryScope } from "../../store/memory.store.js";
+import { MemoryScope } from "../../store/memory-profile.store.js";
 
 import type { Agent } from "@snipet/shared";
 import type { LLMMessage } from "@snipet/shared/core";

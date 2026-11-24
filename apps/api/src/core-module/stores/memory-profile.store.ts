@@ -1,13 +1,12 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { MemoryProfileStore } from "#src/core/store/memory-profile.store.js";
-import { ALL_SCOPES, MemoryScope } from "#src/core/store/memory.store.js";
+import { ALL_SCOPES, MemoryScope } from "#src/core/store/memory-profile.store.js";
 import { MemoryProfile as MemoryProfileEntity } from "#src/modules/memory/memory-profile.entity.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager, IsNull } from "typeorm";
 
-import type { MemoryProfile } from "#src/core/store/memory-profile.store.js";
-import type { MemoryTarget } from "#src/core/store/memory.store.js";
+import type { MemoryProfile, MemoryTarget } from "#src/core/store/memory-profile.store.js";
 
 /** The owner columns of one scope's row. */
 type Owner = Pick<MemoryProfileEntity, "agentId" | "userId" | "appId" | "externalUserId">;

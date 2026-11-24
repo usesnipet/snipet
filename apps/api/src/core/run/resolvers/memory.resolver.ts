@@ -4,8 +4,7 @@ import type { Agent } from "@snipet/shared";
 import type { CoreContext } from "../../context.js";
 import type { Logger } from "../../logger.js";
 import type { PluginTool } from "../../plugin/runner/tool.runner.js";
-import type { MemoryProfile, MemoryProfileStore } from "../../store/memory-profile.store.js";
-import type { MemoryStore, MemoryTarget } from "../../store/memory.store.js";
+import type { MemoryProfile, MemoryProfileStore, MemoryTarget } from "../../store/memory-profile.store.js";
 
 /** What memory brings to a run. */
 export interface RunMemory {
@@ -24,7 +23,6 @@ export interface RunMemory {
 export class MemoryResolver {
   constructor(
     private readonly memoryProfileStore: MemoryProfileStore,
-    private readonly memoryStore: MemoryStore,
     private readonly logger: Logger,
   ) {}
 
@@ -38,7 +36,7 @@ export class MemoryResolver {
     } catch (err) {
       this.logger.warn(`memory of agent ${agent.id}: ${String(err)}`);
     }
-    const tools = memoryToolsOf(ctx, target, this.memoryProfileStore, this.memoryStore);
+    const tools = memoryToolsOf(ctx, target, this.memoryProfileStore);
     const canWrite = tools.some(({ tool }) => tool.name === "memory");
     return { profiles, tools, instructions: canWrite ? MEMORY_INSTRUCTIONS : null };
   }

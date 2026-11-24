@@ -1,6 +1,6 @@
 import { LLMMessagePartType, LLMRole } from "@snipet/shared/core";
 
-import { MemoryScope } from "../../store/memory.store.js";
+import { MemoryScope } from "../../store/memory-profile.store.js";
 
 import { ContextResolver } from "./context.resolver.js";
 
