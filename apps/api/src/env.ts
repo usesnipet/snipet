@@ -41,6 +41,13 @@ const envSchema = z
     // Knowledge base chunks and their vectors; one collection per knowledge base.
     QDRANT_URL: z.url().default("http://localhost:6333"),
     QDRANT_API_KEY: z.string().optional(),
+    KNOWLEDGE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+    // Documents indexed at once per process.
+    KNOWLEDGE_CONCURRENCY: z.coerce.number().int().positive().default(2),
+    KNOWLEDGE_MAX_FILE_MB: z.coerce.number().positive().default(50),
+
+    // api serves HTTP, worker indexes knowledge bases, all does both in one process.
+    ROLE: z.enum(["api", "worker", "all"]).default("all"),
 
     JWT_SECRET: z.string().min(32).default("change-me"),
     JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(900), // 15 minutes

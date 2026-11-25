@@ -12,6 +12,13 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { NextFunction, Request, Response } from "express";
 
 async function bootstrap() {
+  // A worker indexes knowledge bases only: no HTTP server.
+  if (env.ROLE === "worker") {
+    const app = await NestFactory.createApplicationContext(AppModule);
+    app.enableShutdownHooks();
+    new Logger("Main").log("Worker started");
+    return;
+  }
   const webDir = env.WEB_DIR;
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.setGlobalPrefix("api");
