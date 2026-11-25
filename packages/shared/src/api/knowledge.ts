@@ -117,3 +117,10 @@ export const findKnowledgeDocumentsParamsSchema = paginationParamsSchema.extend(
   status: z.enum(KnowledgeDocumentStatus).optional(),
 });
 export type FindKnowledgeDocumentsParams = z.infer<typeof findKnowledgeDocumentsParamsSchema>;
+
+/** Documents per status, per knowledge base id; a status with none is left out. */
+export const knowledgeDocumentCountsSchema = z.record(
+  z.string(),
+  z.partialRecord(z.enum(KnowledgeDocumentStatus), z.number().int()),
+);
+export type KnowledgeDocumentCounts = z.infer<typeof knowledgeDocumentCountsSchema>;

@@ -7,6 +7,8 @@ export const ROUTES = {
   agent: "/admin/agents/{agentId}",
   llmConnections: "/admin/llm/connections",
   plugins: "/admin/plugins",
+  knowledgeBases: "/admin/knowledge",
+  knowledgeBase: "/admin/knowledge/{knowledgeBaseId}",
   apps: "/admin/apps",
   users: "/admin/users",
   usage: "/admin/usage",
