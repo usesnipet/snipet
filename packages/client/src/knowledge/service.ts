@@ -2,6 +2,8 @@ import http from "../http";
 
 import {
   createKnowledgeBaseSchema,
+  knowledgeSearchHitSchema,
+  searchKnowledgeSchema,
   createKnowledgeSourceSchema,
   findKnowledgeBasesParamsSchema,
   findKnowledgeDocumentsParamsSchema,
@@ -20,6 +22,7 @@ import { knowledgeSourceManifestSchema } from "@snipet/shared/core";
 import { z } from "zod";
 
 import type {
+  KnowledgeSearchHit,
   CreateKnowledgeBase,
   CreateKnowledgeSource,
   FindKnowledgeBasesParams,
@@ -91,6 +94,20 @@ export const knowledgeBaseService = {
       url: `${KNOWLEDGE_BASE_URL}/{id}/documents`,
       params: { id },
       schemas: { response: paginatedKnowledgeDocumentSchema, searchParams: findKnowledgeDocumentsParamsSchema },
+      ...opts,
+    }),
+
+  /** The chunks the base returns for a query, best first. */
+  search: (
+    id: string,
+    body: z.input<typeof searchKnowledgeSchema>,
+    opts: ServicePostOptions<z.input<typeof searchKnowledgeSchema>, KnowledgeSearchHit[]> = {},
+  ) =>
+    http.post({
+      url: `${KNOWLEDGE_BASE_URL}/{id}/search`,
+      params: { id },
+      body,
+      schemas: { body: searchKnowledgeSchema, response: z.array(knowledgeSearchHitSchema) },
       ...opts,
     }),
 };

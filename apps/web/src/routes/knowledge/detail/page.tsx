@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KnowledgeBaseFormDialog, SourceFormDialog } from "@/features/knowledge/components/dialogs";
 import { DocumentsTable } from "@/features/knowledge/components/documents-table";
 import { IndexHealthBar, IndexHealthLegend } from "@/features/knowledge/components/index-health";
+import { SearchPanel } from "@/features/knowledge/components/search-panel";
 import { SourcesList } from "@/features/knowledge/components/sources-list";
 import { indexHealthOf } from "@/features/knowledge/lib/status";
 import { useUploadFiles } from "@/features/knowledge/lib/use-upload-files";
@@ -181,6 +182,7 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
             Sources
             {sources.length ? <span className="text-muted-foreground ml-1 tabular-nums">{sources.length}</span> : null}
           </TabsTrigger>
+          <TabsTrigger value="search">Test search</TabsTrigger>
         </TabsList>
         <TabsContent value="documents" className="flex min-h-0 flex-1 flex-col">
           <FileDropZone onFiles={addFiles}>
@@ -199,6 +201,9 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
               No sources yet. Upload files or connect a source to fill this base.
             </p>
           )}
+        </TabsContent>
+        <TabsContent value="search">
+          <SearchPanel knowledgeBaseId={knowledgeBase.id} isEmpty={health.indexed === 0} />
         </TabsContent>
       </Tabs>
     </div>

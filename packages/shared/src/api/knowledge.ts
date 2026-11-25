@@ -124,3 +124,23 @@ export const knowledgeDocumentCountsSchema = z.record(
   z.partialRecord(z.enum(KnowledgeDocumentStatus), z.number().int()),
 );
 export type KnowledgeDocumentCounts = z.infer<typeof knowledgeDocumentCountsSchema>;
+
+export const searchKnowledgeSchema = z.object({
+  query: z.string().trim().min(1, "Type a query").max(2000),
+  limit: z.number().int().min(1).max(50).default(8),
+});
+export type SearchKnowledge = z.infer<typeof searchKnowledgeSchema>;
+
+/** A chunk found by a search, best first. */
+export const knowledgeSearchHitSchema = z.object({
+  knowledgeBaseId: z.uuid(),
+  documentId: z.uuid(),
+  title: z.string(),
+  url: z.string().nullable(),
+  heading: z.string().nullable(),
+  page: z.number().int().nullable(),
+  content: z.string(),
+  /** RRF score: only comparable within one search. */
+  score: z.number(),
+});
+export type KnowledgeSearchHit = z.infer<typeof knowledgeSearchHitSchema>;

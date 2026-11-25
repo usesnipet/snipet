@@ -12,6 +12,7 @@ import type {
   KnowledgeBase,
   KnowledgeDocument,
   KnowledgeDocumentCounts,
+  KnowledgeSearchHit,
   KnowledgeSource,
   Paginated,
   UpdateKnowledgeBase,
@@ -42,6 +43,19 @@ export const useKnowledgeBase = (id: string | undefined): UseQueryResult<Knowled
     queryKey: [BASE_QUERY_KEY, "bases", id],
     queryFn: () => knowledgeBaseService.findById(id!),
     enabled: !!id,
+  });
+
+/** The base's hits for `query`; nothing is sent while it is empty. */
+export const useSearchKnowledgeBase = (
+  id: string,
+  query: string,
+  limit?: number,
+): UseQueryResult<KnowledgeSearchHit[], Error> =>
+  useQuery({
+    queryKey: [BASE_QUERY_KEY, "search", id, query, limit],
+    queryFn: () => knowledgeBaseService.search(id, { query, limit }),
+    enabled: !!query.trim(),
+    staleTime: 30_000,
   });
 
 /** Polls while any base has documents waiting or being indexed. */
