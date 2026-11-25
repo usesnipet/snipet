@@ -4,6 +4,7 @@ import { QdrantClient } from "@qdrant/js-client-rest";
 import { createHash } from "node:crypto";
 
 import type { AppContext } from "#src/common/context/app-context.js";
+import type { KnowledgeSearchHit } from "@snipet/shared";
 import type { KnowledgeBase } from "../entities/knowledge-base.entity.js";
 import type { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
 import type { DocumentChunk } from "../ingestion/document.chunker.js";
@@ -156,6 +157,39 @@ export class KnowledgeVectorStore {
         ],
       },
     });
+  }
+
+  /**
+   * One hybrid search per base, all in a single request to the collection of
+   * `dimensions`: each with its own model's vector and filtered by its base
+   * alone, so vectors of different models are never compared. Dense and BM25
+   * candidates are fused by Qdrant with RRF. Returns each base's hits, best first.
+   */
+  async search(
+    _ctx: AppContext,
+    dimensions: number,
+    searches: { knowledgeBaseId: string; vector: number[] }[],
+    query: string,
+    limit: number,
+  ): Promise<KnowledgeSearchHit[][]> {
+    const collection = this.collectionOf(dimensions);
+    if (!(await this.client().collectionExists(collection)).exists) return searches.map(() => []);
+    const candidates = Math.max(limit * 4, 50);
+    const results = await this.client().queryBatch(collection, {
+      searches: searches.map(({ knowledgeBaseId, vector }) => ({
+        prefetch: [
+          { query: vector, using: "dense", limit: candidates },
+          { query: bm25Of(query), using: "bm25", limit: candidates },
+        ],
+        query: { fusion: "rrf" as const },
+        filter: { must: [this.tenantCondition(knowledgeBaseId)] },
+        limit,
+        with_payload: ["knowledgeBaseId", "documentId", "title", "url", "heading", "page", "content"],
+      })),
+    });
+    return results.map(({ points }) =>
+      points.map(({ payload, score }) => ({ ...(payload as Omit<KnowledgeSearchHit, "score">), score })),
+    );
   }
 
   /** Removes one document's points. */

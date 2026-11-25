@@ -1,12 +1,13 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
 import { CrudController, Ctx, ZodPipe } from "@snipet/server-common";
-import { Role } from "@snipet/shared";
+import { Role, searchKnowledgeSchema } from "@snipet/shared";
 
 import { Private, UserAuth } from "#src/common/decorators/auth.decorator.js";
 
 import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
 import { KnowledgeBaseService } from "../services/knowledge-base.service.js";
 import { KnowledgeDocumentService } from "../services/knowledge-document.service.js";
+import { KnowledgeSearchService } from "../services/knowledge-search.service.js";
 import {
   createKnowledgeBaseSchema,
   findKnowledgeBasesSchema,
@@ -16,6 +17,7 @@ import {
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { FilterQuery } from "@snipet/server-common";
+import type { SearchKnowledge } from "@snipet/shared";
 import type { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
 
 @Private(UserAuth(Role.Admin))
@@ -28,6 +30,7 @@ export class KnowledgeBaseController extends CrudController<KnowledgeBase, AppCo
   constructor(
     override readonly service: KnowledgeBaseService,
     private readonly knowledgeDocumentService: KnowledgeDocumentService,
+    private readonly knowledgeSearchService: KnowledgeSearchService,
   ) {
     super(service);
   }
@@ -47,5 +50,17 @@ export class KnowledgeBaseController extends CrudController<KnowledgeBase, AppCo
   ) {
     await this.service.findById(ctx, id);
     return this.knowledgeDocumentService.filter(ctx, id, query);
+  }
+
+  /** The base's test search: the chunks an agent would get for this query. */
+  @Post(":id/search")
+  @HttpCode(200)
+  async search(
+    @Ctx() ctx: AppContext,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(searchKnowledgeSchema)) dto: SearchKnowledge,
+  ) {
+    await this.service.findById(ctx, id);
+    return this.knowledgeSearchService.search(ctx, [id], dto);
   }
 }
