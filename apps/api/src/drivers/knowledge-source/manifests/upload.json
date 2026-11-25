@@ -2,8 +2,11 @@
   "key": "upload",
   "name": "Upload",
   "description": "Files uploaded through the API or the web app.",
+  "icon": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='#64748b'/><g transform='translate(6 6) scale(.8333)' fill='none' stroke='#fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3v12'/><path d='m17 8-5-5-5 5'/><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/></g></svg>",
   "tags": ["files"],
   "capabilities": {
-    "source": { "driver": "upload" }
+    "source": {
+      "driver": "upload"
+    }
   }
 }

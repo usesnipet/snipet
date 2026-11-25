@@ -2,6 +2,13 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { SECRET_PLACEHOLDER } from "@snipet/server-common";
 
+import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.driver.js";
+import { S3SourceDriver, S3SourceHealthCheckDriver } from "#src/drivers/knowledge-source/providers/s3/s3.source.js";
+import { Logger } from "@nestjs/common";
+import { knowledgeSourceManifestSchema } from "@snipet/shared/core";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { KnowledgeBaseService } from "./knowledge-base.service.js";
 import { KnowledgeSourceService } from "./knowledge-source.service.js";
 import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
@@ -38,14 +45,41 @@ function setup(row: object | null = knowledgeBase) {
       Promise.resolve({ vectors: [Array<number>(dimensions ?? 3).fill(0)] }),
     ),
   };
+  const storage = { deleteDir: jest.fn(() => Promise.resolve()) };
+  const knowledgeSyncService = { sync: jest.fn(() => Promise.resolve(true)) };
   return {
     repo,
     vectorStore,
     llmConnectionService,
-    knowledgeBaseService: new KnowledgeBaseService(manager, store, llmConnectionService as never),
-    knowledgeSourceService: new KnowledgeSourceService(manager, store),
+    storage,
+    knowledgeSyncService,
+    knowledgeBaseService: new KnowledgeBaseService(manager, store, llmConnectionService as never, storage as never),
+    knowledgeSourceService: new KnowledgeSourceService(
+      manager,
+      manifestRegistry,
+      driverRegistry,
+      store,
+      knowledgeSyncService as never,
+      storage as never,
+    ),
   };
 }
+
+const driverRegistry = new KnowledgeSourceDriverRegistry({
+  source: [new S3SourceDriver()],
+  healthCheck: [new S3SourceHealthCheckDriver()],
+});
+const s3Manifest: unknown = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, "../../../drivers/knowledge-source/manifests/s3.json"), "utf8"),
+);
+const manifestRegistry = new KnowledgeSourceManifestRegistry(
+  "knowledge source",
+  () => [{ source: "s3.json", raw: s3Manifest }],
+  knowledgeSourceManifestSchema,
+  driverRegistry,
+  new Logger("test"),
+);
+const s3Config = { bucket: "docs", region: "us-east-1", accessKeyId: "AKIA", secretAccessKey: "s3cr3t" };
 
 /** A store whose Qdrant client records calls; `exists` says whether the collection is there. */
 function storeWithClient(exists = true) {
@@ -61,6 +95,8 @@ function storeWithClient(exists = true) {
 }
 
 const createDto = { name: "docs", llmConnectionId: "c1", embeddingModel: "bge-m3" };
+
+beforeAll(() => manifestRegistry.init());
 
 describe("knowledge services", () => {
   it("creating a base probes the model's size and ensures its collection", async () => {
@@ -117,15 +153,50 @@ describe("knowledge services", () => {
     expect(vectorStore.deleteSource).toHaveBeenCalledWith(ctx, knowledgeBase, "s1");
   });
 
-  it("masks every config value and restores placeholders on update", async () => {
-    const stored = { id: "s1", knowledgeBaseId: "kb1", config: { bucket: "docs", secretKey: "s3cr3t" } };
-    const { knowledgeSourceService, repo } = setup(stored);
+  it("masks only the manifest's secret fields and restores placeholders on update", async () => {
+    const stored = { id: "s1", knowledgeBaseId: "kb1", driver: "s3", config: s3Config };
+    const { knowledgeSourceService, repo, knowledgeSyncService } = setup(stored);
     expect(knowledgeSourceService.mask(ctx, stored as unknown as KnowledgeSource).config).toEqual({
-      bucket: SECRET_PLACEHOLDER,
-      secretKey: SECRET_PLACEHOLDER,
+      ...s3Config,
+      secretAccessKey: SECRET_PLACEHOLDER,
     });
-    await knowledgeSourceService.updateById(ctx, "s1", { config: { bucket: "other", secretKey: SECRET_PLACEHOLDER } });
-    expect(repo.update).toHaveBeenCalledWith("s1", { config: { bucket: "other", secretKey: "s3cr3t" } });
+    await knowledgeSourceService.updateById(ctx, "s1", {
+      config: { ...s3Config, bucket: "other", secretAccessKey: SECRET_PLACEHOLDER },
+    });
+    expect(repo.update).toHaveBeenCalledWith("s1", {
+      config: expect.objectContaining({
+        bucket: "other",
+        secretAccessKey: "s3cr3t",
+        prefix: "",
+        timeout: 10,
+      }) as unknown,
+    });
+    expect(knowledgeSyncService.sync).toHaveBeenCalledWith(expect.anything(), "s1");
+  });
+
+  it("a config the manifest refuses is not saved", async () => {
+    const { knowledgeSourceService, repo } = setup();
+    await expect(
+      knowledgeSourceService.create(ctx, {
+        knowledgeBaseId: "kb1",
+        name: "docs",
+        driver: "s3",
+        config: { bucket: "docs" },
+      }),
+    ).rejects.toThrow("validation failed");
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it("a saved source is synced right away", async () => {
+    const { knowledgeSourceService, knowledgeSyncService } = setup();
+    await knowledgeSourceService.create(ctx, { knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: s3Config });
+    expect(knowledgeSyncService.sync).toHaveBeenCalledWith(expect.anything(), "kb1");
+  });
+
+  it("deleting a source removes its uploaded files", async () => {
+    const { knowledgeSourceService, storage } = setup({ id: "s1", knowledgeBaseId: "kb1", knowledgeBase });
+    await knowledgeSourceService.deleteById(ctx, "s1");
+    expect(storage.deleteDir).toHaveBeenCalledWith("knowledge", "kb1/s1");
   });
 });
 

@@ -32,6 +32,12 @@ export class KnowledgeBaseController extends CrudController<KnowledgeBase, AppCo
     super(service);
   }
 
+  /** Documents per status of every base, for the list and the base's page. */
+  @Get("document-counts")
+  countDocuments(@Ctx() ctx: AppContext) {
+    return this.knowledgeDocumentService.countByStatus(ctx);
+  }
+
   /** 404 for a base that doesn't exist, rather than an empty page. */
   @Get(":id/documents")
   async findDocuments(

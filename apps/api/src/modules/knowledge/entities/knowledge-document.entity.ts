@@ -53,4 +53,8 @@ export class KnowledgeDocument extends BaseEntity implements KnowledgeDocumentCo
 
   @Column({ type: "timestamptz", nullable: true })
   indexedAt: Date | null;
+
+  /** When a complete listing of the source last had it; a listing without it means it's gone. */
+  @Column({ type: "timestamptz", nullable: true, select: false })
+  seenAt?: Date | null;
 }

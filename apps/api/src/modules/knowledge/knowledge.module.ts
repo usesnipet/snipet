@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 
 import { KnowledgeSourceModule } from "#src/drivers/knowledge-source/knowledge-source.module.js";
+import { StorageModule } from "#src/infra/storage/storage.module.js";
 
 import { LlmConnectionModule } from "../llm-connection/llm-connection.module.js";
 
@@ -11,10 +12,11 @@ import { KnowledgeIngestionService } from "./services/knowledge-ingestion.servic
 import { KnowledgeIngestionWorker } from "./services/knowledge-ingestion.worker.js";
 import { KnowledgeSourceController } from "./controllers/knowledge-source.controller.js";
 import { KnowledgeSourceService } from "./services/knowledge-source.service.js";
+import { KnowledgeSyncService } from "./services/knowledge-sync.service.js";
 import { KnowledgeVectorStore } from "./services/knowledge-vector.store.js";
 
 @Module({
-  imports: [LlmConnectionModule, KnowledgeSourceModule],
+  imports: [LlmConnectionModule, KnowledgeSourceModule, StorageModule],
   controllers: [KnowledgeBaseController, KnowledgeSourceController],
   providers: [
     KnowledgeBaseService,
@@ -23,6 +25,7 @@ import { KnowledgeVectorStore } from "./services/knowledge-vector.store.js";
     KnowledgeVectorStore,
     KnowledgeIngestionService,
     KnowledgeIngestionWorker,
+    KnowledgeSyncService,
   ],
   exports: [KnowledgeBaseService],
 })
