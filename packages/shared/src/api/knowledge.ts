@@ -62,14 +62,17 @@ export const paginatedKnowledgeSourceSchema = paginatedSchema(knowledgeSourceSch
 export const createKnowledgeSourceSchema = z.object({
   knowledgeBaseId: z.uuid(),
   name: z.string().trim().min(1, "Name is required").max(255),
+  /** The key of the source's manifest (s3, upload, ...). */
   driver: z.string().min(1).max(255),
   config: jsonObjectSchema,
   enabled: z.boolean().optional(),
 });
 export type CreateKnowledgeSource = z.infer<typeof createKnowledgeSourceSchema>;
 
-/** A source can't move to another knowledge base: its documents are indexed there. */
-export const updateKnowledgeSourceSchema = createKnowledgeSourceSchema.omit({ knowledgeBaseId: true }).partial();
+/** A source keeps its base and driver: its documents are indexed there, under the driver's ids. */
+export const updateKnowledgeSourceSchema = createKnowledgeSourceSchema
+  .omit({ knowledgeBaseId: true, driver: true })
+  .partial();
 export type UpdateKnowledgeSource = z.infer<typeof updateKnowledgeSourceSchema>;
 
 export const findKnowledgeSourcesParamsSchema = paginationParamsSchema.extend({
@@ -82,7 +85,7 @@ export enum KnowledgeDocumentStatus {
   PROCESSING = "processing",
   INDEXED = "indexed",
   FAILED = "failed",
-  /** Gone from the source; its chunks are removed, then the document. */
+  /** Gone from the source; its points are removed, then the document. */
   DELETED = "deleted",
 }
 

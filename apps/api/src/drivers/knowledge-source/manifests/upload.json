@@ -1,0 +1,9 @@
+{
+  "key": "upload",
+  "name": "Upload",
+  "description": "Files uploaded through the API or the web app.",
+  "tags": ["files"],
+  "capabilities": {
+    "source": { "driver": "upload" }
+  }
+}

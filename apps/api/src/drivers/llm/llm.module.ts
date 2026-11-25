@@ -1,6 +1,6 @@
 import { LLMDriverRegistry, LLMManifestRegistry } from "#src/core/llm/llm.registry.js";
 import { LLMRunner } from "#src/core/llm/llm.runner.js";
-import { HttpHealthCheckDriver } from "#src/drivers/http.health.js";
+import { HttpHealthCheckDriver } from "#src/drivers/shared/http.health.js";
 import { env } from "#src/env.js";
 import { loadManifests } from "#src/infra/manifest/load-manifest.js";
 import { Logger, Module } from "@nestjs/common";
@@ -13,8 +13,8 @@ import { OllamaModelDriver } from "./providers/ollama/ollama.model.js";
 import { OpenAiChatDriver } from "./providers/openai/openai.chat.js";
 import { OpenAiEmbeddingDriver } from "./providers/openai/openai.embedding.js";
 import { OpenAiModelDriver } from "./providers/openai/openai.model.js";
-import { TypeSafeDecisionDriver } from "./providers/typesafe/typesafe.decision.js";
 import { StaticModelDriver } from "./providers/static/static.model.js";
+import { TypeSafeDecisionDriver } from "./providers/typesafe/typesafe.decision.js";
 
 @Module({
   providers: [

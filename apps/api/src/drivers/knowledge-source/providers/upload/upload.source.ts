@@ -15,6 +15,7 @@ export const KNOWLEDGE_STORAGE_PREFIX = "knowledge";
  */
 export class UploadSourceDriver extends Driver(z.strictObject({})) implements KnowledgeSourceDriver<object> {
   readonly key = "upload";
+  readonly listsEverything = false;
 
   constructor(private readonly storage: Storage) {
     super();

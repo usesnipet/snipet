@@ -9,7 +9,7 @@ import type { AddressInfo } from "node:net";
 
 // env is read on import: allow one loopback address to reach a fake S3 on it.
 process.env.OUTBOUND_ALLOWLIST = "127.0.0.2";
-const { DebugS3HealthCheckDriver } = await import("./s3.health.js");
+const { DebugS3HealthCheckDriver: S3HealthCheckDriver } = await import("./s3.health.js");
 
 const driver = new DebugS3HealthCheckDriver();
 const required = { bucket: "logs", accessKeyId: "id", secretAccessKey: "secret" };

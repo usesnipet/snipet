@@ -1,5 +1,5 @@
-import { BlockedAddressError } from "#src/infra/http/safe-fetch.js";
 import { Driver } from "#src/core/manifest/driver.js";
+import { BlockedAddressError } from "#src/infra/http/safe-fetch.js";
 import { HeadBucketCommand } from "@aws-sdk/client-s3";
 
 import { S3ConnectionOptions, s3ConnectionSchema, safeS3Client } from "./s3-client.js";
@@ -24,11 +24,8 @@ function describeFailure(err: unknown, { bucket, region, timeout }: S3Connection
 }
 
 /** Healthy when the bucket exists and the credentials can see it; says nothing about writing to it. */
-export class DebugS3HealthCheckDriver
-  extends Driver(s3ConnectionSchema)
-  implements HealthCheckDriver<S3ConnectionOptions>
-{
-  readonly key = "debug-s3";
+export class S3HealthCheckDriver extends Driver(s3ConnectionSchema) implements HealthCheckDriver<S3ConnectionOptions> {
+  readonly key: string = "s3";
 
   async checkHealth(options: S3ConnectionOptions): Promise<HealthCheckResult> {
     try {
