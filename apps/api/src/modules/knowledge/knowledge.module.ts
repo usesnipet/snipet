@@ -9,7 +9,6 @@ import { KnowledgeBaseController } from "./controllers/knowledge-base.controller
 import { KnowledgeBaseService } from "./services/knowledge-base.service.js";
 import { KnowledgeDocumentService } from "./services/knowledge-document.service.js";
 import { KnowledgeIngestionService } from "./services/knowledge-ingestion.service.js";
-import { KnowledgeIngestionWorker } from "./services/knowledge-ingestion.worker.js";
 import { KnowledgeSourceController } from "./controllers/knowledge-source.controller.js";
 import { KnowledgeSearchService } from "./services/knowledge-search.service.js";
 import { KnowledgeSourceService } from "./services/knowledge-source.service.js";
@@ -25,10 +24,9 @@ import { KnowledgeVectorStore } from "./services/knowledge-vector.store.js";
     KnowledgeDocumentService,
     KnowledgeVectorStore,
     KnowledgeIngestionService,
-    KnowledgeIngestionWorker,
     KnowledgeSyncService,
     KnowledgeSearchService,
   ],
-  exports: [KnowledgeBaseService, KnowledgeSearchService],
+  exports: [KnowledgeBaseService, KnowledgeSearchService, KnowledgeIngestionService, KnowledgeSyncService],
 })
 export class KnowledgeModule {}

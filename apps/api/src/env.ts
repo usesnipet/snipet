@@ -46,7 +46,7 @@ const envSchema = z
     KNOWLEDGE_CONCURRENCY: z.coerce.number().int().positive().default(1),
     KNOWLEDGE_MAX_FILE_MB: z.coerce.number().positive().default(50),
 
-    // api serves HTTP, worker indexes knowledge bases, all does both in one process.
+    // api serves HTTP, worker runs the background jobs, all runs both: the API here and the worker in a child process.
     ROLE: z.enum(["api", "worker", "all"]).default("all"),
 
     JWT_SECRET: z.string().min(32).default("change-me"),

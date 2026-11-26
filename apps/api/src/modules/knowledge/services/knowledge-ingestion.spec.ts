@@ -6,7 +6,7 @@ import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
 import { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
 import { KnowledgeSource } from "../entities/knowledge-source.entity.js";
 import { indexedTextOf, KnowledgeIngestionService, MAX_ATTEMPTS } from "./knowledge-ingestion.service.js";
-import { KnowledgeIngestionWorker } from "./knowledge-ingestion.worker.js";
+import { KnowledgeIngestionWorker } from "../worker/knowledge-ingestion.worker.js";
 import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "./knowledge-vector.store.js";
 
 import type { EntityManager } from "typeorm";
@@ -129,7 +129,7 @@ describe("KnowledgeIngestionWorker.tick", () => {
       claim: jest.fn(() => Promise.resolve(Array.from({ length: claimed }, (_, i) => ({ id: `d${i}` })))),
       index: jest.fn(() => Promise.resolve()),
     };
-    return { worker: new KnowledgeIngestionWorker(service as never), service };
+    return { worker: new KnowledgeIngestionWorker(service as never, {} as never), service };
   }
 
   it("indexes what it claimed and reports a full round as having more", async () => {

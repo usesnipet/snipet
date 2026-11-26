@@ -3,9 +3,6 @@ import { ApiKeyStrategy } from "#src/common/guards/strategies/api-key.strategy.j
 import { AppTokenStrategy } from "#src/common/guards/strategies/app-token.strategy.js";
 import { UserStrategy } from "#src/common/guards/strategies/user.strategy.js";
 import { RateLimitModule } from "#src/common/rate-limit/rate-limit.js";
-import { env } from "#src/env.js";
-import { CacheModule } from "#src/infra/cache/index.js";
-import { dataSourceOptions } from "#src/infra/database/data-source.js";
 import { AgentRunModule } from "#src/modules/agent-run/agent-run.module.js";
 import { AgentModule } from "#src/modules/agent/agent.module.js";
 import { ApiKeyModule } from "#src/modules/api-key/api-key.module.js";
@@ -21,31 +18,20 @@ import { UsageModule } from "#src/modules/usage/usage.module.js";
 import { UserModule } from "#src/modules/user/user.module.js";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
-import { ScheduleModule } from "@nestjs/schedule";
 import { ThrottlerGuard } from "@nestjs/throttler";
-import { TypeOrmModule } from "@nestjs/typeorm";
-import { ContextModule, ensureDatabase } from "@snipet/server-common";
-import { randomUUID } from "node:crypto";
 
-import { AppContext } from "./common/context/app-context.js";
+import { sharedImports } from "./shared.imports.js";
 
+/** The HTTP API: every module's routes, behind the auth guard and the rate limits. */
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
+    ...sharedImports,
     RateLimitModule,
-    ContextModule.forRoot({ create: () => AppContext.create(randomUUID()) }),
-    TypeOrmModule.forRootAsync({
-      useFactory: async () => {
-        await ensureDatabase(env.DATABASE_URL);
-        return { ...dataSourceOptions(env.DATABASE_URL), migrationsRun: env.DB_AUTO_MIGRATE };
-      },
-    }),
     AgentModule,
     AgentRunModule,
     ApiKeyModule,
     AppsModule,
     AuthModule,
-    CacheModule.register(),
     FilesModule,
     KnowledgeModule,
     LlmConnectionModule,
@@ -64,4 +50,4 @@ import { AppContext } from "./common/context/app-context.js";
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
-export class AppModule {}
+export class ApiModule {}

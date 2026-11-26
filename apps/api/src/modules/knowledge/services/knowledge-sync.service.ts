@@ -1,14 +1,12 @@
-import { AppContext } from "#src/common/context/app-context.js";
 import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
-import { env } from "#src/env.js";
 import { Injectable, Logger } from "@nestjs/common";
-import { Cron } from "@nestjs/schedule";
 import { BaseService } from "@snipet/server-common";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { EntityManager } from "typeorm";
 
 import { KnowledgeSource } from "../entities/knowledge-source.entity.js";
 
+import type { AppContext } from "#src/common/context/app-context.js";
 import type { SourceChange } from "#src/core/knowledge/source.driver.js";
 
 /** Longest sync error kept on a source. */
@@ -31,10 +29,8 @@ export class KnowledgeSyncService extends BaseService<AppContext> {
     super(manager);
   }
 
-  /** Syncs every enabled source; the worker's job, so it doesn't run where ROLE is api. */
-  @Cron("*/15 * * * *")
-  async syncAll(ctx = AppContext.create("cron:knowledge-sync")): Promise<void> {
-    if (env.ROLE === "api") return;
+  /** Syncs every enabled source, one after the other; the worker's cron calls it. */
+  async syncAll(ctx: AppContext): Promise<void> {
     const sources = await this.repositoryOf(ctx, KnowledgeSource).find({
       select: { id: true },
       where: { enabled: true },

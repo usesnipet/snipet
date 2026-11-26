@@ -4,7 +4,8 @@ import { Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { setTimeout } from "node:timers/promises";
 
-import { KnowledgeIngestionService } from "./knowledge-ingestion.service.js";
+import { KnowledgeIngestionService } from "../services/knowledge-ingestion.service.js";
+import { KnowledgeSyncService } from "../services/knowledge-sync.service.js";
 
 import type { OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
 
@@ -18,8 +19,8 @@ const PURGE_BATCH = 50;
 const STUCK_AFTER_MS = 30 * 60_000;
 
 /**
- * Polls for knowledge documents to index or purge, in processes whose ROLE
- * is worker or all. Rounds run back to back while there is work and every
+ * Polls for knowledge documents to index or purge, and runs the knowledge
+ * crons; only the worker root has it. Rounds run back to back while there is work and every
  * KNOWLEDGE_POLL_INTERVAL_MS otherwise. On shutdown it finishes the round in
  * progress; documents are only claimed as they are processed, so none is left
  * claimed and untouched.
@@ -30,10 +31,12 @@ export class KnowledgeIngestionWorker implements OnApplicationBootstrap, OnAppli
   private readonly stopping = new AbortController();
   private loop?: Promise<void>;
 
-  constructor(private readonly knowledgeIngestionService: KnowledgeIngestionService) {}
+  constructor(
+    private readonly knowledgeIngestionService: KnowledgeIngestionService,
+    private readonly knowledgeSyncService: KnowledgeSyncService,
+  ) {}
 
   onApplicationBootstrap(): void {
-    if (env.ROLE === "api") return;
     this.loop = this.run(AppContext.create("worker:knowledge-ingestion"));
   }
 
@@ -58,10 +61,17 @@ export class KnowledgeIngestionWorker implements OnApplicationBootstrap, OnAppli
     }
   }
 
-  /** Daily, on worker processes: points whose base or source was deleted while Qdrant failed. */
+  /** Every enabled source; a source another process is syncing is skipped. */
+  @Cron("*/15 * * * *")
+  async syncSources(): Promise<void> {
+    await this.knowledgeSyncService
+      .syncAll(AppContext.create("cron:knowledge-sync"))
+      .catch((error: unknown) => this.logger.error(`knowledge sync failed: ${String(error)}`));
+  }
+
+  /** Daily: points whose base or source was deleted while Qdrant failed. */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async cleanOrphans(): Promise<void> {
-    if (env.ROLE === "api") return;
     await this.knowledgeIngestionService
       .cleanOrphans(AppContext.create("cron:knowledge-orphans"))
       .catch((error: unknown) => {
