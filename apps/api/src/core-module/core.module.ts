@@ -3,11 +3,13 @@ import { PluginDriverRegistry, PluginManifestRegistry } from "#src/core/plugin/p
 import { AgentRunner } from "#src/core/run/agent.runner.js";
 import { ContextResolver } from "#src/core/run/resolvers/context.resolver.js";
 import { HistoryResolver } from "#src/core/run/resolvers/history.resolver.js";
+import { KnowledgeResolver } from "#src/core/run/resolvers/knowledge.resolver.js";
 import { MemoryResolver } from "#src/core/run/resolvers/memory.resolver.js";
 import { PluginResolver } from "#src/core/run/resolvers/plugin.resolver.js";
 import { TargetResolver } from "#src/core/run/resolvers/target.resolver.js";
 import { RunContextBuilder } from "#src/core/run/run-context.builder.js";
 import { RunEvents } from "#src/core/run/run.events.js";
+import { KnowledgeStore } from "#src/core/store/knowledge.store.js";
 import { LLMConnectionStore } from "#src/core/store/llm-connection.store.js";
 import { MemoryProfileStore } from "#src/core/store/memory-profile.store.js";
 import { MessageStore } from "#src/core/store/message.store.js";
@@ -39,7 +41,8 @@ import { StoresModule } from "./stores/stores.module.js";
     factoryOf(ContextResolver, []),
     factoryOf(TargetResolver, [LLMConnectionStore]),
     factoryOf(MemoryResolver, [MemoryProfileStore], new Logger(MemoryResolver.name)),
-    factoryOf(RunContextBuilder, [ContextResolver, MemoryResolver, TargetResolver]),
+    factoryOf(KnowledgeResolver, [KnowledgeStore], new Logger(KnowledgeResolver.name)),
+    factoryOf(RunContextBuilder, [ContextResolver, MemoryResolver, KnowledgeResolver, TargetResolver]),
     factoryOf(
       AgentRunner,
       [RunEvents, HistoryResolver, PluginResolver, RunContextBuilder, MessageStore, RunStore, UsageStore, LLMRunner],

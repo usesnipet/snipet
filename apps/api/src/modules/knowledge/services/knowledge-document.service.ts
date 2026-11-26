@@ -21,12 +21,6 @@ export interface UploadedKnowledgeFile {
   buffer: Buffer;
 }
 
-/** The file's extension when it's a plain one, so the parser can tell the format; else none. */
-function safeExtensionOf(name: string): string {
-  const extension = extname(name).toLowerCase();
-  return /^\.[a-z0-9]{1,10}$/.test(extension) ? extension : "";
-}
-
 @Injectable()
 export class KnowledgeDocumentService extends BaseService<AppContext> {
   constructor(
@@ -77,7 +71,7 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
    */
   async upload(ctx: AppContext, sourceId: string, file: UploadedKnowledgeFile): Promise<KnowledgeDocument> {
     const source = await this.uploadSourceOf(ctx, sourceId);
-    const externalId = `${source.knowledgeBaseId}/${source.id}/${randomUUID()}${safeExtensionOf(file.originalname)}`;
+    const externalId = `kb_${source.knowledgeBaseId}/src_${source.id}/${randomUUID()}${extname(file.originalname)}`;
     const mimeType = file.mimetype && file.mimetype !== "application/octet-stream" ? file.mimetype : null;
     await this.storage.put(KNOWLEDGE_STORAGE_PREFIX, externalId, file.buffer, mimeType ?? "application/octet-stream");
     return this.repositoryOf(ctx, KnowledgeDocument).save({
@@ -100,6 +94,19 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
     if (!document) throw new NotFoundException("KnowledgeDocument not found");
     await documentRepo.update(document.id, { status: KnowledgeDocumentStatus.DELETED });
     await this.storage.delete(KNOWLEDGE_STORAGE_PREFIX, document.externalId);
+  }
+
+  /**
+   * Queues the base's failed documents again, or only `documentId`, with
+   * their tries reset: for a failure the file didn't cause, such as the
+   * embedding provider being down. Returns how many were queued.
+   */
+  async retryFailed(ctx: AppContext, knowledgeBaseId: string, documentId?: string): Promise<number> {
+    const { affected } = await this.repositoryOf(ctx, KnowledgeDocument).update(
+      { knowledgeBaseId, status: KnowledgeDocumentStatus.FAILED, ...(documentId && { id: documentId }) },
+      { status: KnowledgeDocumentStatus.PENDING, attempts: 0, error: null },
+    );
+    return affected ?? 0;
   }
 
   /** The source, refused unless it takes uploads: other sources' documents come and go with the source. */

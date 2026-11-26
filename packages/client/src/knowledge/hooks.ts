@@ -197,3 +197,17 @@ export const useDeleteKnowledgeDocument = (): UseMutationResult<
     onSuccess: invalidate,
   });
 };
+
+/** Queues a base's failed documents again, or only `documentId`. */
+export const useRetryKnowledgeDocuments = (): UseMutationResult<
+  { retried: number },
+  Error,
+  { knowledgeBaseId: string; documentId?: string }
+> => {
+  const invalidate = useInvalidateKnowledge();
+  return useMutation({
+    mutationFn: ({ knowledgeBaseId, documentId }) => knowledgeBaseService.retryFailed(knowledgeBaseId, documentId),
+    meta: { successMessage: "Queued for indexing", errorMessage: "Failed to retry" },
+    onSuccess: invalidate,
+  });
+};

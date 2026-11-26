@@ -6,6 +6,7 @@ import { EntityManager } from "typeorm";
 
 import { LlmConnectionService } from "../../llm-connection/llm-connection.service.js";
 import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
+
 import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";

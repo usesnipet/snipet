@@ -21,7 +21,7 @@ import { useUploadFiles } from "@/features/knowledge/lib/use-upload-files";
 import { useDialog } from "@/lib/dialog";
 import { cn } from "@/lib/utils";
 import { ROUTES } from "@/routes";
-import { ArrowLeft, CloudDownload, MoreHorizontal, PencilIcon, Trash2Icon, Upload } from "lucide-react";
+import { ArrowLeft, CloudDownload, MoreHorizontal, PencilIcon, RotateCw, Trash2Icon, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -30,6 +30,7 @@ import {
   useKnowledgeBase,
   useKnowledgeDocumentCounts,
   useListKnowledgeSources,
+  useRetryKnowledgeDocuments,
 } from "@snipet/client";
 
 import type { KnowledgeBase } from "@snipet/shared";
@@ -83,6 +84,7 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
   const counts = useKnowledgeDocumentCounts();
   const health = indexHealthOf(counts.data?.[knowledgeBase.id]);
   const { mutateAsync: deleteKnowledgeBase } = useDeleteKnowledgeBase();
+  const { mutate: retryFailed, isPending: isRetrying } = useRetryKnowledgeDocuments();
   const { uploadFiles, isUploading, remaining } = useUploadFiles(knowledgeBase.id, sources);
   const fileInput = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState("documents");
@@ -172,7 +174,20 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
           </p>
         </div>
         <IndexHealthBar health={health} className="h-2" />
-        <IndexHealthLegend health={health} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <IndexHealthLegend health={health} />
+          {health.failed > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground -my-1 h-7"
+              disabled={isRetrying}
+              onClick={() => retryFailed({ knowledgeBaseId: knowledgeBase.id })}
+            >
+              <RotateCw className="size-3.5" /> Retry {health.failed} failed
+            </Button>
+          ) : null}
+        </div>
       </section>
 
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-4">

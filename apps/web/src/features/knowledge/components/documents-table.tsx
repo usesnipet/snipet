@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDialog } from "@/lib/dialog";
 import { cn } from "@/lib/utils";
-import { Trash2Icon } from "lucide-react";
+import { RotateCw, Trash2Icon } from "lucide-react";
 import moment from "moment";
 import { useState } from "react";
 
-import { useDeleteKnowledgeDocument, useListKnowledgeDocuments } from "@snipet/client";
+import { useDeleteKnowledgeDocument, useListKnowledgeDocuments, useRetryKnowledgeDocuments } from "@snipet/client";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 
 import { DOCUMENT_STATUS_LABELS, UPLOAD_DRIVER } from "../lib/status";
@@ -86,6 +86,25 @@ function RemoveDocument({ document }: { document: KnowledgeDocument }) {
   );
 }
 
+/** Queues a failed document again, for a failure the file didn't cause (the provider was down, say). */
+function RetryDocument({ document }: { document: KnowledgeDocument }) {
+  const { mutate: retry, isPending } = useRetryKnowledgeDocuments();
+  return (
+    <IconAction tooltip="Retry indexing">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Retry ${document.title}`}
+        disabled={isPending}
+        onClick={() => retry({ knowledgeBaseId: document.knowledgeBaseId, documentId: document.id })}
+      >
+        <RotateCw />
+      </Button>
+    </IconAction>
+  );
+}
+
 /** The base's documents, newest change first, filterable by status and source. */
 export function DocumentsTable({ knowledgeBaseId, sources }: { knowledgeBaseId: string; sources: KnowledgeSource[] }) {
   const [status, setStatus] = useState<string>(ALL);
@@ -130,12 +149,16 @@ export function DocumentsTable({ knowledgeBaseId, sources }: { knowledgeBaseId: 
       header: "",
       headerClassName: "w-0",
       className: "text-right",
-      // Only uploads can be removed here: a synced document comes back with the next sync.
-      cell: (document) =>
-        sourcesById.get(document.sourceId)?.driver === UPLOAD_DRIVER &&
-        document.status !== KnowledgeDocumentStatus.DELETED ? (
-          <RemoveDocument document={document} />
-        ) : null,
+      cell: (document) => (
+        <div className="flex justify-end gap-1">
+          {document.status === KnowledgeDocumentStatus.FAILED ? <RetryDocument document={document} /> : null}
+          {/* Only uploads can be removed here: a synced document comes back with the next sync. */}
+          {sourcesById.get(document.sourceId)?.driver === UPLOAD_DRIVER &&
+          document.status !== KnowledgeDocumentStatus.DELETED ? (
+            <RemoveDocument document={document} />
+          ) : null}
+        </div>
+      ),
     },
   ];
 

@@ -9,20 +9,20 @@ import type { AddressInfo } from "node:net";
 
 // env is read on import: allow one loopback address to reach a fake S3 on it.
 process.env.OUTBOUND_ALLOWLIST = "127.0.0.2";
-const { DebugS3HealthCheckDriver: S3HealthCheckDriver } = await import("./s3.health.js");
+const { S3HealthCheckDriver } = await import("./s3.health.js");
 
-const driver = new DebugS3HealthCheckDriver();
+const driver = new S3HealthCheckDriver();
 const required = { bucket: "logs", accessKeyId: "id", secretAccessKey: "secret" };
 
 /** The health check options the manifest gives the driver for a connection config. */
 function optionsOf(config: JsonObject) {
   const { connection, capabilities } = JSON.parse(
-    readFileSync(new URL("../../manifests/debug-s3.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../plugin/manifests/debug-s3.json", import.meta.url), "utf8"),
   ) as { connection: never; capabilities: { healthCheck: ManifestDriver } };
   return resolveOptions(driver, capabilities.healthCheck, validateJson<JsonObject>(connection, config));
 }
 
-describe("DebugS3HealthCheckDriver", () => {
+describe("S3HealthCheckDriver", () => {
   let server: Server | undefined;
 
   /** Checks a bucket on a fake S3 answering with listener. */

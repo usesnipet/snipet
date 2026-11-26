@@ -1,15 +1,18 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { SECRET_PLACEHOLDER } from "@snipet/server-common";
+import { KnowledgeDocumentStatus } from "@snipet/shared";
 
-import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.driver.js";
-import { S3SourceDriver, S3SourceHealthCheckDriver } from "#src/drivers/knowledge-source/providers/s3/s3.source.js";
+import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
+import { S3SourceDriver } from "#src/drivers/knowledge-source/providers/s3/s3.source.js";
+import { S3HealthCheckDriver } from "#src/drivers/shared/s3/s3.health.js";
 import { Logger } from "@nestjs/common";
 import { knowledgeSourceManifestSchema } from "@snipet/shared/core";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { KnowledgeBaseService } from "./knowledge-base.service.js";
+import { KnowledgeDocumentService } from "./knowledge-document.service.js";
 import { KnowledgeSourceService } from "./knowledge-source.service.js";
 import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
 
@@ -67,7 +70,7 @@ function setup(row: object | null = knowledgeBase) {
 
 const driverRegistry = new KnowledgeSourceDriverRegistry({
   source: [new S3SourceDriver()],
-  healthCheck: [new S3SourceHealthCheckDriver()],
+  healthCheck: [new S3HealthCheckDriver()],
 });
 const s3Manifest: unknown = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../../../drivers/knowledge-source/manifests/s3.json"), "utf8"),
@@ -251,5 +254,22 @@ describe("KnowledgeVectorStore", () => {
     const { store, qdrantClient } = storeWithClient();
     await expect(store.deleteKnowledgeBase(ctx, { id: "", dimensions: 3072 })).rejects.toThrow("knowledge base id");
     expect(qdrantClient.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("KnowledgeDocumentService.retryFailed", () => {
+  it("queues only the base's failed documents again, with their tries reset", async () => {
+    const { repo } = setup();
+    const service = new KnowledgeDocumentService(
+      { getRepository: () => repo, dataSource: { getMetadata: () => ({ name: "X" }) } } as unknown as EntityManager,
+      {} as never,
+    );
+    expect(await service.retryFailed(ctx, "kb1")).toBe(1);
+    await service.retryFailed(ctx, "kb1", "d1");
+    const reset = { status: KnowledgeDocumentStatus.PENDING, attempts: 0, error: null };
+    expect(repo.update.mock.calls).toEqual([
+      [{ knowledgeBaseId: "kb1", status: KnowledgeDocumentStatus.FAILED }, reset],
+      [{ knowledgeBaseId: "kb1", status: KnowledgeDocumentStatus.FAILED, id: "d1" }, reset],
+    ]);
   });
 });

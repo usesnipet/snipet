@@ -38,7 +38,7 @@ export interface EmbedInput {
 }
 
 /** Inputs per embedding call; providers cap a request's inputs (OpenAI at 2048) and its size. */
-const EMBED_BATCH = 64;
+const EMBED_BATCH = 32;
 
 /**
  * Runs a conversation or a decision against an ordered list of targets,

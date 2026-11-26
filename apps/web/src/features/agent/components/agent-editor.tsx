@@ -23,6 +23,7 @@ import { useNavigate } from "react-router";
 import { agentFormSchema } from "../schemas";
 
 import { AgentAvatarField } from "./agent-avatar";
+import { AgentKnowledgeField } from "./agent-knowledge-field";
 import { AgentPluginsField } from "./agent-plugins-field";
 
 import type { AgentForm, AgentFormInput } from "../schemas";
@@ -44,6 +45,7 @@ const toForm = (agent?: Agent): AgentFormInput => ({
     settings,
     disabledHooks,
   })),
+  knowledgeBases: (agent?.knowledgeBases ?? []).map(({ knowledgeBaseId }) => ({ knowledgeBaseId })),
 });
 
 /**
@@ -135,6 +137,8 @@ export function AgentEditor({ agent }: { agent?: Agent }) {
               <LlmModelsField name="llms" allowedModelCapabilities={[LLMCapability.TEXT]} />
               <Separator />
               <AgentPluginsField />
+              <Separator />
+              <AgentKnowledgeField />
             </div>
           </form>
         </Form>

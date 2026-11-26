@@ -97,6 +97,17 @@ export const knowledgeBaseService = {
       ...opts,
     }),
 
+  /** Queues the base's failed documents again, or only `documentId`; returns how many. */
+  retryFailed: (id: string, documentId?: string, opts: ServicePostOptions<void, { retried: number }> = {}) =>
+    http.post({
+      url: documentId
+        ? `${KNOWLEDGE_BASE_URL}/{id}/documents/{documentId}/retry`
+        : `${KNOWLEDGE_BASE_URL}/{id}/documents/retry`,
+      params: documentId ? { id, documentId } : { id },
+      schemas: { response: z.object({ retried: z.number().int() }) },
+      ...opts,
+    }),
+
   /** The chunks the base returns for a query, best first. */
   search: (
     id: string,

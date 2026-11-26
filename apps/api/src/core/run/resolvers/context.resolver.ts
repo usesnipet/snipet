@@ -12,6 +12,8 @@ import type { PluginInstructions } from "./plugin.resolver.js";
 type ContextResolverOptions = {
   agent: Agent;
   instructions: PluginInstructions[];
+  /** The agent's knowledge bases and when to search them; fixed per agent, so it goes before the memories. */
+  knowledgeInstructions?: string | null;
   /** The fixed memories, injected after the instructions. */
   profiles: MemoryProfile[];
   /** When to save memories, put before them; fixed text, so the prefix stays cacheable. */
@@ -35,13 +37,13 @@ const systemText = (text: string): LLMMessage => ({
 
 /**
  * The system messages of a run: the agent's name and prompt, the user's name,
- * its plugins' instructions, then the fixed memories. Least to most changing,
+ * its plugins' instructions, its knowledge bases, then the fixed memories. Least to most changing,
  * so the cached prompt prefix survives a memory write.
  */
 export class ContextResolver {
   resolve(
     ctx: CoreContext,
-    { agent, instructions, profiles, memoryInstructions }: ContextResolverOptions,
+    { agent, instructions, knowledgeInstructions, profiles, memoryInstructions }: ContextResolverOptions,
   ): LLMMessage[] {
     const system = [systemText(`Your name is ${agent.name}`)];
     if (ctx.owner.name) system.push(systemText(`The user's name is ${ctx.owner.name}`));
@@ -49,6 +51,7 @@ export class ContextResolver {
     for (const { source, text } of instructions) {
       system.push(systemText(`<plugin name="${escapeAttr(source.name)}">\n${text}\n</plugin>`));
     }
+    if (knowledgeInstructions) system.push(systemText(knowledgeInstructions));
     if (memoryInstructions) system.push(systemText(memoryInstructions));
     for (const [scope, tag] of MEMORY_TAGS) {
       const profile = profiles.find((p) => p.scope === scope);

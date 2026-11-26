@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
 import { CrudController, Ctx, ZodPipe } from "@snipet/server-common";
 import { Role, searchKnowledgeSchema } from "@snipet/shared";
 
@@ -62,5 +62,26 @@ export class KnowledgeBaseController extends CrudController<KnowledgeBase, AppCo
   ) {
     await this.service.findById(ctx, id);
     return this.knowledgeSearchService.search(ctx, [id], dto);
+  }
+
+  /** Queues every failed document of the base again. */
+  @Post(":id/documents/retry")
+  @HttpCode(200)
+  async retryFailed(@Ctx() ctx: AppContext, @Param("id", ParseUUIDPipe) id: string) {
+    await this.service.findById(ctx, id);
+    return { retried: await this.knowledgeDocumentService.retryFailed(ctx, id) };
+  }
+
+  /** Queues one failed document again; 404 unless it is failed. */
+  @Post(":id/documents/:documentId/retry")
+  @HttpCode(200)
+  async retryDocument(
+    @Ctx() ctx: AppContext,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("documentId", ParseUUIDPipe) documentId: string,
+  ) {
+    const retried = await this.knowledgeDocumentService.retryFailed(ctx, id, documentId);
+    if (!retried) throw new NotFoundException("No failed document with this id in the knowledge base");
+    return { retried };
   }
 }
