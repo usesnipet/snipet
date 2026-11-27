@@ -52,4 +52,4 @@ import { TypeSafeDecisionDriver } from "./providers/typesafe/typesafe.decision.j
   ],
   exports: [LLMDriverRegistry, LLMManifestRegistry, LLMRunner],
 })
-export class LLMModule {}
+export class LLMDriversModule {}

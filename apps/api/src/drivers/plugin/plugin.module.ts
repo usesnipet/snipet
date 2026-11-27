@@ -46,4 +46,4 @@ import { StaticInstructionsDriver } from "./providers/static/static.instructions
   ],
   exports: [PluginDriverRegistry, PluginManifestRegistry],
 })
-export class PluginModule {}
+export class PluginDriversModule {}

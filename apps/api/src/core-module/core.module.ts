@@ -16,8 +16,8 @@ import { MessageStore } from "#src/core/store/message.store.js";
 import { PluginConnectionStore } from "#src/core/store/plugin-connection.store.js";
 import { RunStore } from "#src/core/store/run.store.js";
 import { UsageStore } from "#src/core/store/usage.store.js";
-import { LLMModule } from "#src/drivers/llm/llm.module.js";
-import { PluginModule } from "#src/drivers/plugin/plugin.module.js";
+import { LLMDriversModule } from "#src/drivers/llm/llm.module.js";
+import { PluginDriversModule } from "#src/drivers/plugin/plugin.module.js";
 import { Logger, Module } from "@nestjs/common";
 
 import { factoryOf } from "./factory.js";
@@ -29,7 +29,7 @@ import { StoresModule } from "./stores/stores.module.js";
  * factories build them. Only what the modules use is exported.
  */
 @Module({
-  imports: [LLMModule, PluginModule, StoresModule],
+  imports: [LLMDriversModule, PluginDriversModule, StoresModule],
   providers: [
     RunEvents,
     factoryOf(HistoryResolver, [MessageStore]),
