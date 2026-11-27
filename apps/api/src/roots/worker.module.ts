@@ -1,4 +1,4 @@
-import { KnowledgeWorkerModule } from "#src/modules/knowledge/worker/knowledge-worker.module.js";
+import { KnowledgeWorkerModule } from "#src/modules/knowledge/knowledge-worker.module.js";
 import { Module } from "@nestjs/common";
 
 import { sharedImports } from "./shared.imports.js";

@@ -7,8 +7,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { extname } from "node:path";
 import { EntityManager } from "typeorm";
 
-import { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
-import { KnowledgeSource } from "../entities/knowledge-source.entity.js";
+import { KnowledgeSource } from "../source/knowledge-source.entity.js";
+
+import { KnowledgeDocument } from "./knowledge-document.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { FilterQuery } from "@snipet/server-common";

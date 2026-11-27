@@ -1,32 +1,12 @@
 import { Module } from "@nestjs/common";
 
-import { KnowledgeSourceModule } from "#src/drivers/knowledge-source/knowledge-source.module.js";
-import { StorageModule } from "#src/infra/storage/storage.module.js";
+import { KnowledgeBaseModule } from "./base/knowledge-base.module.js";
+import { KnowledgeDocumentModule } from "./document/knowledge-document.module.js";
+import { KnowledgeSourceModule } from "./source/knowledge-source.module.js";
 
-import { LlmConnectionModule } from "../llm-connection/llm-connection.module.js";
-
-import { KnowledgeBaseController } from "./controllers/knowledge-base.controller.js";
-import { KnowledgeBaseService } from "./services/knowledge-base.service.js";
-import { KnowledgeDocumentService } from "./services/knowledge-document.service.js";
-import { KnowledgeIngestionService } from "./services/knowledge-ingestion.service.js";
-import { KnowledgeSourceController } from "./controllers/knowledge-source.controller.js";
-import { KnowledgeSearchService } from "./services/knowledge-search.service.js";
-import { KnowledgeSourceService } from "./services/knowledge-source.service.js";
-import { KnowledgeSyncService } from "./services/knowledge-sync.service.js";
-import { KnowledgeVectorStore } from "./services/knowledge-vector.store.js";
-
+/** The knowledge domain, without controllers or jobs: what the http and worker parts and the core's stores build on. */
 @Module({
-  imports: [LlmConnectionModule, KnowledgeSourceModule, StorageModule],
-  controllers: [KnowledgeBaseController, KnowledgeSourceController],
-  providers: [
-    KnowledgeBaseService,
-    KnowledgeSourceService,
-    KnowledgeDocumentService,
-    KnowledgeVectorStore,
-    KnowledgeIngestionService,
-    KnowledgeSyncService,
-    KnowledgeSearchService,
-  ],
-  exports: [KnowledgeBaseService, KnowledgeSearchService, KnowledgeIngestionService, KnowledgeSyncService],
+  imports: [KnowledgeBaseModule, KnowledgeSourceModule, KnowledgeDocumentModule],
+  exports: [KnowledgeBaseModule, KnowledgeSourceModule, KnowledgeDocumentModule],
 })
 export class KnowledgeModule {}

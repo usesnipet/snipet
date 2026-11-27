@@ -4,7 +4,6 @@ import { Column, Entity, JoinColumn, ManyToOne } from "typeorm";
 
 import { LlmConnection } from "../../llm-connection/llm-connection.entity.js";
 
-/** Its chunks and vectors live in the Qdrant collection `kb_<id>`. */
 @Entity("knowledge_bases")
 export class KnowledgeBase extends BaseEntity implements KnowledgeBaseContract {
   @Column({ length: 255 })

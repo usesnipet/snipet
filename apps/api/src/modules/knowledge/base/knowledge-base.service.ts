@@ -5,9 +5,9 @@ import { CrudService } from "@snipet/server-common";
 import { EntityManager } from "typeorm";
 
 import { LlmConnectionService } from "../../llm-connection/llm-connection.service.js";
-import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
+import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
 
-import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
+import { KnowledgeBase } from "./knowledge-base.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { CreateKnowledgeBase } from "@snipet/shared";

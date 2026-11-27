@@ -39,13 +39,14 @@ function SourceRow({ source }: { source: KnowledgeSource }) {
   const manifest = manifests.data?.find((m) => m.key === source.driver);
   const isUpload = source.driver === UPLOAD_DRIVER;
 
+  // Asked for, not done: the row's status shows the outcome once the worker has synced.
+  const isSyncPending = isSyncing || !!source.syncRequestedAt;
   const syncNow = async () => {
-    const synced = await sync(source.id);
-    toast(
-      synced.lastSyncedError
-        ? { title: "Sync failed", description: synced.lastSyncedError }
-        : { title: "Source synced", description: "Changed files are being indexed." },
-    );
+    await sync(source.id);
+    toast({
+      title: "Sync requested",
+      description: "The source syncs in a few seconds; changed files are then indexed.",
+    });
   };
 
   const openDelete = () =>
@@ -92,10 +93,10 @@ function SourceRow({ source }: { source: KnowledgeSource }) {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Sync ${source.name}`}
-                disabled={isSyncing}
+                disabled={isSyncPending}
                 onClick={() => void syncNow()}
               >
-                {isSyncing ? <Spinner size="sm" /> : <RefreshCwIcon />}
+                {isSyncPending ? <Spinner size="sm" /> : <RefreshCwIcon />}
               </Button>
             </IconAction>
             <IconAction tooltip="Edit">

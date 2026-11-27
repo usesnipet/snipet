@@ -159,7 +159,7 @@ export const knowledgeSourceService = {
   delete: (id: string, opts: ServiceDeleteOptions<void> = {}) =>
     http.delete({ url: `${KNOWLEDGE_SOURCE_URL}/{id}`, params: { id }, ...opts }),
 
-  /** Syncs now and returns the source with the outcome; 409 while another sync runs. */
+  /** Asks for a sync; returns the source with `syncRequestedAt` set, and the worker runs it within seconds. */
   sync: (id: string, opts: ServicePostOptions<void, KnowledgeSource> = {}) =>
     http.post({
       url: `${KNOWLEDGE_SOURCE_URL}/{id}/sync`,

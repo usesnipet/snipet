@@ -1,23 +1,23 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { jest } from "@jest/globals";
-import { SECRET_PLACEHOLDER } from "@snipet/server-common";
-import { KnowledgeDocumentStatus } from "@snipet/shared";
-
 import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
 import { S3SourceDriver } from "#src/drivers/knowledge-source/providers/s3/s3.source.js";
 import { S3HealthCheckDriver } from "#src/drivers/shared/s3/s3.health.js";
+import { jest } from "@jest/globals";
 import { Logger } from "@nestjs/common";
+import { SECRET_PLACEHOLDER } from "@snipet/server-common";
+import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { knowledgeSourceManifestSchema } from "@snipet/shared/core";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { KnowledgeBaseService } from "./knowledge-base.service.js";
-import { KnowledgeDocumentService } from "./knowledge-document.service.js";
+import { KnowledgeBaseService } from "../base/knowledge-base.service.js";
+import { KnowledgeDocumentService } from "../document/knowledge-document.service.js";
+import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
+
 import { KnowledgeSourceService } from "./knowledge-source.service.js";
-import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
 
 import type { EntityManager } from "typeorm";
-import type { KnowledgeSource } from "../entities/knowledge-source.entity.js";
+import type { KnowledgeSource } from "./knowledge-source.entity.js";
 
 const ctx = AppContext.create("test");
 
@@ -49,20 +49,17 @@ function setup(row: object | null = knowledgeBase) {
     ),
   };
   const storage = { deleteDir: jest.fn(() => Promise.resolve()) };
-  const knowledgeSyncService = { sync: jest.fn(() => Promise.resolve(true)) };
   return {
     repo,
     vectorStore,
     llmConnectionService,
     storage,
-    knowledgeSyncService,
     knowledgeBaseService: new KnowledgeBaseService(manager, store, llmConnectionService as never, storage as never),
     knowledgeSourceService: new KnowledgeSourceService(
       manager,
       manifestRegistry,
       driverRegistry,
       store,
-      knowledgeSyncService as never,
       storage as never,
     ),
   };
@@ -158,7 +155,7 @@ describe("knowledge services", () => {
 
   it("masks only the manifest's secret fields and restores placeholders on update", async () => {
     const stored = { id: "s1", knowledgeBaseId: "kb1", driver: "s3", config: s3Config };
-    const { knowledgeSourceService, repo, knowledgeSyncService } = setup(stored);
+    const { knowledgeSourceService, repo } = setup(stored);
     expect(knowledgeSourceService.mask(ctx, stored as unknown as KnowledgeSource).config).toEqual({
       ...s3Config,
       secretAccessKey: SECRET_PLACEHOLDER,
@@ -173,8 +170,8 @@ describe("knowledge services", () => {
         prefix: "",
         timeout: 10,
       }) as unknown,
+      syncRequestedAt: expect.any(Date) as unknown,
     });
-    expect(knowledgeSyncService.sync).toHaveBeenCalledWith(expect.anything(), "s1");
   });
 
   it("a config the manifest refuses is not saved", async () => {
@@ -190,10 +187,21 @@ describe("knowledge services", () => {
     expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it("a saved source is synced right away", async () => {
-    const { knowledgeSourceService, knowledgeSyncService } = setup();
+  it("a saved source asks for a sync", async () => {
+    const { knowledgeSourceService, repo } = setup();
     await knowledgeSourceService.create(ctx, { knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: s3Config });
-    expect(knowledgeSyncService.sync).toHaveBeenCalledWith(expect.anything(), "kb1");
+    expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ syncRequestedAt: expect.any(Date) as unknown }));
+  });
+
+  it("renaming a source doesn't ask for a sync", async () => {
+    const { knowledgeSourceService, repo } = setup({
+      id: "s1",
+      knowledgeBaseId: "kb1",
+      driver: "s3",
+      config: s3Config,
+    });
+    await knowledgeSourceService.updateById(ctx, "s1", { name: "renamed" });
+    expect(repo.update).toHaveBeenCalledWith("s1", { name: "renamed" });
   });
 
   it("deleting a source removes its uploaded files", async () => {

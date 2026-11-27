@@ -4,13 +4,16 @@ import { Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { setTimeout } from "node:timers/promises";
 
-import { KnowledgeIngestionService } from "../services/knowledge-ingestion.service.js";
-import { KnowledgeSyncService } from "../services/knowledge-sync.service.js";
+import { KnowledgeIngestionService } from "../document/knowledge-ingestion.service.js";
+import { KnowledgeSyncService } from "../source/knowledge-sync.service.js";
 
 import type { OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
 
 /** Deleted documents purged per round. */
 const PURGE_BATCH = 50;
+
+/** Sources synced per round. */
+const SYNC_BATCH = 10;
 
 /**
  * How long a document may stay processing before it counts as abandoned.
@@ -19,17 +22,18 @@ const PURGE_BATCH = 50;
 const STUCK_AFTER_MS = 30 * 60_000;
 
 /**
- * Polls for knowledge documents to index or purge, and runs the knowledge
- * crons; only the worker root has it. Rounds run back to back while there is work and every
- * KNOWLEDGE_POLL_INTERVAL_MS otherwise. On shutdown it finishes the round in
- * progress; documents are only claimed as they are processed, so none is left
- * claimed and untouched.
+ * The knowledge jobs of the worker root: one loop indexes and purges
+ * documents, another syncs the sources that are due. Each loop runs rounds
+ * back to back while there is work and every KNOWLEDGE_POLL_INTERVAL_MS
+ * otherwise, apart so a long sync never holds the indexing up. On shutdown
+ * each finishes the round in progress; documents are only claimed as they are
+ * processed, so none is left claimed and untouched.
  */
 @Injectable()
-export class KnowledgeIngestionWorker implements OnApplicationBootstrap, OnApplicationShutdown {
-  private readonly logger = new Logger(KnowledgeIngestionWorker.name);
+export class KnowledgeWorker implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger(KnowledgeWorker.name);
   private readonly stopping = new AbortController();
-  private loop?: Promise<void>;
+  private loops: Promise<void>[] = [];
 
   constructor(
     private readonly knowledgeIngestionService: KnowledgeIngestionService,
@@ -37,36 +41,34 @@ export class KnowledgeIngestionWorker implements OnApplicationBootstrap, OnAppli
   ) {}
 
   onApplicationBootstrap(): void {
-    this.loop = this.run(AppContext.create("worker:knowledge-ingestion"));
+    this.logger.log(`indexing knowledge documents, ${env.KNOWLEDGE_CONCURRENCY} at a time`);
+    const ingestionCtx = AppContext.create("worker:knowledge-ingestion");
+    const syncCtx = AppContext.create("worker:knowledge-sync");
+    this.loops = [
+      this.poll("knowledge ingestion", () => this.tick(ingestionCtx)),
+      this.poll("knowledge sync", () => this.syncTick(syncCtx)),
+    ];
   }
 
   async onApplicationShutdown(): Promise<void> {
     this.stopping.abort();
-    await this.loop;
+    await Promise.all(this.loops);
   }
 
-  private async run(ctx: AppContext): Promise<void> {
-    this.logger.log(`indexing knowledge documents, ${env.KNOWLEDGE_CONCURRENCY} at a time`);
+  /** Runs `round` until shutdown; it returns true when more work may be waiting. */
+  private async poll(name: string, round: () => Promise<boolean>): Promise<void> {
     while (!this.stopping.signal.aborted) {
       let hasMore = false;
       try {
-        hasMore = await this.tick(ctx);
+        hasMore = await round();
       } catch (error) {
         // A database or Qdrant outage: wait and retry rather than stop the loop.
-        this.logger.error(`knowledge ingestion round failed: ${String(error)}`);
+        this.logger.error(`${name} round failed: ${String(error)}`);
       }
       if (!hasMore) {
         await setTimeout(env.KNOWLEDGE_POLL_INTERVAL_MS, undefined, { signal: this.stopping.signal }).catch(() => {});
       }
     }
-  }
-
-  /** Every enabled source; a source another process is syncing is skipped. */
-  @Cron("*/15 * * * *")
-  async syncSources(): Promise<void> {
-    await this.knowledgeSyncService
-      .syncAll(AppContext.create("cron:knowledge-sync"))
-      .catch((error: unknown) => this.logger.error(`knowledge sync failed: ${String(error)}`));
   }
 
   /** Daily: points whose base or source was deleted while Qdrant failed. */
@@ -79,12 +81,17 @@ export class KnowledgeIngestionWorker implements OnApplicationBootstrap, OnAppli
       });
   }
 
-  /** One round; true when it was full, so more work may be waiting. */
+  /** One indexing round; true when it was full, so more work may be waiting. */
   async tick(ctx: AppContext): Promise<boolean> {
     await this.knowledgeIngestionService.recoverStuck(ctx, STUCK_AFTER_MS);
     const purged = await this.knowledgeIngestionService.purgeDeleted(ctx, PURGE_BATCH);
     const documents = await this.knowledgeIngestionService.claim(ctx, env.KNOWLEDGE_CONCURRENCY);
     await Promise.all(documents.map((document) => this.knowledgeIngestionService.index(ctx, document)));
     return purged === PURGE_BATCH || documents.length === env.KNOWLEDGE_CONCURRENCY;
+  }
+
+  /** One sync round; true when it was full. */
+  async syncTick(ctx: AppContext): Promise<boolean> {
+    return (await this.knowledgeSyncService.syncDue(ctx, SYNC_BATCH)) === SYNC_BATCH;
   }
 }

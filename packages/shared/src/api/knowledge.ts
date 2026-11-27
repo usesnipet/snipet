@@ -50,6 +50,8 @@ export const knowledgeSourceSchema = z.object({
   driver: z.string(),
   config: jsonObjectSchema,
   enabled: z.boolean(),
+  /** A sync was asked for and the worker hasn't started it yet. */
+  syncRequestedAt: z.coerce.date().nullable(),
   lastSyncedAt: z.coerce.date().nullable(),
   lastSyncedError: z.string().nullable(),
   createdAt: z.coerce.date(),

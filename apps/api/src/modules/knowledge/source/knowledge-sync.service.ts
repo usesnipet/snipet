@@ -4,7 +4,7 @@ import { BaseService } from "@snipet/server-common";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { EntityManager } from "typeorm";
 
-import { KnowledgeSource } from "../entities/knowledge-source.entity.js";
+import { KnowledgeSource } from "./knowledge-source.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { SourceChange } from "#src/core/knowledge/source.driver.js";
@@ -12,10 +12,14 @@ import type { SourceChange } from "#src/core/knowledge/source.driver.js";
 /** Longest sync error kept on a source. */
 const MAX_ERROR_LENGTH = 1000;
 
+/** How long after its last sync a source is synced again unasked. */
+const SYNC_EVERY_MS = 15 * 60_000;
+
 /**
  * Brings a source's documents in line with what its driver lists: new and
  * changed ones go pending for the worker, gone ones go deleted. The indexed
- * documents are never touched by a failed sync.
+ * documents are never touched by a failed sync. The worker runs it; the API
+ * only asks for a sync through `syncRequestedAt`.
  */
 @Injectable()
 export class KnowledgeSyncService extends BaseService<AppContext> {
@@ -29,13 +33,28 @@ export class KnowledgeSyncService extends BaseService<AppContext> {
     super(manager);
   }
 
-  /** Syncs every enabled source, one after the other; the worker's cron calls it. */
-  async syncAll(ctx: AppContext): Promise<void> {
-    const sources = await this.repositoryOf(ctx, KnowledgeSource).find({
-      select: { id: true },
-      where: { enabled: true },
-    });
-    for (const { id } of sources) await this.sync(ctx, id);
+  /**
+   * Syncs up to `limit` enabled sources that are due: asked for, never
+   * synced, or last synced SYNC_EVERY_MS ago; asked-for ones first. Returns
+   * how many it synced; ones another process is syncing don't count.
+   */
+  async syncDue(ctx: AppContext, limit: number): Promise<number> {
+    const dueSources = await this.repositoryOf(ctx, KnowledgeSource)
+      .createQueryBuilder("source")
+      .select("source.id")
+      .where("source.enabled")
+      .andWhere(
+        `(source."syncRequestedAt" IS NOT NULL OR source."lastSyncedAt" IS NULL
+          OR source."lastSyncedAt" < now() - make_interval(secs => :seconds))`,
+        { seconds: SYNC_EVERY_MS / 1000 },
+      )
+      .orderBy(`source."syncRequestedAt"`, "ASC", "NULLS LAST")
+      .addOrderBy(`source."lastSyncedAt"`, "ASC", "NULLS FIRST")
+      .limit(limit)
+      .getMany();
+    let synced = 0;
+    for (const { id } of dueSources) if (await this.sync(ctx, id)) synced++;
+    return synced;
   }
 
   /**
@@ -71,6 +90,8 @@ export class KnowledgeSyncService extends BaseService<AppContext> {
       .where("source.id = :sourceId", { sourceId })
       .getOne();
     if (!source) return;
+    // Cleared first: a request made while this sync runs stays, and syncs again after it.
+    await sourceRepo.update(source.id, { syncRequestedAt: null });
     let lastSyncedError: string | null = null;
     try {
       await this.listChanges(ctx, source);

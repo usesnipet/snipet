@@ -41,4 +41,4 @@ import { UploadSourceDriver } from "./providers/upload/upload.source.js";
   ],
   exports: [KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry],
 })
-export class KnowledgeSourceModule {}
+export class KnowledgeSourceDriversModule {}

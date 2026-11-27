@@ -1,10 +1,10 @@
 import type { KnowledgeDocument as KnowledgeDocumentContract } from "@snipet/shared";
-import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { BaseEntity } from "@snipet/server-common";
+import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
-import { KnowledgeBase } from "./knowledge-base.entity.js";
-import { KnowledgeSource } from "./knowledge-source.entity.js";
+import { KnowledgeBase } from "../base/knowledge-base.entity.js";
+import { KnowledgeSource } from "../source/knowledge-source.entity.js";
 
 /** A document of a source; its chunks and vectors are points in the base's Qdrant collection. */
 @Entity("knowledge_documents")

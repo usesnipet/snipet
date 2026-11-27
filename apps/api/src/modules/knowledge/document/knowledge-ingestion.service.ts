@@ -6,13 +6,12 @@ import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { EntityManager, In } from "typeorm";
 
 import { LlmConnectionService } from "../../llm-connection/llm-connection.service.js";
-import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
-import { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
-import { KnowledgeSource } from "../entities/knowledge-source.entity.js";
+import { KnowledgeDocument } from "./knowledge-document.entity.js";
+import { KnowledgeBase } from "../base/knowledge-base.entity.js";
 import { chunkSections } from "../ingestion/document.chunker.js";
 import { parseDocument, UnreadableDocumentError } from "../ingestion/document.parser.js";
-
-import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
+import { KnowledgeSource } from "../source/knowledge-source.entity.js";
+import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 

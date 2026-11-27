@@ -4,8 +4,9 @@ import { jest } from "@jest/globals";
 import { QdrantClient } from "@qdrant/js-client-rest";
 import { randomUUID } from "node:crypto";
 
+import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
+
 import { fuseByRank, KnowledgeSearchService } from "./knowledge-search.service.js";
-import { KnowledgeVectorStore } from "./knowledge-vector.store.js";
 
 import type { KnowledgeSearchHit } from "@snipet/shared";
 import type { EntityManager } from "typeorm";

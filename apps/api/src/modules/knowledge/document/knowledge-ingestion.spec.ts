@@ -2,12 +2,13 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 
-import { KnowledgeBase } from "../entities/knowledge-base.entity.js";
-import { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
-import { KnowledgeSource } from "../entities/knowledge-source.entity.js";
+import { KnowledgeDocument } from "./knowledge-document.entity.js";
+import { KnowledgeBase } from "../base/knowledge-base.entity.js";
+import { KnowledgeSource } from "../source/knowledge-source.entity.js";
+import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "../vector/knowledge-vector.store.js";
+import { KnowledgeWorker } from "../worker/knowledge.worker.js";
+
 import { indexedTextOf, KnowledgeIngestionService, MAX_ATTEMPTS } from "./knowledge-ingestion.service.js";
-import { KnowledgeIngestionWorker } from "../worker/knowledge-ingestion.worker.js";
-import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "./knowledge-vector.store.js";
 
 import type { EntityManager } from "typeorm";
 
@@ -121,7 +122,7 @@ describe("KnowledgeIngestionService.index", () => {
   });
 });
 
-describe("KnowledgeIngestionWorker.tick", () => {
+describe("KnowledgeWorker.tick", () => {
   function workerWith(claimed: number, purged = 0) {
     const service = {
       recoverStuck: jest.fn(() => Promise.resolve(0)),
@@ -129,7 +130,7 @@ describe("KnowledgeIngestionWorker.tick", () => {
       claim: jest.fn(() => Promise.resolve(Array.from({ length: claimed }, (_, i) => ({ id: `d${i}` })))),
       index: jest.fn(() => Promise.resolve()),
     };
-    return { worker: new KnowledgeIngestionWorker(service as never, {} as never), service };
+    return { worker: new KnowledgeWorker(service as never, {} as never), service };
   }
 
   it("indexes what it claimed and reports a full round as having more", async () => {

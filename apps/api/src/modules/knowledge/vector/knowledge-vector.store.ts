@@ -5,8 +5,8 @@ import { createHash } from "node:crypto";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { KnowledgeSearchHit } from "@snipet/shared";
-import type { KnowledgeBase } from "../entities/knowledge-base.entity.js";
-import type { KnowledgeDocument } from "../entities/knowledge-document.entity.js";
+import type { KnowledgeBase } from "../base/knowledge-base.entity.js";
+import type { KnowledgeDocument } from "../document/knowledge-document.entity.js";
 import type { DocumentChunk } from "../ingestion/document.chunker.js";
 
 /** What the store needs of a base: its id is the tenant, its size picks the collection. */

@@ -21,16 +21,20 @@ function setup({
   locked?: boolean;
 }) {
   const source = { id: "s1", knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: {}, cursor: "stored" };
+  const dueSources = [{ id: "s1" }, { id: "s2" }];
+  const builder = {
+    select: () => builder,
+    addSelect: () => builder,
+    where: () => builder,
+    andWhere: () => builder,
+    orderBy: () => builder,
+    addOrderBy: () => builder,
+    limit: () => builder,
+    getOne: () => Promise.resolve(source),
+    getMany: () => Promise.resolve(dueSources),
+  };
   const sourceRepo = {
-    createQueryBuilder: () => ({
-      addSelect: function () {
-        return this;
-      },
-      where: function () {
-        return this;
-      },
-      getOne: () => Promise.resolve(source),
-    }),
+    createQueryBuilder: () => builder,
     update: jest.fn(() => Promise.resolve({ affected: 1 })),
   };
   const queries: { sql: string; params: unknown[] }[] = [];
@@ -128,6 +132,24 @@ describe("KnowledgeSyncService", () => {
       lastSyncedAt: anyDate,
       lastSyncedError: "the source has more changes but gave no cursor",
     });
+  });
+
+  it("clears the request when the sync starts", async () => {
+    const { service, sourceRepo } = setup({ pages: [{ items: [], cursor: null, hasMore: false }] });
+    await service.sync(ctx, "s1");
+    expect(sourceRepo.update).toHaveBeenNthCalledWith(1, "s1", { syncRequestedAt: null });
+  });
+
+  it("syncDue counts only the sources it synced", async () => {
+    const synced = setup({
+      pages: [
+        { items: [], cursor: null, hasMore: false },
+        { items: [], cursor: null, hasMore: false },
+      ],
+    });
+    await expect(synced.service.syncDue(ctx, 10)).resolves.toBe(2);
+    const locked = setup({ pages: [], locked: false });
+    await expect(locked.service.syncDue(ctx, 10)).resolves.toBe(0);
   });
 
   it("skips a source another process is syncing", async () => {

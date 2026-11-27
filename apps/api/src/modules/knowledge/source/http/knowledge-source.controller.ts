@@ -1,6 +1,7 @@
+import { Private, UserAuth } from "#src/common/decorators/auth.decorator.js";
+import { env } from "#src/env.js";
 import {
   BadRequestException,
-  ConflictException,
   Controller,
   Delete,
   Get,
@@ -15,21 +16,17 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { CrudController, Ctx } from "@snipet/server-common";
 import { Role } from "@snipet/shared";
 
-import { Private, UserAuth } from "#src/common/decorators/auth.decorator.js";
-import { env } from "#src/env.js";
-
-import { KnowledgeSource } from "../entities/knowledge-source.entity.js";
-import { KnowledgeDocumentService } from "../services/knowledge-document.service.js";
-import { KnowledgeSourceService } from "../services/knowledge-source.service.js";
-import { KnowledgeSyncService } from "../services/knowledge-sync.service.js";
+import { KnowledgeDocumentService } from "../../document/knowledge-document.service.js";
+import { KnowledgeSource } from "../knowledge-source.entity.js";
+import { KnowledgeSourceService } from "../knowledge-source.service.js";
 import {
   createKnowledgeSourceSchema,
   findKnowledgeSourcesSchema,
   updateKnowledgeSourceSchema,
-} from "../knowledge.dto.js";
+} from "../knowledge-source.dto.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
-import type { UploadedKnowledgeFile } from "../services/knowledge-document.service.js";
+import type { UploadedKnowledgeFile } from "../../document/knowledge-document.service.js";
 
 /** Admin only, and never returns credentials: secret config fields come back as placeholders. */
 @Private(UserAuth(Role.Admin))
@@ -41,7 +38,6 @@ export class KnowledgeSourceController extends CrudController<KnowledgeSource, A
 }) {
   constructor(
     override readonly service: KnowledgeSourceService,
-    private readonly knowledgeSyncService: KnowledgeSyncService,
     private readonly knowledgeDocumentService: KnowledgeDocumentService,
   ) {
     super(service);
@@ -57,12 +53,12 @@ export class KnowledgeSourceController extends CrudController<KnowledgeSource, A
     return this.service.listManifests(ctx);
   }
 
-  /** Syncs now and returns the source, with the outcome in `lastSyncedError`; 409 while another sync runs. */
+  /** Asks for a sync and returns the source with `syncRequestedAt` set; the worker runs it within seconds. */
   @Post(":id/sync")
-  @HttpCode(200)
+  @HttpCode(202)
   async sync(@Ctx() ctx: AppContext, @Param("id", ParseUUIDPipe) id: string) {
     await this.service.findById(ctx, id);
-    if (!(await this.knowledgeSyncService.sync(ctx, id))) throw new ConflictException("The source is already syncing");
+    await this.service.requestSync(ctx, id);
     return this.serialize(ctx, await this.service.findById(ctx, id));
   }
 

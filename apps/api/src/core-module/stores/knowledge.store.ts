@@ -1,6 +1,6 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { KnowledgeBase } from "#src/modules/knowledge/entities/knowledge-base.entity.js";
-import { KnowledgeSearchService } from "#src/modules/knowledge/services/knowledge-search.service.js";
+import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
+import { KnowledgeSearchService } from "#src/modules/knowledge/base/knowledge-search.service.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager, In } from "typeorm";

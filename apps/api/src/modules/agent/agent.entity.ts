@@ -22,7 +22,7 @@ import {
   ValueTransformer,
 } from "typeorm";
 
-import { KnowledgeBase } from "../knowledge/entities/knowledge-base.entity.js";
+import { KnowledgeBase } from "../knowledge/base/knowledge-base.entity.js";
 import { LlmConnection } from "../llm-connection/llm-connection.entity.js";
 import { PluginConnection } from "../plugin-connection/plugin-connection.entity.js";
 

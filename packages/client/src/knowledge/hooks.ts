@@ -82,13 +82,15 @@ export const useListKnowledgeDocuments = (
     refetchInterval: (query) => (query.state.data?.data.some((doc) => isInProgress(doc.status)) ? POLL_MS : false),
   });
 
-/** A base's sources; polls while one waits for its first sync, which runs in the background after saving. */
+/** A base's sources; polls while one waits for a sync the worker hasn't run yet. */
 export const useListKnowledgeSources = (knowledgeBaseId: string): UseQueryResult<Paginated<KnowledgeSource>, Error> =>
   useQuery({
     queryKey: [BASE_QUERY_KEY, "sources", knowledgeBaseId],
     queryFn: () => knowledgeSourceService.list({ searchParams: { knowledgeBaseId, take: 100, skip: 0 } }),
     refetchInterval: (query) =>
-      query.state.data?.data.some((source) => syncState(source).kind === "pending") ? POLL_MS : false,
+      query.state.data?.data.some((source) => source.syncRequestedAt || syncState(source).kind === "pending")
+        ? POLL_MS
+        : false,
   });
 
 export const useKnowledgeSourceManifests = (): UseQueryResult<KnowledgeSourceManifest[], Error> =>
@@ -162,7 +164,7 @@ export const useDeleteKnowledgeSource = (): UseMutationResult<void, Error, strin
   });
 };
 
-/** Resolves with the source as synced; its `lastSyncedError` says whether the sync worked. */
+/** Resolves once the sync is asked for; the sources list polls until the worker has run it. */
 export const useSyncKnowledgeSource = (): UseMutationResult<KnowledgeSource, Error, string> => {
   const invalidate = useInvalidateKnowledge();
   return useMutation({
