@@ -9,6 +9,7 @@ import { useDialog } from "@/lib/dialog";
 import { PencilIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
 
 import {
+  isSyncInProgress,
   syncState,
   useDeleteKnowledgeSource,
   useKnowledgeSourceManifests,
@@ -39,8 +40,8 @@ function SourceRow({ source }: { source: KnowledgeSource }) {
   const manifest = manifests.data?.find((m) => m.key === source.driver);
   const isUpload = source.driver === UPLOAD_DRIVER;
 
-  // Asked for, not done: the row's status shows the outcome once the worker has synced.
-  const isSyncPending = isSyncing || !!source.syncRequestedAt;
+  // Pending or running: the row shows the last outcome until the worker ends this sync.
+  const isSyncPending = isSyncing || (source.enabled && isSyncInProgress(source.status));
   const syncNow = async () => {
     await sync(source.id);
     toast({

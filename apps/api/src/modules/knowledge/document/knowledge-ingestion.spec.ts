@@ -130,7 +130,7 @@ describe("KnowledgeWorker.tick", () => {
       claim: jest.fn(() => Promise.resolve(Array.from({ length: claimed }, (_, i) => ({ id: `d${i}` })))),
       index: jest.fn(() => Promise.resolve()),
     };
-    return { worker: new KnowledgeWorker(service as never, {} as never), service };
+    return { worker: new KnowledgeWorker(service as never), service };
   }
 
   it("indexes what it claimed and reports a full round as having more", async () => {

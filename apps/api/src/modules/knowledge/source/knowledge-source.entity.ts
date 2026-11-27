@@ -1,6 +1,7 @@
 import type { JsonObject, KnowledgeSource as KnowledgeSourceContract } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
 import { BaseEntity } from "@snipet/server-common";
+import { KnowledgeSourceStatus } from "@snipet/shared";
 import { Column, Entity, JoinColumn, ManyToOne } from "typeorm";
 
 import { KnowledgeBase } from "../base/knowledge-base.entity.js";
@@ -27,14 +28,11 @@ export class KnowledgeSource extends BaseEntity implements KnowledgeSourceContra
   @Column({ default: true })
   enabled: boolean;
 
-  /** Where the last sync stopped in the source's change feed; null lists everything. */
-  @Column({ type: "text", nullable: true, select: false })
-  cursor: string | null;
+  /** The transitions and who makes each are on KnowledgeSourceStatus. */
+  @Column({ type: "varchar", length: 20, default: KnowledgeSourceStatus.PENDING })
+  status: KnowledgeSourceStatus;
 
-  /** Set by the API to ask for a sync; the worker clears it when the sync starts. */
-  @Column({ type: "timestamptz", nullable: true })
-  syncRequestedAt: Date | null;
-
+  /** When the last sync ended, synced or failed. */
   @Column({ type: "timestamptz", nullable: true })
   lastSyncedAt: Date | null;
 

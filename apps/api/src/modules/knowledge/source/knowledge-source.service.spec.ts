@@ -3,10 +3,11 @@ import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "
 import { S3SourceDriver } from "#src/drivers/knowledge-source/providers/s3/s3.source.js";
 import { S3HealthCheckDriver } from "#src/drivers/shared/s3/s3.health.js";
 import { jest } from "@jest/globals";
-import { Logger } from "@nestjs/common";
+import { ConflictException, Logger } from "@nestjs/common";
 import { SECRET_PLACEHOLDER } from "@snipet/server-common";
-import { KnowledgeDocumentStatus } from "@snipet/shared";
+import { KnowledgeDocumentStatus, KnowledgeSourceStatus } from "@snipet/shared";
 import { knowledgeSourceManifestSchema } from "@snipet/shared/core";
+import { Not } from "typeorm";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -35,6 +36,7 @@ function setup(row: object | null = knowledgeBase) {
   const manager = {
     getRepository: () => repo,
     dataSource: { getMetadata: () => ({ name: "X" }) },
+    transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(manager),
   } as unknown as EntityManager;
   const vectorStore = {
     ensureCollection: jest.fn(() => Promise.resolve()),
@@ -170,7 +172,6 @@ describe("knowledge services", () => {
         prefix: "",
         timeout: 10,
       }) as unknown,
-      syncRequestedAt: expect.any(Date) as unknown,
     });
   });
 
@@ -187,10 +188,33 @@ describe("knowledge services", () => {
     expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it("a saved source asks for a sync", async () => {
-    const { knowledgeSourceService, repo } = setup();
-    await knowledgeSourceService.create(ctx, { knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: s3Config });
-    expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ syncRequestedAt: expect.any(Date) as unknown }));
+  it("a config change puts the source pending, unless it is syncing", async () => {
+    const { knowledgeSourceService, repo } = setup({
+      id: "s1",
+      knowledgeBaseId: "kb1",
+      driver: "s3",
+      config: s3Config,
+    });
+    await knowledgeSourceService.updateById(ctx, "s1", { config: s3Config });
+    expect(repo.update).toHaveBeenNthCalledWith(
+      1,
+      { id: "s1", status: Not(KnowledgeSourceStatus.SYNCING) },
+      { status: KnowledgeSourceStatus.PENDING },
+    );
+  });
+
+  it("a source that is syncing refuses a resync, and keeps its config", async () => {
+    const { knowledgeSourceService, repo } = setup({
+      id: "s1",
+      knowledgeBaseId: "kb1",
+      driver: "s3",
+      config: s3Config,
+    });
+    repo.update.mockResolvedValueOnce({ affected: 0 });
+    await expect(knowledgeSourceService.requestSync(ctx, "s1")).rejects.toThrow(ConflictException);
+    repo.update.mockResolvedValueOnce({ affected: 0 });
+    await expect(knowledgeSourceService.updateById(ctx, "s1", { config: s3Config })).rejects.toThrow(ConflictException);
+    expect(repo.update).toHaveBeenCalledTimes(2);
   });
 
   it("renaming a source doesn't ask for a sync", async () => {

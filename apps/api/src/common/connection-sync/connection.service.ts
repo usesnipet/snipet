@@ -33,7 +33,7 @@ export abstract class ConnectionService<
     super(manager, target);
   }
 
-  override create(ctx: AppContext, dto: DeepPartial<E>): Promise<E> {
+  override async create(ctx: AppContext, dto: DeepPartial<E>): Promise<E> {
     return super.create(ctx, this.checkCreate(ctx, dto));
   }
 

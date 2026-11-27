@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KnowledgeDocumentStatus } from "@snipet/shared";
+import { KnowledgeDocumentStatus, KnowledgeSourceStatus } from "@snipet/shared";
 
-import { syncState } from "../plugin-connection/utils";
 import { knowledgeBaseService, knowledgeSourceService } from "./service";
 
 import type {
@@ -29,6 +28,10 @@ const POLL_MS = 3000;
 
 const isInProgress = (status: KnowledgeDocumentStatus) =>
   status === KnowledgeDocumentStatus.PENDING || status === KnowledgeDocumentStatus.PROCESSING;
+
+/** The source waits for the worker or is being synced. */
+export const isSyncInProgress = (status: KnowledgeSourceStatus) =>
+  status === KnowledgeSourceStatus.PENDING || status === KnowledgeSourceStatus.SYNCING;
 
 export const useListKnowledgeBases = (
   searchParams?: FindKnowledgeBasesParams,
@@ -82,15 +85,13 @@ export const useListKnowledgeDocuments = (
     refetchInterval: (query) => (query.state.data?.data.some((doc) => isInProgress(doc.status)) ? POLL_MS : false),
   });
 
-/** A base's sources; polls while one waits for a sync the worker hasn't run yet. */
+/** A base's sources; polls while an enabled one is pending or syncing. */
 export const useListKnowledgeSources = (knowledgeBaseId: string): UseQueryResult<Paginated<KnowledgeSource>, Error> =>
   useQuery({
     queryKey: [BASE_QUERY_KEY, "sources", knowledgeBaseId],
     queryFn: () => knowledgeSourceService.list({ searchParams: { knowledgeBaseId, take: 100, skip: 0 } }),
     refetchInterval: (query) =>
-      query.state.data?.data.some((source) => source.syncRequestedAt || syncState(source).kind === "pending")
-        ? POLL_MS
-        : false,
+      query.state.data?.data.some((source) => source.enabled && isSyncInProgress(source.status)) ? POLL_MS : false,
   });
 
 export const useKnowledgeSourceManifests = (): UseQueryResult<KnowledgeSourceManifest[], Error> =>

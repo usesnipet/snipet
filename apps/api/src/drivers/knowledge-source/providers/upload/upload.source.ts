@@ -2,7 +2,7 @@ import { Driver } from "#src/core/manifest/driver.js";
 import { buffer } from "node:stream/consumers";
 import z from "zod";
 
-import type { KnowledgeSourceDriver, SourceList, SourceFile } from "#src/core/knowledge/source.driver.js";
+import type { KnowledgeSourceDriver, SourceFile } from "#src/core/knowledge/source.driver.js";
 import type { Storage } from "#src/infra/storage/storage.js";
 
 /** Where uploaded knowledge files live in the storage. */
@@ -18,10 +18,6 @@ export class UploadSourceDriver extends Driver(z.strictObject({})) implements Kn
 
   constructor(private readonly storage: Storage) {
     super();
-  }
-
-  list(): Promise<SourceList> {
-    return Promise.resolve({ items: [], cursor: null });
   }
 
   async fetch(_config: object, externalId: string): Promise<SourceFile> {

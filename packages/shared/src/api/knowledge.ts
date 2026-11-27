@@ -43,6 +43,18 @@ export const findKnowledgeBasesParamsSchema = paginationParamsSchema.extend({
 export type FindKnowledgeBasesParams = z.infer<typeof findKnowledgeBasesParamsSchema>;
 
 /** Where a knowledge base's documents come from: a driver (s3, upload, ...) and its config. */
+/**
+ * Where a source is in its sync. The API only moves it to pending, and never
+ * while it is syncing; the worker takes it from pending to syncing to synced
+ * or failed.
+ */
+export enum KnowledgeSourceStatus {
+  PENDING = "pending",
+  SYNCING = "syncing",
+  SYNCED = "synced",
+  FAILED = "failed",
+}
+
 export const knowledgeSourceSchema = z.object({
   id: z.uuid(),
   knowledgeBaseId: z.uuid(),
@@ -50,8 +62,7 @@ export const knowledgeSourceSchema = z.object({
   driver: z.string(),
   config: jsonObjectSchema,
   enabled: z.boolean(),
-  /** A sync was asked for and the worker hasn't started it yet. */
-  syncRequestedAt: z.coerce.date().nullable(),
+  status: z.enum(KnowledgeSourceStatus),
   lastSyncedAt: z.coerce.date().nullable(),
   lastSyncedError: z.string().nullable(),
   createdAt: z.coerce.date(),

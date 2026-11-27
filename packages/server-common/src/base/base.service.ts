@@ -24,4 +24,8 @@ export abstract class BaseService<C extends BaseContext = BaseContext> {
   protected transaction<R>(ctx: C, fn: (ctx: C) => Promise<R>): Promise<R> {
     return ctx.tx ? fn(ctx) : this.manager.transaction((tx) => fn(ctx.withTx(tx)));
   }
+
+  protected query<T = any>(ctx: C, query: string, parameters?: any[] | ObjectLiteral): Promise<T> {
+    return (ctx.tx ?? this.manager).query<T>(query, parameters);
+  }
 }

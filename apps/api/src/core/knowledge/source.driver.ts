@@ -24,9 +24,14 @@ export interface SourceFile {
   mimeType: string | null;
 }
 
-/** Where a knowledge base's documents come from: lists what changed and hands out bytes. */
+/** Where a knowledge base's documents come from: lists them and hands out bytes. */
 export interface KnowledgeSourceDriver<Config = unknown> extends BaseDriver<Config> {
-  list(config: Config, cursor: string | null): Promise<SourceList>;
+  /**
+   * One page of everything the source has, from the start when `cursor` is
+   * null. Left out by a source whose documents arrive another way (uploads):
+   * it is never synced, since an empty listing would delete them all.
+   */
+  list?(config: Config, cursor: string | null): Promise<SourceList>;
   fetch(config: Config, externalId: string): Promise<SourceFile>;
 }
 

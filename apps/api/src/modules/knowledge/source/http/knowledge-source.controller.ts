@@ -53,11 +53,10 @@ export class KnowledgeSourceController extends CrudController<KnowledgeSource, A
     return this.service.listManifests(ctx);
   }
 
-  /** Asks for a sync and returns the source with `syncRequestedAt` set; the worker runs it within seconds. */
+  /** Puts the source pending and returns it; the worker syncs it within seconds. 409 while it syncs. */
   @Post(":id/sync")
   @HttpCode(202)
   async sync(@Ctx() ctx: AppContext, @Param("id", ParseUUIDPipe) id: string) {
-    await this.service.findById(ctx, id);
     await this.service.requestSync(ctx, id);
     return this.serialize(ctx, await this.service.findById(ctx, id));
   }
