@@ -4,7 +4,7 @@ import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { posix } from "node:path";
 import { z } from "zod";
 
-import type { KnowledgeSourceDriver, SourceChanges, SourceFile } from "#src/core/knowledge/source.driver.js";
+import type { KnowledgeSourceDriver, SourceList, SourceFile } from "#src/core/knowledge/source.driver.js";
 /** How long a download may take: files are bigger than the listing pages `timeout` is meant for. */
 const FETCH_TIMEOUT_MS = 5 * 60_000;
 
@@ -31,9 +31,8 @@ function extensionsOf(options: S3SourceOptions): Set<string> {
  */
 export class S3SourceDriver extends Driver(s3SourceSchema) implements KnowledgeSourceDriver<S3SourceOptions> {
   readonly key = "s3";
-  readonly listsEverything = true;
 
-  async changes(options: S3SourceOptions, cursor: string | null): Promise<SourceChanges> {
+  async list(options: S3SourceOptions, cursor: string | null): Promise<SourceList> {
     const client = await safeS3Client(options);
     const page = await client.send(
       new ListObjectsV2Command({
@@ -53,8 +52,7 @@ export class S3SourceDriver extends Driver(s3SourceSchema) implements KnowledgeS
         version: (ETag ?? "").replaceAll(`"`, ""),
         title: posix.basename(Key!),
       }));
-    const hasMore = page.IsTruncated === true;
-    return { items, cursor: hasMore ? (page.NextContinuationToken ?? null) : null, hasMore };
+    return { items, cursor: page.NextContinuationToken ?? null };
   }
 
   async fetch(options: S3SourceOptions, externalId: string): Promise<SourceFile> {
