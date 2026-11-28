@@ -42,8 +42,8 @@ const envSchema = z
     QDRANT_URL: z.url().default("http://localhost:6333"),
     QDRANT_API_KEY: z.string().optional(),
     KNOWLEDGE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
-    // Documents indexed at once per process.
-    KNOWLEDGE_CONCURRENCY: z.coerce.number().int().positive().default(1),
+    // Documents indexed at once per worker.
+    KNOWLEDGE_CONCURRENCY: z.coerce.number().int().positive().default(2),
     // Sources synced at once per worker.
     KNOWLEDGE_SYNC_CONCURRENCY: z.coerce.number().int().positive().default(2),
     KNOWLEDGE_MAX_FILE_MB: z.coerce.number().positive().default(50),

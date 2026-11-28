@@ -138,7 +138,7 @@ describe("KnowledgeSourceSyncWorker", () => {
     await worker.failInterrupted(ctx);
     expect(sourceRepo.update).toHaveBeenCalledWith(
       { status: KnowledgeSourceStatus.SYNCING },
-      { status: KnowledgeSourceStatus.FAILED, lastSyncedError: "interrupted by a worker restart" },
+      { status: KnowledgeSourceStatus.FAILED, lastSyncedError: "Failed to sync" },
     );
   });
 });

@@ -2,13 +2,12 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 
-import { KnowledgeDocument } from "./knowledge-document.entity.js";
-import { KnowledgeBase } from "../base/knowledge-base.entity.js";
-import { KnowledgeSource } from "../source/knowledge-source.entity.js";
-import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "../vector/knowledge-vector.store.js";
-import { KnowledgeWorker } from "../worker/knowledge.worker.js";
+import { KnowledgeBase } from "../../base/knowledge-base.entity.js";
+import { KnowledgeSource } from "../../source/knowledge-source.entity.js";
+import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "../../vector/knowledge-vector.store.js";
+import { KnowledgeDocument } from "../knowledge-document.entity.js";
 
-import { indexedTextOf, KnowledgeIngestionService, MAX_ATTEMPTS } from "./knowledge-ingestion.service.js";
+import { indexedTextOf, KnowledgeDocumentIndexWorker, MAX_ATTEMPTS } from "./knowledge-document-index.worker.js";
 
 import type { EntityManager } from "typeorm";
 
@@ -39,13 +38,20 @@ const document = {
 function setup(
   file: { body: Buffer; mimeType: string | null } = { body: Buffer.from("# Setup\nrun it"), mimeType: null },
 ) {
-  const documentRepo = { update: jest.fn(() => Promise.resolve({ affected: 1 })) };
+  const documentRepo = {
+    update: jest.fn(() => Promise.resolve({ affected: 1 })),
+    create: jest.fn((row: object) => row),
+  };
   const byEntity = new Map<unknown, object>([
     [KnowledgeDocument, documentRepo],
     [KnowledgeBase, { findOneByOrFail: () => Promise.resolve(knowledgeBase) }],
     [KnowledgeSource, { findOneByOrFail: () => Promise.resolve(source) }],
   ]);
-  const manager = { getRepository: (entity: unknown) => byEntity.get(entity) } as unknown as EntityManager;
+  const claimed: object[] = [];
+  const manager = {
+    getRepository: (entity: unknown) => byEntity.get(entity),
+    query: jest.fn(() => Promise.resolve([claimed.splice(0), 0])),
+  } as unknown as EntityManager;
   const vectorStore = { upsertDocument: jest.fn(() => Promise.resolve()) };
   const llmConnectionService = {
     embed: jest.fn((_ctx: unknown, _target: unknown, inputs: string[]) =>
@@ -54,16 +60,16 @@ function setup(
   };
   const fetch = jest.fn(() => Promise.resolve(file));
   const registry = { get: () => ({ validateOptions: (o: unknown) => o, fetch }) };
-  const service = new KnowledgeIngestionService(
+  const service = new KnowledgeDocumentIndexWorker(
     manager,
     vectorStore as unknown as KnowledgeVectorStore,
     llmConnectionService as never,
     registry as never,
   );
-  return { service, documentRepo, vectorStore, llmConnectionService, fetch };
+  return { service, documentRepo, vectorStore, llmConnectionService, fetch, claimed };
 }
 
-describe("KnowledgeIngestionService.index", () => {
+describe("KnowledgeDocumentIndexWorker.index", () => {
   it("fetches, parses, embeds with title and heading, stores the points and marks the document indexed", async () => {
     const { service, documentRepo, vectorStore, llmConnectionService } = setup();
     await service.index(ctx, document);
@@ -122,23 +128,24 @@ describe("KnowledgeIngestionService.index", () => {
   });
 });
 
-describe("KnowledgeWorker.tick", () => {
-  function workerWith(claimed: number, purged = 0) {
-    const service = {
-      recoverStuck: jest.fn(() => Promise.resolve(0)),
-      purgeDeleted: jest.fn(() => Promise.resolve(purged)),
-      claim: jest.fn(() => Promise.resolve(Array.from({ length: claimed }, (_, i) => ({ id: `d${i}` })))),
-      index: jest.fn(() => Promise.resolve()),
-    };
-    return { worker: new KnowledgeWorker(service as never), service };
-  }
+describe("KnowledgeDocumentIndexWorker.indexNext", () => {
+  it("indexes the document it claimed and says when there was none", async () => {
+    const { service, documentRepo, vectorStore, claimed } = setup();
+    claimed.push(document);
+    await expect(service.indexNext(ctx)).resolves.toBe(true);
+    expect(vectorStore.upsertDocument).toHaveBeenCalledTimes(1);
+    expect(documentRepo.update).toHaveBeenCalledWith(processing, expect.objectContaining({ status: "indexed" }));
+    await expect(service.indexNext(ctx)).resolves.toBe(false);
+    expect(vectorStore.upsertDocument).toHaveBeenCalledTimes(1);
+  });
 
-  it("indexes what it claimed and reports a full round as having more", async () => {
-    const full = workerWith(2);
-    await expect(full.worker.tick(ctx)).resolves.toBe(true);
-    expect(full.service.index).toHaveBeenCalledTimes(2);
-    const partial = workerWith(1);
-    await expect(partial.worker.tick(ctx)).resolves.toBe(false);
+  it("documents left processing by a dead worker go back to pending on boot", async () => {
+    const { service, documentRepo } = setup();
+    await service.resetInterrupted(ctx);
+    expect(documentRepo.update).toHaveBeenCalledWith(
+      { status: KnowledgeDocumentStatus.PROCESSING },
+      { status: KnowledgeDocumentStatus.PENDING },
+    );
   });
 });
 
@@ -191,7 +198,7 @@ describe("KnowledgeVectorStore.upsertDocument", () => {
   });
 });
 
-describe("KnowledgeIngestionService.cleanOrphans", () => {
+describe("KnowledgeDocumentIndexWorker.removeOrphans", () => {
   it("removes the points of bases and sources Postgres no longer has", async () => {
     // kb1 exists with source s1; kb-gone was deleted; s-gone was a source of kb1.
     const vectorStore = {
@@ -206,8 +213,8 @@ describe("KnowledgeIngestionService.cleanOrphans", () => {
       [KnowledgeSource, { find: () => Promise.resolve([{ id: "s1" }]) }],
     ]);
     const manager = { getRepository: (entity: unknown) => byEntity.get(entity) } as unknown as EntityManager;
-    const service = new KnowledgeIngestionService(manager, vectorStore as never, {} as never, {} as never);
-    await expect(service.cleanOrphans(ctx)).resolves.toBe(2);
+    const service = new KnowledgeDocumentIndexWorker(manager, vectorStore as never, {} as never, {} as never);
+    await expect(service.removeOrphans(ctx)).resolves.toBe(2);
     expect(vectorStore.deleteKnowledgeBase).toHaveBeenCalledWith(ctx, { id: "kb-gone", dimensions: 2 });
     expect(vectorStore.deleteSource).toHaveBeenCalledWith(ctx, { id: "kb1", dimensions: 2 }, "s-gone");
   });

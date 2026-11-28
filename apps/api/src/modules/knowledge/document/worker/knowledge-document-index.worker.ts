@@ -1,19 +1,22 @@
+import { AppContext } from "#src/common/context/app-context.js";
+import { poll } from "#src/common/worker/poll.js";
 import { KnowledgeSourceDriverRegistry } from "#src/core/knowledge/source.registry.js";
 import { env } from "#src/env.js";
 import { Injectable, Logger } from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
 import { BaseService } from "@snipet/server-common";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { EntityManager, In } from "typeorm";
 
-import { LlmConnectionService } from "../../llm-connection/llm-connection.service.js";
-import { KnowledgeDocument } from "./knowledge-document.entity.js";
-import { KnowledgeBase } from "../base/knowledge-base.entity.js";
+import { LlmConnectionService } from "../../../llm-connection/llm-connection.service.js";
+import { KnowledgeBase } from "../../base/knowledge-base.entity.js";
+import { KnowledgeSource } from "../../source/knowledge-source.entity.js";
+import { KnowledgeVectorStore } from "../../vector/knowledge-vector.store.js";
 import { chunkSections } from "../ingestion/document.chunker.js";
 import { parseDocument, UnreadableDocumentError } from "../ingestion/document.parser.js";
-import { KnowledgeSource } from "../source/knowledge-source.entity.js";
-import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
+import { KnowledgeDocument } from "../knowledge-document.entity.js";
 
-import type { AppContext } from "#src/common/context/app-context.js";
+import type { OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
 
 /** Tries per document before it is marked failed. */
 export const MAX_ATTEMPTS = 3;
@@ -21,19 +24,29 @@ export const MAX_ATTEMPTS = 3;
 /** Longest error message kept on a document. */
 const MAX_ERROR_LENGTH = 1000;
 
+/** Deleted documents purged per round. */
+const PURGE_BATCH = 50;
+
 /** The text embedded for a chunk: its document's title and heading give it context it lacks on its own. */
 export function indexedTextOf(title: string, heading: string | null, content: string): string {
   return `${heading ? `${title} > ${heading}` : title}\n\n${content}`;
 }
 
 /**
- * Turns pending documents into points in their base's Qdrant collection, and
- * removes the points of deleted ones. The worker calls it; every method takes
- * documents the database handed to this process alone (SKIP LOCKED).
+ * Indexes knowledge documents: turns pending ones into points in their base's
+ * Qdrant collection, and removes the points of deleted ones.
+ * KNOWLEDGE_CONCURRENCY loops each claim one document at a time (SKIP LOCKED),
+ * so a slow file never holds the others up; another loop purges. On shutdown
+ * each finishes the document in progress.
  */
 @Injectable()
-export class KnowledgeIngestionService extends BaseService<AppContext> {
-  private readonly logger = new Logger(KnowledgeIngestionService.name);
+export class KnowledgeDocumentIndexWorker
+  extends BaseService<AppContext>
+  implements OnApplicationBootstrap, OnApplicationShutdown
+{
+  private readonly logger = new Logger(KnowledgeDocumentIndexWorker.name);
+  private readonly stopping = new AbortController();
+  private loops: Promise<void>[] = [];
 
   constructor(
     manager: EntityManager,
@@ -44,35 +57,64 @@ export class KnowledgeIngestionService extends BaseService<AppContext> {
     super(manager);
   }
 
-  /** Marks up to `limit` pending documents as processing and returns them, oldest first. */
-  async claim(ctx: AppContext, limit: number): Promise<KnowledgeDocument[]> {
+  async onApplicationBootstrap(): Promise<void> {
+    const ctx = AppContext.create("worker:knowledge-index");
+    await this.resetInterrupted(ctx);
+    this.logger.log(`indexing knowledge documents, ${env.KNOWLEDGE_CONCURRENCY} at a time`);
+    const loop = (name: string, round: () => Promise<boolean>) =>
+      poll(this.stopping.signal, env.KNOWLEDGE_POLL_INTERVAL_MS, round, (error) =>
+        this.logger.error(`knowledge ${name} round failed: ${String(error)}`),
+      );
+    this.loops = [
+      ...Array.from({ length: env.KNOWLEDGE_CONCURRENCY }, () => loop("index", () => this.indexNext(ctx))),
+      loop("purge", async () => (await this.purgeDeleted(ctx, PURGE_BATCH)) === PURGE_BATCH),
+    ];
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    this.stopping.abort();
+    await Promise.all(this.loops);
+  }
+
+  /** Daily: points whose base or source was deleted while Qdrant failed. */
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async cleanOrphans(): Promise<void> {
+    await this.removeOrphans(AppContext.create("cron:knowledge-orphans")).catch((error: unknown) => {
+      this.logger.error(`knowledge orphan cleanup failed: ${String(error)}`);
+    });
+  }
+
+  // ponytail: assumes one worker; with several, this redoes documents another one is indexing. Needs a heartbeat lease then.
+  /** Documents left processing by a worker that died go back to pending; the reindex is idempotent. */
+  async resetInterrupted(ctx: AppContext): Promise<void> {
+    const { affected } = await this.repositoryOf(ctx, KnowledgeDocument).update(
+      { status: KnowledgeDocumentStatus.PROCESSING },
+      { status: KnowledgeDocumentStatus.PENDING },
+    );
+    if (affected) this.logger.warn(`${affected} knowledge documents interrupted by a restart put back to pending`);
+  }
+
+  /** Claims and indexes one pending document; false when there was none. */
+  async indexNext(ctx: AppContext): Promise<boolean> {
+    const document = await this.claim(ctx);
+    if (!document) return false;
+    await this.index(ctx, document);
+    return true;
+  }
+
+  /** Marks the oldest pending document as processing and returns it; other workers skip it. */
+  async claim(ctx: AppContext): Promise<KnowledgeDocument | null> {
     const result: unknown = await (ctx.tx ?? this.manager).query(
       `WITH picked AS (
-         SELECT id FROM knowledge_documents WHERE status = $1 ORDER BY "updatedAt" LIMIT $2 FOR UPDATE SKIP LOCKED
+         SELECT id FROM knowledge_documents WHERE status = $1 ORDER BY "updatedAt" LIMIT 1 FOR UPDATE SKIP LOCKED
        )
-       UPDATE knowledge_documents d SET status = $3, "updatedAt" = now()
+       UPDATE knowledge_documents d SET status = $2, "updatedAt" = now()
        FROM picked WHERE d.id = picked.id RETURNING d.*`,
-      [KnowledgeDocumentStatus.PENDING, limit, KnowledgeDocumentStatus.PROCESSING],
+      [KnowledgeDocumentStatus.PENDING, KnowledgeDocumentStatus.PROCESSING],
     );
     // TypeORM returns [rows, affected] for an UPDATE ... RETURNING on postgres.
     const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as object[];
-    return this.repositoryOf(ctx, KnowledgeDocument).create(rows);
-  }
-
-  /**
-   * Puts documents left processing by a process that died back to pending.
-   * The reindex is idempotent, so one that was only slow is merely redone.
-   */
-  async recoverStuck(ctx: AppContext, olderThanMs: number): Promise<number> {
-    const { affected } = await this.repositoryOf(ctx, KnowledgeDocument)
-      .createQueryBuilder()
-      .update()
-      .set({ status: KnowledgeDocumentStatus.PENDING })
-      .where("status = :status", { status: KnowledgeDocumentStatus.PROCESSING })
-      .andWhere(`"updatedAt" < now() - make_interval(secs => :seconds)`, { seconds: olderThanMs / 1000 })
-      .execute();
-    if (affected) this.logger.warn(`${affected} knowledge documents stuck processing put back to pending`);
-    return affected ?? 0;
+    return rows.length ? this.repositoryOf(ctx, KnowledgeDocument).create(rows[0]) : null;
   }
 
   /**
@@ -103,7 +145,7 @@ export class KnowledgeIngestionService extends BaseService<AppContext> {
    * while Qdrant failed, and of a base left in a collection of another size.
    * Returns how many bases and sources were cleaned.
    */
-  async cleanOrphans(ctx: AppContext): Promise<number> {
+  async removeOrphans(ctx: AppContext): Promise<number> {
     let cleaned = 0;
     for (const dimensions of await this.knowledgeVectorStore.collectionSizes(ctx)) {
       const ids = await this.knowledgeVectorStore.knowledgeBaseIdsIn(ctx, dimensions);

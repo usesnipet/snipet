@@ -18,7 +18,7 @@ import type { QueryDeepPartialEntity } from "typeorm";
 const MAX_ERROR_LENGTH = 1000;
 
 /** How long after its last sync a source is synced again unasked. */
-const RESYNC_AFTER_MS = 6 * 60 * 60_000;
+const RESYNC_AFTER_MS = 6 * 60 * 60_000; // 6 hours
 
 /** Thrown between pages once the worker is stopping. */
 class SyncInterrupted extends Error {}
@@ -64,8 +64,8 @@ export class KnowledgeSourceSyncWorker
     await Promise.all(this.loops);
   }
 
-  /** Hourly: synced and failed sources whose last sync is older than RESYNC_AFTER_MS go pending. */
-  @Cron(CronExpression.EVERY_HOUR)
+  /** Daily: synced and failed sources whose last sync is older than RESYNC_AFTER_MS go pending. */
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async scheduleDue(): Promise<void> {
     await this.repositoryOf(undefined, KnowledgeSource)
       .createQueryBuilder()
