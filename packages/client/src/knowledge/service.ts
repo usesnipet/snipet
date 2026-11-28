@@ -123,8 +123,8 @@ export const knowledgeDocumentService = {
   ) =>
     http.post({
       url: documentId
-        ? `${KNOWLEDGE_DOCUMENT_URL}/{knowledgeBaseId}/documents/{documentId}/retry`
-        : `${KNOWLEDGE_DOCUMENT_URL}/{knowledgeBaseId}/documents/retry`,
+        ? `${KNOWLEDGE_DOCUMENT_URL}/{knowledgeBaseId}/{documentId}/retry`
+        : `${KNOWLEDGE_DOCUMENT_URL}/{knowledgeBaseId}/retry`,
       params: documentId ? { knowledgeBaseId, documentId } : { knowledgeBaseId },
       schemas: { response: z.object({ retried: z.number().int() }) },
       ...opts,

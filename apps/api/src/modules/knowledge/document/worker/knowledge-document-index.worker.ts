@@ -27,7 +27,7 @@ const MAX_ERROR_LENGTH = 1000;
 const PURGE_BATCH = 50;
 
 /** Chunks embedded between two progress updates of a document. */
-const PROGRESS_BATCH = 32;
+const PROGRESS_BATCH = 1;
 
 /** The text embedded for a chunk: its document's title and heading give it context it lacks on its own. */
 export function indexedTextOf(title: string, heading: string | null, content: string): string {

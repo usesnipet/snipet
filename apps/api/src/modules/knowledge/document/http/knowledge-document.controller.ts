@@ -37,7 +37,7 @@ export class KnowledgeDocumentController {
   }
 
   /** Queues every failed document of the base again. */
-  @Post(":knowledgeBaseId/documents/retry")
+  @Post(":knowledgeBaseId/retry")
   @HttpCode(200)
   async retryFailed(@Ctx() ctx: AppContext, @Param("knowledgeBaseId", ParseUUIDPipe) knowledgeBaseId: string) {
     await this.knowledgeBaseService.findById(ctx, knowledgeBaseId);
@@ -45,7 +45,7 @@ export class KnowledgeDocumentController {
   }
 
   /** Queues one failed document again; 404 unless it is failed. */
-  @Post(":knowledgeBaseId/documents/:documentId/retry")
+  @Post(":knowledgeBaseId/:documentId/retry")
   @HttpCode(200)
   async retryDocument(
     @Ctx() ctx: AppContext,
