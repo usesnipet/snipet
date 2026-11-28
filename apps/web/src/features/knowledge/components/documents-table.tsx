@@ -2,6 +2,7 @@ import { DeleteDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDialog } from "@/lib/dialog";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,24 @@ const FILTERABLE_STATUSES = [
 
 const ALL = "all";
 
+/**
+ * While indexing: "Reading" until the file's chunks are known (the
+ * extraction gives no progress), then how many are embedded, with a bar.
+ */
+function IndexingProgress({ document }: { document: KnowledgeDocument }) {
+  const { chunksTotal, chunksEmbedded } = document;
+  if (chunksTotal === null) return <span className="text-muted-foreground text-xs">Reading the file…</span>;
+  const percent = chunksTotal ? Math.round((chunksEmbedded / chunksTotal) * 100) : 100;
+  return (
+    <span className="text-muted-foreground flex items-center gap-2 text-xs">
+      <Progress value={percent} className="h-1 w-24" aria-label={`${percent}% indexed`} />
+      <span className="tabular-nums">
+        {percent}% · {chunksEmbedded}/{chunksTotal} chunks
+      </span>
+    </span>
+  );
+}
+
 /** Status with a dot; a failure says why, since that's what tells someone what to fix. */
 function DocumentStatus({ document }: { document: KnowledgeDocument }) {
   const isFailed = document.status === KnowledgeDocumentStatus.FAILED;
@@ -44,6 +63,7 @@ function DocumentStatus({ document }: { document: KnowledgeDocument }) {
         <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[document.status])} />
         {DOCUMENT_STATUS_LABELS[document.status]}
       </span>
+      {document.status === KnowledgeDocumentStatus.PROCESSING ? <IndexingProgress document={document} /> : null}
       {isFailed && document.error ? (
         <span className="text-muted-foreground line-clamp-2 max-w-sm text-xs" title={document.error}>
           {document.error}

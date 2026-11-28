@@ -26,6 +26,9 @@ const MAX_ERROR_LENGTH = 1000;
 /** Deleted documents purged per round. */
 const PURGE_BATCH = 50;
 
+/** Chunks embedded between two progress updates of a document. */
+const PROGRESS_BATCH = 32;
+
 /** The text embedded for a chunk: its document's title and heading give it context it lacks on its own. */
 export function indexedTextOf(title: string, heading: string | null, content: string): string {
   return `${heading ? `${title} > ${heading}` : title}\n\n${content}`;
@@ -107,7 +110,7 @@ export class KnowledgeDocumentIndexWorker
       `WITH picked AS (
          SELECT id FROM knowledge_documents WHERE status = $1 ORDER BY "updatedAt" LIMIT 1 FOR UPDATE SKIP LOCKED
        )
-       UPDATE knowledge_documents d SET status = $2, "updatedAt" = now()
+       UPDATE knowledge_documents d SET status = $2, "updatedAt" = now(), "chunksTotal" = NULL, "chunksEmbedded" = 0
        FROM picked WHERE d.id = picked.id RETURNING d.*`,
       [KnowledgeDocumentStatus.PENDING, KnowledgeDocumentStatus.PROCESSING],
     );
@@ -206,6 +209,34 @@ export class KnowledgeDocumentIndexWorker
     }
   }
 
+  /**
+   * The texts' vectors, PROGRESS_BATCH at a time, recording on the document
+   * how many are done after each batch. The points are stored only once all
+   * are embedded, so a search never sees half a new version.
+   */
+  private async embedWithProgress(
+    ctx: AppContext,
+    knowledgeBase: KnowledgeBase,
+    document: KnowledgeDocument,
+    texts: string[],
+  ): Promise<number[][]> {
+    const repo = this.repositoryOf(ctx, KnowledgeDocument);
+    const processing = { id: document.id, status: KnowledgeDocumentStatus.PROCESSING };
+    await repo.update(processing, { chunksTotal: texts.length, chunksEmbedded: 0 });
+    const vectors: number[][] = [];
+    for (let start = 0; start < texts.length; start += PROGRESS_BATCH) {
+      const response = await this.llmConnectionService.embed(
+        ctx,
+        { connectionId: knowledgeBase.llmConnectionId, model: knowledgeBase.embeddingModel },
+        texts.slice(start, start + PROGRESS_BATCH),
+        knowledgeBase.embeddingDimensions ?? undefined,
+      );
+      vectors.push(...response.vectors);
+      await repo.update(processing, { chunksEmbedded: vectors.length });
+    }
+    return vectors;
+  }
+
   /** The document's points, replaced; returns the MIME type the source gave. */
   private async indexPoints(ctx: AppContext, document: KnowledgeDocument): Promise<string | null> {
     const knowledgeBase = await this.repositoryOf(ctx, KnowledgeBase).findOneByOrFail({ id: document.knowledgeBaseId });
@@ -218,14 +249,7 @@ export class KnowledgeDocumentIndexWorker
     const mimeType = file.mimeType ?? document.mimeType;
     const chunks = await extractChunks(file.body, mimeType, document.externalId);
     const indexedTexts = chunks.map((chunk) => indexedTextOf(document.title, chunk.heading, chunk.content));
-    const { vectors } = indexedTexts.length
-      ? await this.llmConnectionService.embed(
-          ctx,
-          { connectionId: knowledgeBase.llmConnectionId, model: knowledgeBase.embeddingModel },
-          indexedTexts,
-          knowledgeBase.embeddingDimensions ?? undefined,
-        )
-      : { vectors: [] };
+    const vectors = await this.embedWithProgress(ctx, knowledgeBase, document, indexedTexts);
     const wrongSize = vectors.find((vector) => vector.length !== knowledgeBase.dimensions);
     if (wrongSize) {
       throw new Error(`the model returned ${wrongSize.length} dimensions, the base has ${knowledgeBase.dimensions}`);

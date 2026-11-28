@@ -54,6 +54,14 @@ export class KnowledgeDocument extends BaseEntity implements KnowledgeDocumentCo
   @Column({ type: "timestamptz", nullable: true })
   indexedAt: Date | null;
 
+  /** Chunks the last extraction gave; null until it is done, so a processing document is still extracting. */
+  @Column({ type: "int", nullable: true })
+  chunksTotal: number | null;
+
+  /** Of chunksTotal, how many are embedded so far: the indexing's progress. */
+  @Column({ type: "int", default: 0 })
+  chunksEmbedded: number;
+
   /** When a complete listing of the source last had it; a listing without it means it's gone. */
   @Column({ type: "timestamptz", nullable: true, select: false })
   seenAt?: Date | null;

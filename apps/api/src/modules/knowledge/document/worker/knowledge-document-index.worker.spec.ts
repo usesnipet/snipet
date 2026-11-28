@@ -39,7 +39,7 @@ function setup(
   file: { body: Buffer; mimeType: string | null } = { body: Buffer.from("# Setup\nrun it"), mimeType: null },
 ) {
   const documentRepo = {
-    update: jest.fn(() => Promise.resolve({ affected: 1 })),
+    update: jest.fn((_where: unknown, _values: unknown) => Promise.resolve({ affected: 1 })),
     create: jest.fn((row: object) => row),
   };
   const byEntity = new Map<unknown, object>([
@@ -88,6 +88,23 @@ describe("KnowledgeDocumentIndexWorker.index", () => {
       processing,
       expect.objectContaining({ status: KnowledgeDocumentStatus.INDEXED, attempts: 0, error: null }),
     );
+  });
+
+  it("records the chunks and the embedding's progress, a batch at a time", async () => {
+    // 150 sections too big to share a chunk: 150 chunks, embedded in two batches.
+    const markdown = Array.from({ length: 150 }, (_, i) => `# Part ${i}\n\n${"word ".repeat(500)}`).join("\n\n");
+    const { service, documentRepo, llmConnectionService } = setup({
+      body: Buffer.from(markdown),
+      mimeType: "text/markdown",
+    });
+    await service.index(ctx, document);
+    const progress = documentRepo.update.mock.calls.map(([, values]) => values as Record<string, unknown>);
+    const total = progress[0].chunksTotal as number;
+    expect(total).toBeGreaterThan(128);
+    expect(progress[0]).toEqual({ chunksTotal: total, chunksEmbedded: 0 });
+    expect(llmConnectionService.embed).toHaveBeenCalledTimes(Math.ceil(total / 128));
+    expect(progress.slice(1, -1)).toEqual([{ chunksEmbedded: 128 }, { chunksEmbedded: total }]);
+    expect(progress.at(-1)).toEqual(expect.objectContaining({ status: KnowledgeDocumentStatus.INDEXED }));
   });
 
   it("an unreadable file fails at once, without retries", async () => {

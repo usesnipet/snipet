@@ -167,6 +167,12 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
               {" "}
               of {health.total} {health.total === 1 ? "document" : "documents"} searchable
             </span>
+            {health.total ? (
+              <span className="text-muted-foreground tabular-nums">
+                {" "}
+                · {Math.round((health.indexed / health.total) * 100)}%
+              </span>
+            ) : null}
           </p>
           <p className="text-muted-foreground text-xs">
             Embedded with <span className="text-foreground">{knowledgeBase.embeddingModel}</span>,{" "}

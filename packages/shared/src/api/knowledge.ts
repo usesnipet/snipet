@@ -118,6 +118,10 @@ export const knowledgeDocumentSchema = z.object({
   error: z.string().nullable(),
   attempts: z.number().int(),
   indexedAt: z.coerce.date().nullable(),
+  /** Chunks of the last extraction; null while a processing document is still being extracted. */
+  chunksTotal: z.number().int().nullable(),
+  /** Of chunksTotal, how many are embedded: chunksEmbedded / chunksTotal is the indexing's progress. */
+  chunksEmbedded: z.number().int(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
