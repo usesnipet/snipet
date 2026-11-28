@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KnowledgeDocumentStatus, KnowledgeSourceStatus } from "@snipet/shared";
 
-import { knowledgeBaseService, knowledgeSourceService } from "./service";
+import { knowledgeBaseService, knowledgeDocumentService, knowledgeSourceService } from "./service";
 
 import type {
   CreateKnowledgeBase,
@@ -65,7 +65,7 @@ export const useSearchKnowledgeBase = (
 export const useKnowledgeDocumentCounts = (): UseQueryResult<KnowledgeDocumentCounts, Error> =>
   useQuery({
     queryKey: [BASE_QUERY_KEY, "document-counts"],
-    queryFn: () => knowledgeBaseService.documentCounts(),
+    queryFn: () => knowledgeDocumentService.counts(),
     refetchInterval: (query) =>
       Object.values(query.state.data ?? {}).some((counts) =>
         Object.entries(counts).some(([status, count]) => count && isInProgress(status as KnowledgeDocumentStatus)),
@@ -81,7 +81,7 @@ export const useListKnowledgeDocuments = (
 ): UseQueryResult<Paginated<KnowledgeDocument>, Error> =>
   useQuery({
     queryKey: [BASE_QUERY_KEY, "bases", knowledgeBaseId, "documents", searchParams],
-    queryFn: () => knowledgeBaseService.listDocuments(knowledgeBaseId, { searchParams }),
+    queryFn: () => knowledgeDocumentService.list(knowledgeBaseId, { searchParams }),
     refetchInterval: (query) => (query.state.data?.data.some((doc) => isInProgress(doc.status)) ? POLL_MS : false),
   });
 
@@ -209,7 +209,7 @@ export const useRetryKnowledgeDocuments = (): UseMutationResult<
 > => {
   const invalidate = useInvalidateKnowledge();
   return useMutation({
-    mutationFn: ({ knowledgeBaseId, documentId }) => knowledgeBaseService.retryFailed(knowledgeBaseId, documentId),
+    mutationFn: ({ knowledgeBaseId, documentId }) => knowledgeDocumentService.retryFailed(knowledgeBaseId, documentId),
     meta: { successMessage: "Queued for indexing", errorMessage: "Failed to retry" },
     onSuccess: invalidate,
   });

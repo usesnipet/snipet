@@ -41,6 +41,7 @@ import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions, Servi
 
 const KNOWLEDGE_BASE_URL = "/api/knowledge-bases";
 const KNOWLEDGE_SOURCE_URL = "/api/knowledge-sources";
+const KNOWLEDGE_DOCUMENT_URL = "/api/knowledge-documents";
 
 export const knowledgeBaseService = {
   list: (opts: ServiceGetOptions<Paginated<KnowledgeBase>, FindKnowledgeBasesParams> = {}) =>
@@ -78,36 +79,6 @@ export const knowledgeBaseService = {
   delete: (id: string, opts: ServiceDeleteOptions<void> = {}) =>
     http.delete({ url: `${KNOWLEDGE_BASE_URL}/{id}`, params: { id }, ...opts }),
 
-  /** Documents per status of every base. */
-  documentCounts: (opts: ServiceGetOptions<KnowledgeDocumentCounts> = {}) =>
-    http.get({
-      url: `${KNOWLEDGE_BASE_URL}/document-counts`,
-      schemas: { response: knowledgeDocumentCountsSchema },
-      ...opts,
-    }),
-
-  listDocuments: (
-    id: string,
-    opts: ServiceGetOptions<Paginated<KnowledgeDocument>, FindKnowledgeDocumentsParams> = {},
-  ) =>
-    http.get({
-      url: `${KNOWLEDGE_BASE_URL}/{id}/documents`,
-      params: { id },
-      schemas: { response: paginatedKnowledgeDocumentSchema, searchParams: findKnowledgeDocumentsParamsSchema },
-      ...opts,
-    }),
-
-  /** Queues the base's failed documents again, or only `documentId`; returns how many. */
-  retryFailed: (id: string, documentId?: string, opts: ServicePostOptions<void, { retried: number }> = {}) =>
-    http.post({
-      url: documentId
-        ? `${KNOWLEDGE_BASE_URL}/{id}/documents/{documentId}/retry`
-        : `${KNOWLEDGE_BASE_URL}/{id}/documents/retry`,
-      params: documentId ? { id, documentId } : { id },
-      schemas: { response: z.object({ retried: z.number().int() }) },
-      ...opts,
-    }),
-
   /** The chunks the base returns for a query, best first. */
   search: (
     id: string,
@@ -119,6 +90,43 @@ export const knowledgeBaseService = {
       params: { id },
       body,
       schemas: { body: searchKnowledgeSchema, response: z.array(knowledgeSearchHitSchema) },
+      ...opts,
+    }),
+};
+
+export const knowledgeDocumentService = {
+  /** Documents per status of every base. */
+  counts: (opts: ServiceGetOptions<KnowledgeDocumentCounts> = {}) =>
+    http.get({
+      url: `${KNOWLEDGE_DOCUMENT_URL}/count`,
+      schemas: { response: knowledgeDocumentCountsSchema },
+      ...opts,
+    }),
+
+  /** A base's documents. */
+  list: (
+    knowledgeBaseId: string,
+    opts: ServiceGetOptions<Paginated<KnowledgeDocument>, FindKnowledgeDocumentsParams> = {},
+  ) =>
+    http.get({
+      url: `${KNOWLEDGE_DOCUMENT_URL}/{knowledgeBaseId}`,
+      params: { knowledgeBaseId },
+      schemas: { response: paginatedKnowledgeDocumentSchema, searchParams: findKnowledgeDocumentsParamsSchema },
+      ...opts,
+    }),
+
+  /** Queues the base's failed documents again, or only `documentId`; returns how many. */
+  retryFailed: (
+    knowledgeBaseId: string,
+    documentId?: string,
+    opts: ServicePostOptions<void, { retried: number }> = {},
+  ) =>
+    http.post({
+      url: documentId
+        ? `${KNOWLEDGE_DOCUMENT_URL}/{knowledgeBaseId}/documents/{documentId}/retry`
+        : `${KNOWLEDGE_DOCUMENT_URL}/{knowledgeBaseId}/documents/retry`,
+      params: documentId ? { knowledgeBaseId, documentId } : { knowledgeBaseId },
+      schemas: { response: z.object({ retried: z.number().int() }) },
       ...opts,
     }),
 };
