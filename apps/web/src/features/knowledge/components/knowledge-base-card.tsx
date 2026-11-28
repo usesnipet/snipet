@@ -36,8 +36,8 @@ export function KnowledgeBaseCard({ knowledgeBase, health }: { knowledgeBase: Kn
         {knowledgeBase.description || "No description."}
       </p>
       <div className="mt-auto space-y-2">
-        <IndexHealthBar health={health} />
-        <IndexHealthLegend health={health} />
+        <IndexHealthBar health={health} isPaused={knowledgeBase.indexingPaused} />
+        <IndexHealthLegend health={health} isPaused={knowledgeBase.indexingPaused} />
       </div>
     </Card>
   );

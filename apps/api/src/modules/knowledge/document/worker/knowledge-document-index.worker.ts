@@ -27,7 +27,7 @@ const MAX_ERROR_LENGTH = 1000;
 const PURGE_BATCH = 50;
 
 /** Chunks embedded between two progress updates of a document. */
-const PROGRESS_BATCH = 1;
+export const PROGRESS_BATCH = 64;
 
 /** The text embedded for a chunk: its document's title and heading give it context it lacks on its own. */
 export function indexedTextOf(title: string, heading: string | null, content: string): string {
@@ -104,11 +104,16 @@ export class KnowledgeDocumentIndexWorker
     return true;
   }
 
-  /** Marks the oldest pending document as processing and returns it; other workers skip it. */
+  /**
+   * Marks the oldest pending document of a base that isn't paused as
+   * processing and returns it; other workers skip it.
+   */
   async claim(ctx: AppContext): Promise<KnowledgeDocument | null> {
     const result: unknown = await (ctx.tx ?? this.manager).query(
       `WITH picked AS (
-         SELECT id FROM knowledge_documents WHERE status = $1 ORDER BY "updatedAt" LIMIT 1 FOR UPDATE SKIP LOCKED
+         SELECT d.id FROM knowledge_documents d
+         JOIN knowledge_bases b ON b.id = d."knowledgeBaseId" AND NOT b."indexingPaused"
+         WHERE d.status = $1 ORDER BY d."updatedAt" LIMIT 1 FOR UPDATE OF d SKIP LOCKED
        )
        UPDATE knowledge_documents d SET status = $2, "updatedAt" = now(), "chunksTotal" = NULL, "chunksEmbedded" = 0
        FROM picked WHERE d.id = picked.id RETURNING d.*`,

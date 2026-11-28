@@ -7,7 +7,12 @@ import { KnowledgeSource } from "../../source/knowledge-source.entity.js";
 import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "../../vector/knowledge-vector.store.js";
 import { KnowledgeDocument } from "../knowledge-document.entity.js";
 
-import { indexedTextOf, KnowledgeDocumentIndexWorker, MAX_ATTEMPTS } from "./knowledge-document-index.worker.js";
+import {
+  indexedTextOf,
+  KnowledgeDocumentIndexWorker,
+  MAX_ATTEMPTS,
+  PROGRESS_BATCH,
+} from "./knowledge-document-index.worker.js";
 
 import type { EntityManager } from "typeorm";
 
@@ -91,7 +96,7 @@ describe("KnowledgeDocumentIndexWorker.index", () => {
   });
 
   it("records the chunks and the embedding's progress, a batch at a time", async () => {
-    // 150 sections too big to share a chunk: 150 chunks, embedded in two batches.
+    // 150 sections too big to share a chunk: 150 chunks, embedded PROGRESS_BATCH at a time.
     const markdown = Array.from({ length: 150 }, (_, i) => `# Part ${i}\n\n${"word ".repeat(500)}`).join("\n\n");
     const { service, documentRepo, llmConnectionService } = setup({
       body: Buffer.from(markdown),
@@ -100,10 +105,13 @@ describe("KnowledgeDocumentIndexWorker.index", () => {
     await service.index(ctx, document);
     const progress = documentRepo.update.mock.calls.map(([, values]) => values as Record<string, unknown>);
     const total = progress[0].chunksTotal as number;
-    expect(total).toBeGreaterThan(128);
+    const batches = Math.ceil(total / PROGRESS_BATCH);
+    expect(batches).toBeGreaterThan(1);
     expect(progress[0]).toEqual({ chunksTotal: total, chunksEmbedded: 0 });
-    expect(llmConnectionService.embed).toHaveBeenCalledTimes(Math.ceil(total / 128));
-    expect(progress.slice(1, -1)).toEqual([{ chunksEmbedded: 128 }, { chunksEmbedded: total }]);
+    expect(llmConnectionService.embed).toHaveBeenCalledTimes(batches);
+    expect(progress.slice(1, -1)).toEqual(
+      Array.from({ length: batches }, (_, i) => ({ chunksEmbedded: Math.min((i + 1) * PROGRESS_BATCH, total) })),
+    );
     expect(progress.at(-1)).toEqual(expect.objectContaining({ status: KnowledgeDocumentStatus.INDEXED }));
   });
 

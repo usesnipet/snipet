@@ -13,7 +13,16 @@ const SEGMENTS = [
  * failed documents. The segments ease to their new widths as the worker runs,
  * which is how progress shows up without a page refresh.
  */
-export function IndexHealthBar({ health, className }: { health: IndexHealth; className?: string }) {
+export function IndexHealthBar({
+  health,
+  isPaused = false,
+  className,
+}: {
+  health: IndexHealth;
+  /** The base's indexing is paused: the waiting documents don't move, so their segment doesn't pulse. */
+  isPaused?: boolean;
+  className?: string;
+}) {
   const { total } = health;
   return (
     <div
@@ -26,7 +35,11 @@ export function IndexHealthBar({ health, className }: { health: IndexHealth; cla
           health[key] ? (
             <span
               key={key}
-              className={cn("h-full transition-[width] duration-700 ease-out motion-reduce:transition-none", bar)}
+              className={cn(
+                "h-full transition-[width] duration-700 ease-out motion-reduce:transition-none",
+                bar,
+                isPaused && "animate-none",
+              )}
               style={{ width: `${(health[key] / total) * 100}%` }}
             />
           ) : null,
@@ -36,7 +49,15 @@ export function IndexHealthBar({ health, className }: { health: IndexHealth; cla
 }
 
 /** The bar's numbers in words; groups with no documents are left out. */
-export function IndexHealthLegend({ health, className }: { health: IndexHealth; className?: string }) {
+export function IndexHealthLegend({
+  health,
+  isPaused = false,
+  className,
+}: {
+  health: IndexHealth;
+  isPaused?: boolean;
+  className?: string;
+}) {
   if (health.total === 0) return <p className={cn("text-muted-foreground text-xs", className)}>No documents yet</p>;
   return (
     <ul className={cn("text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs", className)}>
@@ -44,7 +65,8 @@ export function IndexHealthLegend({ health, className }: { health: IndexHealth; 
         health[key] ? (
           <li key={key} className="flex items-center gap-1.5">
             <span className={cn("size-1.5 rounded-full", dot)} />
-            <span className="tabular-nums">{health[key]}</span> {label}
+            <span className="tabular-nums">{health[key]}</span>{" "}
+            {isPaused && key === "inProgress" ? "waiting, paused" : label}
           </li>
         ) : null,
       )}

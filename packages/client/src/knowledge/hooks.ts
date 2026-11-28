@@ -125,6 +125,20 @@ export const useUpdateKnowledgeBase = (): UseMutationResult<void, Error, { id: s
   });
 };
 
+/** Pauses or resumes the indexing of a base's documents; one already indexing finishes. */
+export const useSetKnowledgeBaseIndexingPaused = (): UseMutationResult<
+  void,
+  Error,
+  { id: string; indexingPaused: boolean }
+> => {
+  const invalidate = useInvalidateKnowledge();
+  return useMutation({
+    mutationFn: ({ id, indexingPaused }) => knowledgeBaseService.update(id, { indexingPaused }),
+    meta: { errorMessage: "Failed to change the indexing" },
+    onSuccess: invalidate,
+  });
+};
+
 export const useDeleteKnowledgeBase = (): UseMutationResult<void, Error, string> => {
   const invalidate = useInvalidateKnowledge();
   return useMutation({

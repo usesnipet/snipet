@@ -16,6 +16,8 @@ export const knowledgeBaseSchema = z.object({
   embeddingDimensions: z.number().int().nullable(),
   /** The vectors' size, found by embedding a probe when the base is created. */
   dimensions: z.number().int(),
+  /** No new document of the base is indexed while set; one already indexing finishes. Syncs keep running. */
+  indexingPaused: z.boolean(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -34,7 +36,10 @@ export const createKnowledgeBaseSchema = z.object({
 export type CreateKnowledgeBase = z.infer<typeof createKnowledgeBaseSchema>;
 
 /** The embedding model is fixed: changing it means reindexing every document. */
-export const updateKnowledgeBaseSchema = createKnowledgeBaseSchema.pick({ name: true, description: true }).partial();
+export const updateKnowledgeBaseSchema = createKnowledgeBaseSchema
+  .pick({ name: true, description: true })
+  .extend({ indexingPaused: z.boolean() })
+  .partial();
 export type UpdateKnowledgeBase = z.infer<typeof updateKnowledgeBaseSchema>;
 
 export const findKnowledgeBasesParamsSchema = paginationParamsSchema.extend({

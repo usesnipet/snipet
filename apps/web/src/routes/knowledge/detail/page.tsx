@@ -21,7 +21,17 @@ import { useUploadFiles } from "@/features/knowledge/lib/use-upload-files";
 import { useDialog } from "@/lib/dialog";
 import { cn } from "@/lib/utils";
 import { ROUTES } from "@/routes";
-import { ArrowLeft, CloudDownload, MoreHorizontal, PencilIcon, RotateCw, Trash2Icon, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  CloudDownload,
+  MoreHorizontal,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  RotateCw,
+  Trash2Icon,
+  Upload,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -31,12 +41,61 @@ import {
   useKnowledgeDocumentCounts,
   useListKnowledgeSources,
   useRetryKnowledgeDocuments,
+  useSetKnowledgeBaseIndexingPaused,
 } from "@snipet/client";
 
 import type { KnowledgeBase } from "@snipet/shared";
 
-/** The formats the parser reads; the picker offers only these, a drop can still bring others (they fail with a reason). */
-const ACCEPTED_FILES = ".md,.markdown,.txt,.csv,.json,.log,.html,.htm,.pdf,.docx";
+/**
+ * The formats xberg reads into text, offered by the picker; a drop can still
+ * bring others (they fail with a reason). Left out: images, audio and video
+ * (OCR and transcription aren't set up), archives (only the first file would
+ * be read) and LaTeX (it came out empty).
+ */
+const ACCEPTED_FILES = [
+  // Documents
+  ".pdf",
+  ".docx",
+  ".doc",
+  ".odt",
+  ".rtf",
+  ".pages",
+  ".epub",
+  // Spreadsheets and presentations
+  ".xlsx",
+  ".xls",
+  ".ods",
+  ".numbers",
+  ".pptx",
+  ".ppt",
+  ".odp",
+  ".key",
+  // Text and markup
+  ".md",
+  ".markdown",
+  ".mdx",
+  ".txt",
+  ".log",
+  ".html",
+  ".htm",
+  ".xml",
+  ".rst",
+  ".adoc",
+  ".org",
+  ".vtt",
+  // Data
+  ".csv",
+  ".tsv",
+  ".json",
+  ".yaml",
+  ".yml",
+  ".toml",
+  ".ipynb",
+  ".bib",
+  // Email
+  ".eml",
+  ".msg",
+].join(",");
 
 export const KnowledgeBasePage = () => {
   const { knowledgeBaseId = "" } = useParams();
@@ -85,6 +144,9 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
   const health = indexHealthOf(counts.data?.[knowledgeBase.id]);
   const { mutateAsync: deleteKnowledgeBase } = useDeleteKnowledgeBase();
   const { mutate: retryFailed, isPending: isRetrying } = useRetryKnowledgeDocuments();
+  const { mutate: setIndexingPaused, isPending: isTogglingPause } = useSetKnowledgeBaseIndexingPaused();
+  const isPaused = knowledgeBase.indexingPaused;
+  const togglePause = () => setIndexingPaused({ id: knowledgeBase.id, indexingPaused: !isPaused });
   const { uploadFiles, isUploading, remaining } = useUploadFiles(knowledgeBase.id, sources);
   const fileInput = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState("documents");
@@ -137,6 +199,9 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
             >
               <PencilIcon /> Edit details
             </DropdownMenuItem>
+            <DropdownMenuItem disabled={isTogglingPause} onSelect={togglePause}>
+              {isPaused ? <PlayIcon /> : <PauseIcon />} {isPaused ? "Resume indexing" : "Pause indexing"}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive focus:text-destructive [&_svg]:text-destructive"
@@ -179,9 +244,20 @@ function KnowledgeBaseContent({ knowledgeBase }: { knowledgeBase: KnowledgeBase 
             {knowledgeBase.dimensions} dimensions
           </p>
         </div>
-        <IndexHealthBar health={health} className="h-2" />
+        <IndexHealthBar health={health} isPaused={isPaused} className="h-2" />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <IndexHealthLegend health={health} />
+          <IndexHealthLegend health={health} isPaused={isPaused} />
+          {isPaused ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground -my-1 h-7"
+              disabled={isTogglingPause}
+              onClick={togglePause}
+            >
+              <PlayIcon className="size-3.5" /> Indexing paused · Resume
+            </Button>
+          ) : null}
           {health.failed > 0 ? (
             <Button
               variant="ghost"

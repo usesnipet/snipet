@@ -30,4 +30,8 @@ export class KnowledgeBase extends BaseEntity implements KnowledgeBaseContract {
   /** The vectors' size, which picks the Qdrant collection. */
   @Column({ type: "int" })
   dimensions: number;
+
+  /** Set by the API; the worker claims none of the base's pending documents while it is. */
+  @Column({ default: false })
+  indexingPaused: boolean;
 }
