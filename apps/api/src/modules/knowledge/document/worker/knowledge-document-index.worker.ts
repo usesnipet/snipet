@@ -12,8 +12,7 @@ import { LlmConnectionService } from "../../../llm-connection/llm-connection.ser
 import { KnowledgeBase } from "../../base/knowledge-base.entity.js";
 import { KnowledgeSource } from "../../source/knowledge-source.entity.js";
 import { KnowledgeVectorStore } from "../../vector/knowledge-vector.store.js";
-import { chunkSections } from "../ingestion/document.chunker.js";
-import { parseDocument, UnreadableDocumentError } from "../ingestion/document.parser.js";
+import { extractChunks, UnreadableDocumentError } from "../ingestion/document.extractor.js";
 import { KnowledgeDocument } from "../knowledge-document.entity.js";
 
 import type { OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
@@ -217,7 +216,7 @@ export class KnowledgeDocumentIndexWorker
       throw new UnreadableDocumentError(`file is larger than ${env.KNOWLEDGE_MAX_FILE_MB} MB`);
     }
     const mimeType = file.mimeType ?? document.mimeType;
-    const chunks = chunkSections(await parseDocument(file.body, mimeType, document.externalId));
+    const chunks = await extractChunks(file.body, mimeType, document.externalId);
     const indexedTexts = chunks.map((chunk) => indexedTextOf(document.title, chunk.heading, chunk.content));
     const { vectors } = indexedTexts.length
       ? await this.llmConnectionService.embed(

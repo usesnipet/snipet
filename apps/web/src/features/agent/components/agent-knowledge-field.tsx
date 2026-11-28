@@ -15,7 +15,7 @@ export function AgentKnowledgeField() {
   const form = useFormContext<AgentFormInput>();
   const selected = useWatch({ control: form.control, name: "knowledgeBases" }) ?? [];
   const selectedIds = new Set(selected.map(({ knowledgeBaseId }) => knowledgeBaseId));
-  const { data, isLoading } = useListKnowledgeBases({ take: 500 });
+  const { data, isLoading } = useListKnowledgeBases({ take: 500, skip: 0 });
   const counts = useKnowledgeDocumentCounts();
   const knowledgeBases = data?.data ?? [];
 

@@ -19,6 +19,9 @@ COPY --from=prune /app/out/full/ .
 RUN pnpm turbo run build
 # The API with its production dependencies only, @snipet/shared included.
 RUN pnpm --filter @snipet/api deploy --prod --legacy /out/api
+# pnpm installs xberg's musl binary next to the glibc one (its lock entry lacks
+# `libc`); node:22-slim is glibc, so the 145 MB musl one is dead weight.
+RUN find /out/api/node_modules -type d -name 'xberg-linux-*-musl' -prune -exec rm -rf {} +
 
 FROM node:22-slim
 WORKDIR /app

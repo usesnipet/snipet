@@ -7,7 +7,7 @@ import type { AppContext } from "#src/common/context/app-context.js";
 import type { KnowledgeSearchHit } from "@snipet/shared";
 import type { KnowledgeBase } from "../base/knowledge-base.entity.js";
 import type { KnowledgeDocument } from "../document/knowledge-document.entity.js";
-import type { DocumentChunk } from "../document/ingestion/document.chunker.js";
+import type { DocumentChunk } from "../document/ingestion/document.extractor.js";
 
 /** What the store needs of a base: its id is the tenant, its size picks the collection. */
 type VectorTenant = Pick<KnowledgeBase, "id" | "dimensions">;
