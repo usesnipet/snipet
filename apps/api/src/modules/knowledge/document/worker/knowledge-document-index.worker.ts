@@ -234,7 +234,7 @@ export class KnowledgeDocumentIndexWorker
         ctx,
         { connectionId: knowledgeBase.llmConnectionId, model: knowledgeBase.embeddingModel },
         texts.slice(start, start + PROGRESS_BATCH),
-        knowledgeBase.embeddingDimensions ?? undefined,
+        { dimensions: knowledgeBase.embeddingDimensions ?? undefined, purpose: "document" },
       );
       vectors.push(...response.vectors);
       await repo.update(processing, { chunksEmbedded: vectors.length });

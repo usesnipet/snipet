@@ -58,7 +58,10 @@ export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext>
   /** The size of the model's vectors; a provider that ignores the asked size is refused, its vectors would not fit. */
   private async probeDimensions(ctx: AppContext, dto: CreateKnowledgeBase): Promise<number> {
     const target = { connectionId: dto.llmConnectionId, model: dto.embeddingModel };
-    const { vectors } = await this.llmConnectionService.embed(ctx, target, [DIMENSION_PROBE], dto.embeddingDimensions);
+    const { vectors } = await this.llmConnectionService.embed(ctx, target, [DIMENSION_PROBE], {
+      dimensions: dto.embeddingDimensions,
+      purpose: "document",
+    });
     const dimensions = vectors[0].length;
     if (dto.embeddingDimensions !== undefined && dimensions !== dto.embeddingDimensions) {
       throw new BadRequestException(

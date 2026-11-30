@@ -41,11 +41,19 @@ export interface DecisionDriver<Opts = unknown> extends BaseDriver<Opts> {
   decide(req: DecisionRequest, options: Opts): Promise<LLMDecisionResponse>;
 }
 
+/**
+ * What the vectors are for: stored documents, or the queries that search
+ * them. Models trained for it (Gemini's task types) embed each differently;
+ * others ignore it.
+ */
+export type EmbeddingPurpose = "document" | "query";
+
 export interface EmbeddingRequest {
   model: string;
   inputs: string[];
   /** A smaller vector size, for models trained for it (Matryoshka); the model's own size when unset. */
   dimensions?: number;
+  purpose?: EmbeddingPurpose;
   signal?: AbortSignal;
 }
 

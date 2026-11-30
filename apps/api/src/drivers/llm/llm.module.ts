@@ -7,6 +7,9 @@ import { Logger, Module } from "@nestjs/common";
 import { llmManifestSchema } from "@snipet/shared/core";
 import { resolve } from "node:path";
 
+import { GeminiChatDriver } from "./providers/gemini/gemini.chat.js";
+import { GeminiEmbeddingDriver } from "./providers/gemini/gemini.embedding.js";
+import { GeminiModelDriver } from "./providers/gemini/gemini.model.js";
 import { OllamaChatDriver } from "./providers/ollama/ollama.chat.js";
 import { OllamaEmbeddingDriver } from "./providers/ollama/ollama.embedding.js";
 import { OllamaModelDriver } from "./providers/ollama/ollama.model.js";
@@ -22,10 +25,10 @@ import { TypeSafeDecisionDriver } from "./providers/typesafe/typesafe.decision.j
       provide: LLMDriverRegistry,
       useFactory: () =>
         new LLMDriverRegistry({
-          chat: [new OpenAiChatDriver(), new OllamaChatDriver()],
+          chat: [new OpenAiChatDriver(), new OllamaChatDriver(), new GeminiChatDriver()],
           decision: [new TypeSafeDecisionDriver()],
-          embedding: [new OpenAiEmbeddingDriver(), new OllamaEmbeddingDriver()],
-          models: [new StaticModelDriver(), new OpenAiModelDriver(), new OllamaModelDriver()],
+          embedding: [new OpenAiEmbeddingDriver(), new OllamaEmbeddingDriver(), new GeminiEmbeddingDriver()],
+          models: [new StaticModelDriver(), new OpenAiModelDriver(), new OllamaModelDriver(), new GeminiModelDriver()],
           healthCheck: [new HttpHealthCheckDriver()],
         }),
     },

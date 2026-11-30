@@ -80,12 +80,10 @@ describe("KnowledgeDocumentIndexWorker.index", () => {
     await service.index(ctx, document);
     const indexedText = indexedTextOf("Guide", "Setup", "run it");
     expect(indexedText).toBe("Guide > Setup\n\nrun it");
-    expect(llmConnectionService.embed).toHaveBeenCalledWith(
-      ctx,
-      { connectionId: "c1", model: "m" },
-      [indexedText],
-      undefined,
-    );
+    expect(llmConnectionService.embed).toHaveBeenCalledWith(ctx, { connectionId: "c1", model: "m" }, [indexedText], {
+      dimensions: undefined,
+      purpose: "document",
+    });
     expect(vectorStore.upsertDocument).toHaveBeenCalledWith(ctx, knowledgeBase, document, [
       { content: "run it", heading: "Setup", page: null, indexedText, vector: [0.1, 0.2] },
     ]);

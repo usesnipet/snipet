@@ -86,12 +86,10 @@ export class KnowledgeSearchService {
     const entries = await Promise.all(
       [...byModel].map(async ([key, [knowledgeBase]]) => {
         const target = { connectionId: knowledgeBase.llmConnectionId, model: knowledgeBase.embeddingModel };
-        const { vectors } = await this.llmConnectionService.embed(
-          ctx,
-          target,
-          [query],
-          knowledgeBase.embeddingDimensions ?? undefined,
-        );
+        const { vectors } = await this.llmConnectionService.embed(ctx, target, [query], {
+          dimensions: knowledgeBase.embeddingDimensions ?? undefined,
+          purpose: "query",
+        });
         return [key, vectors[0]] as const;
       }),
     );

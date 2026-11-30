@@ -15,7 +15,7 @@ import {
 import { FailoverError, LLMError, LLMErrorCode } from "./errors.js";
 import { LLMDriverRegistry, LLMManifestRegistry } from "./llm.registry.js";
 
-import type { ChatRequest, EmbeddingResponse } from "./driver.js";
+import type { ChatRequest, EmbeddingPurpose, EmbeddingResponse } from "./driver.js";
 
 export interface RunInput {
   targets: LLMTarget[];
@@ -34,6 +34,7 @@ export interface EmbedInput {
   target: LLMTarget;
   inputs: string[];
   dimensions?: number;
+  purpose?: EmbeddingPurpose;
   signal?: AbortSignal;
 }
 
@@ -66,14 +67,14 @@ export class LLMRunner {
   }
 
   /** Embeds the inputs in batches, without failover; the vectors come back in the inputs' order. */
-  async embed({ target, inputs, dimensions, signal }: EmbedInput): Promise<EmbeddingResponse> {
+  async embed({ target, inputs, dimensions, purpose, signal }: EmbedInput): Promise<EmbeddingResponse> {
     const { driver, options } = this.resolve(target, "embedding");
     const vectors: number[][] = [];
     let inputTokens: number | undefined;
     for (let start = 0; start < inputs.length; start += EMBED_BATCH) {
       signal?.throwIfAborted();
       const batch = inputs.slice(start, start + EMBED_BATCH);
-      const response = await driver.embed({ model: target.model, inputs: batch, dimensions, signal }, options);
+      const response = await driver.embed({ model: target.model, inputs: batch, dimensions, purpose, signal }, options);
       if (response.vectors.length !== batch.length) {
         throw new LLMError(
           LLMErrorCode.BAD_REQUEST,

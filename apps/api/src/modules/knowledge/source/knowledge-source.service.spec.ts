@@ -46,8 +46,9 @@ function setup(row: object | null = knowledgeBase) {
   const store = vectorStore as unknown as KnowledgeVectorStore;
   // A model whose vectors have 3 dimensions, or `dimensions` when asked for them.
   const llmConnectionService = {
-    embed: jest.fn((_ctx: AppContext, _target: object, _inputs: string[], dimensions?: number) =>
-      Promise.resolve({ vectors: [Array<number>(dimensions ?? 3).fill(0)] }),
+    embed: jest.fn(
+      (_ctx: AppContext, _target: object, _inputs: string[], { dimensions }: { dimensions?: number } = {}) =>
+        Promise.resolve({ vectors: [Array<number>(dimensions ?? 3).fill(0)] }),
     ),
   };
   const storage = { deleteDir: jest.fn(() => Promise.resolve()) };
@@ -108,7 +109,7 @@ describe("knowledge services", () => {
       ctx,
       { connectionId: "c1", model: "bge-m3" },
       ["dimension probe"],
-      undefined,
+      { dimensions: undefined, purpose: "document" },
     );
     expect(vectorStore.ensureCollection).toHaveBeenCalledWith(ctx, 3);
     expect(repo.save).toHaveBeenCalledWith({ ...createDto, embeddingDimensions: null, dimensions: 3 });
