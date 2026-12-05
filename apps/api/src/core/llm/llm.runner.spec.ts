@@ -256,16 +256,16 @@ describe("LLMRunner.embed", () => {
     connection: {},
   });
 
-  it("embeds in batches of 64, keeping the inputs' order and summing the usage", async () => {
+  it("embeds in batches of 32, keeping the inputs' order and summing the usage", async () => {
     batches = 0;
     const inputs = Array.from({ length: 130 }, (_, i) => `t${i}`);
     const { vectors, usage } = await embedRunner.embed({ target: target("vec"), inputs });
     expect(vectors).toHaveLength(130);
-    expect([vectors[0], vectors[63], vectors[64], vectors[129]]).toEqual([
+    expect([vectors[0], vectors[31], vectors[32], vectors[129]]).toEqual([
       [0, 0],
-      [0, 63],
+      [0, 31],
       [1, 0],
-      [2, 1],
+      [4, 1],
     ]);
     expect(usage).toEqual({ inputTokens: 130, outputTokens: 0 });
   });
