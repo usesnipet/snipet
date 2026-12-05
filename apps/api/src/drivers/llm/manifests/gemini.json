@@ -2,7 +2,7 @@
   "key": "gemini",
   "name": "Google Gemini",
   "icon": "https://www.gstatic.com/lamda/images/gemini_favicon_f069958c85030456e93de685481c559f160ea06b.png",
-  "description": "Google Gemini models through their OpenAI-compatible endpoint.",
+  "description": "Google Gemini models through the native Gemini API: chat with tools and thinking, and embeddings (gemini-embedding-001 is free within the free tier's limits).",
   "connection": {
     "type": "object",
     "properties": {
@@ -16,41 +16,68 @@
       "baseUrl": {
         "type": "string",
         "title": "Base URL",
-        "description": "Optional override, defaults to https://generativelanguage.googleapis.com/v1beta/openai."
+        "description": "Optional override, defaults to https://generativelanguage.googleapis.com/v1beta."
       },
       "temperature": {
         "type": "number",
         "title": "Temperature",
-        "description": "How random the replies are: lower is focused and repeatable, higher is more varied and creative. Leave empty to use the model's default.",
+        "description": "How random the replies are: lower is focused and repeatable, higher is more varied and creative. Leave empty to use the model's default; Gemini 3 models are tuned for their default.",
         "minimum": 0,
-        "maximum": 1,
+        "maximum": 2,
         "step": 0.01
+      },
+      "thinkingLevel": {
+        "type": "string",
+        "title": "Thinking level",
+        "enum": ["minimal", "low", "medium", "high"],
+        "description": "How much Gemini 3 models reason before answering. Leave empty for the model's default; Gemini 2.5 models refuse it, use the thinking budget instead."
+      },
+      "thinkingBudget": {
+        "type": "integer",
+        "title": "Thinking budget",
+        "minimum": -1,
+        "description": "Tokens Gemini 2.5 models may spend reasoning: 0 turns it off where the model allows, -1 lets the model decide. Leave empty for the model's default."
+      },
+      "includeThoughts": {
+        "type": "boolean",
+        "title": "Show thinking",
+        "description": "Return summaries of the model's reasoning with its replies. Only for thinking models (Gemini 2.5 and later)."
       }
     },
     "required": ["apiKey"]
   },
   "capabilities": {
     "models": {
-      "driver": "openai",
+      "driver": "gemini",
       "options": {
-        "baseUrl": "{{ connection.baseUrl || \"https://generativelanguage.googleapis.com/v1beta/openai\" }}",
+        "baseUrl": "{{ connection.baseUrl || \"https://generativelanguage.googleapis.com/v1beta\" }}",
         "apiKey": "{{ connection.apiKey }}"
       }
     },
     "chat": {
-      "driver": "openai",
+      "driver": "gemini",
       "options": {
-        "baseUrl": "{{ connection.baseUrl || \"https://generativelanguage.googleapis.com/v1beta/openai\" }}",
+        "baseUrl": "{{ connection.baseUrl || \"https://generativelanguage.googleapis.com/v1beta\" }}",
         "apiKey": "{{ connection.apiKey }}",
-        "temperature": "{{ connection.temperature }}"
+        "temperature": "{{ connection.temperature }}",
+        "thinkingLevel": "{{ connection.thinkingLevel }}",
+        "thinkingBudget": "{{ connection.thinkingBudget }}",
+        "includeThoughts": "{{ connection.includeThoughts }}"
+      }
+    },
+    "embedding": {
+      "driver": "gemini",
+      "options": {
+        "baseUrl": "{{ connection.baseUrl || \"https://generativelanguage.googleapis.com/v1beta\" }}",
+        "apiKey": "{{ connection.apiKey }}"
       }
     },
     "healthCheck": {
       "driver": "http",
       "options": {
-        "url": "{{ connection.baseUrl || \"https://generativelanguage.googleapis.com/v1beta/openai\" }}/models",
+        "url": "{{ connection.baseUrl || \"https://generativelanguage.googleapis.com/v1beta\" }}/models?pageSize=1",
         "headers": {
-          "Authorization": "Bearer {{ connection.apiKey }}"
+          "x-goog-api-key": "{{ connection.apiKey }}"
         }
       }
     }

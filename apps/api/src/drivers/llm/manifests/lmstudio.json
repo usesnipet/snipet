@@ -35,6 +35,12 @@
         "temperature": "{{ connection.temperature }}"
       }
     },
+    "embedding": {
+      "driver": "openai",
+      "options": {
+        "baseUrl": "{{ connection.baseUrl || \"http://localhost:1234/v1\" }}"
+      }
+    },
     "healthCheck": {
       "driver": "http",
       "options": {

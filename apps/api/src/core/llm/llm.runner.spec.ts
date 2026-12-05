@@ -1,12 +1,19 @@
-import { LLMFinishReason, LLMMessagePartType, LLMRole, LLMStreamEventType } from "@snipet/shared/core";
+import { LLMDecisionType, LLMFinishReason, LLMMessagePartType, LLMRole, LLMStreamEventType } from "@snipet/shared/core";
 
 import { FailoverError, LLMError, LLMErrorCode, llmProviderError } from "./errors.js";
 import { LLMDriverRegistry } from "./llm.registry.js";
 import { LLMRunner } from "./llm.runner.js";
 
-import type { ChatDriver, ChatStreamEvent } from "./driver.js";
+import type { ChatDriver, ChatStreamEvent, DecisionDriver, EmbeddingDriver } from "./driver.js";
 import type { LLMManifestRegistry } from "./llm.registry.js";
-import type { LLMManifest, LLMResponse, LLMStreamEvent, LLMTarget } from "@snipet/shared/core";
+import type {
+  LLMDecisionRequest,
+  LLMDecisionResponse,
+  LLMManifest,
+  LLMResponse,
+  LLMStreamEvent,
+  LLMTarget,
+} from "@snipet/shared/core";
 
 const reply = (text: string): LLMResponse => ({
   message: { role: LLMRole.ASSISTANT, parts: [{ type: LLMMessagePartType.TEXT, text }] },
@@ -33,6 +40,21 @@ function fake(key: string, error?: LLMError): ChatDriver {
   };
 }
 
+const decision = (model: string): LLMDecisionResponse => ({
+  model,
+  answers: { urgent: { type: LLMDecisionType.NOUL, noul: 0.9 } },
+  usage: { inputTokens: 1, outputTokens: 0 },
+});
+
+/** A decision driver that fails with `error` (if set) or answers with the requested model. */
+function fakeDecider(key: string, error?: LLMError): DecisionDriver {
+  return {
+    key,
+    validateOptions: (o) => o,
+    decide: (req) => (error ? Promise.reject(error) : Promise.resolve(decision(req.model))),
+  };
+}
+
 /** A chat driver that fails with a plain Error, which is not an LLMError. */
 function crash(key: string): ChatDriver {
   return {
@@ -46,7 +68,7 @@ function crash(key: string): ChatDriver {
   };
 }
 
-// Each llm "x" uses chat driver "x"; "nochat" has none; "gone" has no manifest.
+// Each llm "x" uses chat and decision driver "x"; "nochat" has neither; "gone" has no manifest.
 const llms = {
   find: (key: string) =>
     key === "gone"
@@ -55,7 +77,7 @@ const llms = {
           key,
           capabilities: {
             models: { driver: "static", options: {} },
-            ...(key !== "nochat" && { chat: { driver: key, options: {} } }),
+            ...(key !== "nochat" && { chat: { driver: key, options: {} }, decision: { driver: key, options: {} } }),
           },
         } as LLMManifest),
 } as unknown as LLMManifestRegistry;
@@ -71,6 +93,11 @@ const runner = new LLMRunner(
       fake("ok"),
     ],
     models: [],
+    decision: [
+      fakeDecider("limited", llmProviderError(LLMErrorCode.RATE_LIMIT, new Error("slow down"))),
+      fakeDecider("ok"),
+    ],
+    embedding: [],
     healthCheck: [],
   }),
 );
@@ -78,7 +105,7 @@ const runner = new LLMRunner(
 const run = (...refs: string[]) => ({
   targets: refs.map((ref): LLMTarget => {
     const [llm, model] = ref.split("/");
-    return { status: "success", llm, model, connection: {} };
+    return { status: "success", llm, model, connectionId: "c1", connection: {} };
   }),
   messages: [{ role: LLMRole.USER, parts: [{ type: LLMMessagePartType.TEXT as const, text: "hi" }] }],
 });
@@ -111,8 +138,20 @@ describe("LLMRunner", () => {
     await expect(runner.generate(run("nochat/m"))).rejects.toBeInstanceOf(FailoverError);
   });
 
+  it("decides through the first target that answers", async () => {
+    const { targets } = run("limited/m", "nochat/m", "ok/jev");
+    const questions: LLMDecisionRequest["questions"] = {
+      urgent: { type: LLMDecisionType.NOUL, instructions: "Urgent?" },
+    };
+    await expect(runner.decide({ targets, state: "prod is down", questions })).resolves.toEqual(decision("jev"));
+    await expect(runner.decide({ ...run("limited/m"), state: "s", questions })).rejects.toBeInstanceOf(FailoverError);
+  });
+
   it("rethrows errors that aren't an LLMError without failing over", async () => {
-    const boom = new LLMRunner(llms, new LLMDriverRegistry({ chat: [crash("boom")], models: [], healthCheck: [] }));
+    const boom = new LLMRunner(
+      llms,
+      new LLMDriverRegistry({ chat: [crash("boom")], models: [], decision: [], embedding: [], healthCheck: [] }),
+    );
     await expect(boom.generate(run("boom/m", "ok/m"))).rejects.toThrow("crash");
   });
 
@@ -132,7 +171,10 @@ describe("LLMRunner", () => {
         }
       },
     };
-    const slow = new LLMRunner(llms, new LLMDriverRegistry({ chat: [driver], models: [], healthCheck: [] }));
+    const slow = new LLMRunner(
+      llms,
+      new LLMDriverRegistry({ chat: [driver], models: [], decision: [], embedding: [], healthCheck: [] }),
+    );
     for await (const event of slow.stream(run("slow/m"))) if (event.event === LLMStreamEventType.TEXT_DELTA) break;
     expect(closed).toBe(true);
   });
@@ -144,7 +186,7 @@ describe("LLMRunner", () => {
         event: "llm_skipped",
         data: { model: "m", error: "llm provider unavailable" },
       },
-      { event: "llm_started", data: { model: "m" } },
+      { event: "llm_started", data: { model: "m", connectionId: "c1" } },
     ]);
     expect(JSON.stringify(events)).not.toContain("10.0.0.1");
   });
@@ -155,7 +197,7 @@ describe("LLMRunner", () => {
         event: "llm_skipped",
         data: { model: "m", error: "llm provider rate limited" },
       },
-      { event: "llm_started", data: { model: "m" } },
+      { event: "llm_started", data: { model: "m", connectionId: "c1" } },
       { event: "text_delta", data: { text: "he" } },
       { event: "text_delta", data: { text: "llo" } },
       { event: "tool_call", data: { call: { id: "1", name: "t", arguments: { a: 1 } } } },
@@ -173,5 +215,70 @@ describe("LLMRunner", () => {
       },
     ]);
     await expect(collect(runner.stream(run("limited/m")))).rejects.toBeInstanceOf(FailoverError);
+  });
+});
+
+describe("LLMRunner.embed", () => {
+  // Each vector is [batch number, position in the batch], to check order and batching.
+  let batches = 0;
+  const embedder: EmbeddingDriver = {
+    key: "vec",
+    validateOptions: (o) => o,
+    embed: ({ inputs }) => {
+      const batch = batches++;
+      return Promise.resolve({
+        vectors: inputs.map((_, i) => [batch, i]),
+        usage: { inputTokens: inputs.length, outputTokens: 0 },
+      });
+    },
+  };
+  const short: EmbeddingDriver = {
+    key: "short",
+    validateOptions: (o) => o,
+    embed: () => Promise.resolve({ vectors: [[1]] }),
+  };
+  const manifests = {
+    find: (key: string) =>
+      ({
+        key,
+        capabilities: { models: { driver: "static", options: {} }, embedding: { driver: key, options: {} } },
+      }) as LLMManifest,
+  } as unknown as LLMManifestRegistry;
+  const embedRunner = new LLMRunner(
+    manifests,
+    new LLMDriverRegistry({ chat: [], models: [], decision: [], embedding: [embedder, short], healthCheck: [] }),
+  );
+  const target = (llm: string): LLMTarget => ({
+    status: "success",
+    llm,
+    model: "m",
+    connectionId: "c",
+    connection: {},
+  });
+
+  it("embeds in batches of 32, keeping the inputs' order and summing the usage", async () => {
+    batches = 0;
+    const inputs = Array.from({ length: 130 }, (_, i) => `t${i}`);
+    const { vectors, usage } = await embedRunner.embed({ target: target("vec"), inputs });
+    expect(vectors).toHaveLength(130);
+    expect([vectors[0], vectors[31], vectors[32], vectors[129]]).toEqual([
+      [0, 0],
+      [0, 31],
+      [1, 0],
+      [4, 1],
+    ]);
+    expect(usage).toEqual({ inputTokens: 130, outputTokens: 0 });
+  });
+
+  it("fails when the provider returns fewer vectors than inputs", async () => {
+    await expect(embedRunner.embed({ target: target("short"), inputs: ["a", "b"] })).rejects.toThrow(
+      "expected 2 embeddings, got 1",
+    );
+  });
+
+  it("fails without failover for a target in error", async () => {
+    await expect(
+      embedRunner.embed({ target: { status: "error", model: "m", error: "model gone" }, inputs: ["a"] }),
+    ).rejects.toThrow("model gone");
   });
 });

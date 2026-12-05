@@ -25,12 +25,31 @@ const envSchema = z
       .optional()
       .transform((v) => v?.replace(/\/+$/, "")),
 
+    // Base URL of the web app, where the OAuth callback sends the user back.
+    // Defaults to PUBLIC_URL (the API serves the web build); in dev, the Vite server.
+    WEB_URL: z
+      .url()
+      .optional()
+      .transform((v) => v?.replace(/\/+$/, "")),
+
     // The built web app, served when it holds an index.html. Defaults to
     // apps/web/dist (same depth from src/ and dist/).
     WEB_DIR: z.string().default(resolve(import.meta.dirname, "../../web/dist")),
 
     DATABASE_URL: z.string().default("postgresql://postgres:postgres@localhost:5432/postgres"),
     DB_AUTO_MIGRATE: z.stringbool().default(true),
+    // Knowledge base chunks and their vectors; one collection per knowledge base.
+    QDRANT_URL: z.url().default("http://localhost:6333"),
+    QDRANT_API_KEY: z.string().optional(),
+    KNOWLEDGE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+    // Documents indexed at once per worker.
+    KNOWLEDGE_CONCURRENCY: z.coerce.number().int().positive().default(1),
+    // Sources synced at once per worker.
+    KNOWLEDGE_SYNC_CONCURRENCY: z.coerce.number().int().positive().default(2),
+    KNOWLEDGE_MAX_FILE_MB: z.coerce.number().positive().default(50),
+
+    // api serves HTTP, worker runs the background jobs, all runs both: the API here and the worker in a child process.
+    ROLE: z.enum(["api", "worker", "all"]).default("all"),
 
     JWT_SECRET: z.string().min(32).default("change-me"),
     JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(900), // 15 minutes
@@ -50,6 +69,13 @@ const envSchema = z
     // Plugin manifests (*.json). Defaults to apps/api/plugins (same depth from src/ and dist/).
     PLUGINS_DIR: z.string().default(resolve(import.meta.dirname, "../plugins")),
     LLMS_DIR: z.string().default(resolve(import.meta.dirname, "../llms")),
+
+    // LiteLLM's model price list: the copy in the repo, replaced by the latest one
+    // on boot and every midnight. Same depth from src/ and dist/.
+    MODEL_PRICES_FILE: z.string().default(resolve(import.meta.dirname, "../data/model_prices.json")),
+    MODEL_PRICES_URL: z
+      .url()
+      .default("https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"),
 
     // Hosts (name or IP) and CIDRs that connections may reach although they
     // aren't public, comma-separated, e.g. adding "10.0.0.0/8". Everything else
@@ -129,6 +155,13 @@ const envSchema = z
     message: "CACHE_REDIS_URL is required when CACHE_REDIS_ENABLED=true",
     path: ["CACHE_REDIS_URL"],
   })
-  .transform((e) => ({ ...e, PUBLIC_URL: e.PUBLIC_URL ?? `http://localhost:${e.PORT}` }));
+  .transform((e) => {
+    const publicUrl = e.PUBLIC_URL ?? `http://localhost:${e.PORT}`;
+    return {
+      ...e,
+      PUBLIC_URL: publicUrl,
+      WEB_URL: e.WEB_URL ?? publicUrl,
+    };
+  });
 
 export const env = envSchema.parse(process.env);

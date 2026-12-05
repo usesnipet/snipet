@@ -1,14 +1,13 @@
+import { PluginManifestRegistry } from "#src/core/plugin/plugin.registry.js";
 import { Test } from "@nestjs/testing";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { PluginManifestRegistry } from "#src/core/plugin/plugin.registry.js";
-
-import { PluginModule } from "./plugin.module.js";
+import { PluginDriversModule } from "./plugin.module.js";
 
 describe("PluginModule", () => {
   it("loads every built-in manifest, each one's drivers registered", async () => {
-    const app = await Test.createTestingModule({ imports: [PluginModule] }).compile();
+    const app = await Test.createTestingModule({ imports: [PluginDriversModule] }).compile();
 
     // A manifest naming an unregistered driver, or a hook its driver lacks, is
     // skipped by init(): so all of them loading means the drivers are wired.

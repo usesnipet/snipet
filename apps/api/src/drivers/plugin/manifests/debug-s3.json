@@ -60,7 +60,7 @@
   },
   "capabilities": {
     "hooks": {
-      "driver": "debug-s3",
+      "driver": "s3",
       "options": {
         "bucket": "{{ connection.bucket }}",
         "region": "{{ connection.region }}",
@@ -103,7 +103,7 @@
       }
     },
     "healthCheck": {
-      "driver": "debug-s3",
+      "driver": "s3",
       "options": {
         "bucket": "{{ connection.bucket }}",
         "region": "{{ connection.region }}",

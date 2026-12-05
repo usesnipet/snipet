@@ -7,7 +7,7 @@ import { EntityManager, QueryDeepPartialEntity } from "typeorm";
 import { FilesStorage } from "../files/files.storage.js";
 import { PluginConnectionService } from "../plugin-connection/plugin-connection.service.js";
 
-import { Agent, AgentLLM, AgentPluginConnection } from "./agent.entity.js";
+import { Agent, AgentKnowledgeBase, AgentLLM, AgentPluginConnection } from "./agent.entity.js";
 
 import type { AgentSummary, AvailableAgent, CreateAgent, JsonObject, Paginated, UpdateAgent } from "@snipet/shared";
 import type { AppContext } from "#src/common/context/app-context.js";
@@ -112,9 +112,9 @@ export class AgentService extends CrudService<Agent, AppContext> {
     }
   }
 
-  // llms and pluginConnections, when sent, replace the agent's whole list.
+  // llms, pluginConnections and knowledgeBases, when sent, replace the agent's whole list.
   override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<Agent>): Promise<void> {
-    const { llms, pluginConnections, avatar: avatarInput, ...rest } = dto as UpdateAgent;
+    const { llms, pluginConnections, knowledgeBases, avatar: avatarInput, ...rest } = dto as UpdateAgent;
     const avatar = await this.storeAvatar(avatarInput);
     const fields = avatar === undefined ? rest : { ...rest, avatar };
     let previousAvatar: string | null = null;
@@ -141,6 +141,15 @@ export class AgentService extends CrudService<Agent, AppContext> {
           await pluginConnectionRepo.delete({ agentId: id });
           const rows = grants.map((grant) => ({ ...grant, agentId: id }));
           await pluginConnectionRepo.insert(rows as QueryDeepPartialEntity<AgentPluginConnection>[]);
+        }
+        if (knowledgeBases) {
+          const knowledgeBaseRepo = this.repositoryOf(ctx, AgentKnowledgeBase);
+          await knowledgeBaseRepo.delete({ agentId: id });
+          if (knowledgeBases.length) {
+            await knowledgeBaseRepo.insert(
+              knowledgeBases.map(({ knowledgeBaseId }) => ({ agentId: id, knowledgeBaseId })),
+            );
+          }
         }
       });
     } catch (error) {

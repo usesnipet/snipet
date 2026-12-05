@@ -1,4 +1,5 @@
 import { ConnectionService } from "#src/common/connection-sync/connection.service.js";
+import { authStatusOf, hasOAuth2Client, resolveResource } from "#src/core/manifest/oauth2.js";
 import { PluginDrivers } from "#src/core/plugin/driver.js";
 import { PluginDriverRegistry, PluginManifestRegistry } from "#src/core/plugin/plugin.registry.js";
 import { Injectable, NotFoundException } from "@nestjs/common";
@@ -6,9 +7,12 @@ import { validateJson } from "@snipet/server-common";
 import { DeepPartial, EntityManager, In, QueryDeepPartialEntity } from "typeorm";
 
 import { PluginConnection } from "./plugin-connection.entity.js";
+import { PluginConnectionTokenService } from "./plugin-connection.token.service.js";
 import { PluginConnectionSyncService } from "./sync/plugin-connection-sync.service.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
+import type { JsonObject } from "@snipet/shared";
+import type { PluginConnectionCredentials } from "./plugin-connection.entity.js";
 import type { LLMTool, LLMToolResult, PluginManifest } from "@snipet/shared/core";
 
 /** A synced tool with the connection it comes from. */
@@ -26,6 +30,7 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
     plugins: PluginManifestRegistry,
     drivers: PluginDriverRegistry,
     private readonly syncer: PluginConnectionSyncService,
+    private readonly pluginConnectionTokenService: PluginConnectionTokenService,
   ) {
     super(manager, PluginConnection, plugins, drivers);
   }
@@ -41,8 +46,56 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
     if (dto.pluginKey !== undefined || dto.config !== undefined) void this.syncer.sync(ctx, id);
   }
 
+  /**
+   * Also drops the OAuth tokens when they'd no longer fit: another plugin,
+   * or another resource for a discovered one, whose driver would send them
+   * to a server they weren't issued for.
+   */
+  protected override async checkUpdate(
+    ctx: AppContext,
+    id: string,
+    dto: QueryDeepPartialEntity<PluginConnection>,
+  ): Promise<QueryDeepPartialEntity<PluginConnection>> {
+    const checked = await super.checkUpdate(ctx, id, dto);
+    if (checked.pluginKey === undefined && checked.config === undefined) return checked;
+    const existing = await this.findById(ctx, id);
+    const pluginKey = (checked.pluginKey as string | undefined) ?? existing.pluginKey;
+    const config = (checked.config as JsonObject | undefined) ?? existing.config;
+    const isStale =
+      pluginKey !== existing.pluginKey ||
+      this.resourceOf(pluginKey, config) !== this.resourceOf(existing.pluginKey, existing.config);
+    return isStale ? { ...checked, credentials: null } : checked;
+  }
+
+  /** The resource a discovered OAuth authorizes for; undefined for any other auth. */
+  private resourceOf(pluginKey: string, config: JsonObject): string | undefined {
+    const auth = this.manifests.find(pluginKey)?.auth;
+    return auth?.type === "oauth2_discovery" ? resolveResource(auth, config) : undefined;
+  }
+
+  /** Leaves out OAuth plugins whose client isn't configured: nobody could authorize them. */
+  override listManifests(ctx: AppContext): PluginManifest[] {
+    return super
+      .listManifests(ctx)
+      .filter((manifest) => manifest.auth.type !== "oauth2" || hasOAuth2Client(manifest.auth, process.env));
+  }
+
+  /** Also drops the OAuth tokens and says where the connection stands with them instead. */
+  override mask(ctx: AppContext, conn: PluginConnection): PluginConnection {
+    const auth = this.manifests.find(conn.pluginKey)?.auth;
+    return { ...super.mask(ctx, conn), credentials: undefined, authStatus: authStatusOf(auth, conn.credentials) };
+  }
+
   sync(ctx: AppContext, id: string): Promise<void> {
     return this.syncer.sync(ctx, id);
+  }
+
+  /**
+   * Stores the OAuth tokens, or clears them with null. Bypasses `updateById`:
+   * credentials come from the provider, not from a user-edited config.
+   */
+  async saveCredentials(ctx: AppContext, id: string, credentials: PluginConnectionCredentials | null): Promise<void> {
+    await this.repository(ctx).update(id, { credentials, lastSyncedError: null });
   }
 
   /**
@@ -125,7 +178,8 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
       return { content: "plugin connection is unavailable", isError: true };
     }
 
-    const { driver, options } = this.drivers.resolve(manifest, "tools", conn.config)!;
+    const auth = await this.pluginConnectionTokenService.authOf(ctx, conn);
+    const { driver, options } = this.drivers.resolve(manifest, "tools", conn.config, auth)!;
     return driver.callTool(tool.name, validateJson(tool.inputSchema, args), options);
   }
 }

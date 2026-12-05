@@ -3,6 +3,7 @@ import { HookAction, HookName, LLMMessagePartType, pluginManifestSchema } from "
 import { z } from "zod";
 
 import { PluginDriverRegistry } from "../../plugin/plugin.registry.js";
+import { ToolRunner } from "../../plugin/runner/tool.runner.js";
 
 import { PluginResolver } from "./plugin.resolver.js";
 
@@ -112,7 +113,7 @@ describe("PluginResolver", () => {
       run,
     });
 
-    expect(plugins.tools.tools.map((t) => t.name)).toEqual(["search"]);
+    expect(new ToolRunner(plugins.tools).tools.map((t) => t.name)).toEqual(["search"]);
     expect(plugins.denied).toEqual([
       { tool: "delete", pluginConnectionId: "c1" },
       { tool: "delete", pluginConnectionId: "c2" },
@@ -121,7 +122,7 @@ describe("PluginResolver", () => {
     expect(plugins.instructions).toEqual([{ source: { id: "c1", name: "Conn c1" }, text: "use search" }]);
 
     const call = { type: LLMMessagePartType.TOOL_CALL as const, id: "x", name: "search", arguments: { q: "a" } };
-    await expect(plugins.tools.call(call)).resolves.toEqual({ content: "search", isError: false });
+    await expect(new ToolRunner(plugins.tools).call(call)).resolves.toEqual({ content: "search", isError: false });
     expect(calls).toEqual(['search {"q":"a"} t-c1']);
   });
 
@@ -154,7 +155,7 @@ describe("PluginResolver", () => {
       run,
     });
 
-    expect(plugins.tools.tools.map((t) => t.description)).toEqual(["[Conn ok] search"]);
+    expect(new ToolRunner(plugins.tools).tools.map((t) => t.description)).toEqual(["[Conn ok] search"]);
     expect(warnings).toHaveLength(2);
   });
 });

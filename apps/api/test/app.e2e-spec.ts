@@ -7,14 +7,14 @@ import { App } from "supertest/types.js";
 // Runs against DATABASE_URL: use a dedicated database. The root user is
 // created with this password when the users table is empty.
 process.env.ROOT_PASSWORD ||= "e2e-root-password";
-const { AppModule } = await import("../src/app.module.js");
+const { ApiModule } = await import("../src/roots/api.module.js");
 
 describe("App (e2e)", () => {
   let app: INestApplication<App>;
   const http = () => request(app.getHttpServer());
 
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleFixture = await Test.createTestingModule({ imports: [ApiModule] }).compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix("api");
     await app.init();

@@ -20,8 +20,15 @@ const LlmConnectionsPage = lazy(() =>
   import("./routes/llm-connections/page").then((m) => ({ default: m.LlmConnectionsPage })),
 );
 const PluginsPage = lazy(() => import("./routes/plugins/page").then((m) => ({ default: m.PluginsPage })));
+const KnowledgeBasesPage = lazy(() =>
+  import("./routes/knowledge/page").then((m) => ({ default: m.KnowledgeBasesPage })),
+);
+const KnowledgeBasePage = lazy(() =>
+  import("./routes/knowledge/detail/page").then((m) => ({ default: m.KnowledgeBasePage })),
+);
 const AppsPage = lazy(() => import("./routes/apps/page").then((m) => ({ default: m.AppsPage })));
 const UsersPage = lazy(() => import("./routes/users/page").then((m) => ({ default: m.UsersPage })));
+const UsagePage = lazy(() => import("./routes/usage/page").then((m) => ({ default: m.UsagePage })));
 const NotFoundPage = lazy(() => import("./routes/not-found/page").then((m) => ({ default: m.NotFoundPage })));
 
 const toReactRouterPath = (path: RoutePath) => {
@@ -53,8 +60,11 @@ const router = createBrowserRouter(
                 <Route path={toReactRouterPath(ROUTES.agentNew)} element={<AgentEditorPage />} />
                 <Route path={toReactRouterPath(ROUTES.agent)} element={<AgentEditorPage />} />
                 <Route path={toReactRouterPath(ROUTES.plugins)} element={<PluginsPage />} />
+                <Route path={toReactRouterPath(ROUTES.knowledgeBases)} element={<KnowledgeBasesPage />} />
+                <Route path={toReactRouterPath(ROUTES.knowledgeBase)} element={<KnowledgeBasePage />} />
                 <Route path={toReactRouterPath(ROUTES.apps)} element={<AppsPage />} />
                 <Route path={toReactRouterPath(ROUTES.users)} element={<UsersPage />} />
+                <Route path={toReactRouterPath(ROUTES.usage)} element={<UsagePage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
             </Route>

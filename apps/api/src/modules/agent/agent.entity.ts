@@ -3,6 +3,7 @@ import type { HookName } from "@snipet/shared/core";
 import type {
   Agent as AgentContract,
   AgentLLM as AgentLLMContract,
+  AgentKnowledgeBase as AgentKnowledgeBaseContract,
   AgentPluginConnection as AgentPluginConnectionContract,
 } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
@@ -15,11 +16,13 @@ import {
   JoinColumn,
   ManyToOne,
   OneToMany,
+  PrimaryColumn,
   PrimaryGeneratedColumn,
   Unique,
   ValueTransformer,
 } from "typeorm";
 
+import { KnowledgeBase } from "../knowledge/base/knowledge-base.entity.js";
 import { LlmConnection } from "../llm-connection/llm-connection.entity.js";
 import { PluginConnection } from "../plugin-connection/plugin-connection.entity.js";
 
@@ -59,6 +62,9 @@ export class Agent extends BaseEntity implements AgentContract {
 
   @OneToMany(() => AgentPluginConnection, (grant) => grant.agent, { eager: true, cascade: ["insert"] })
   pluginConnections: AgentPluginConnection[];
+
+  @OneToMany(() => AgentKnowledgeBase, (link) => link.agent, { eager: true, cascade: ["insert"] })
+  knowledgeBases: AgentKnowledgeBase[];
 
   /** Puts llms in the order they run and plugins by position; eager relations load unordered. */
   @AfterLoad()
@@ -126,4 +132,22 @@ export class AgentPluginConnection extends BaseEntity implements AgentPluginConn
 
   @Column({ type: "text", array: true, default: [] })
   disabledHooks: HookName[];
+}
+
+/** Deleting the agent or the knowledge base removes the link. */
+@Entity("agent_knowledge_bases")
+export class AgentKnowledgeBase implements AgentKnowledgeBaseContract {
+  @PrimaryColumn({ type: "uuid" })
+  agentId: string;
+
+  @ManyToOne(() => Agent, (agent) => agent.knowledgeBases, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "agentId" })
+  agent?: Agent;
+
+  @PrimaryColumn({ type: "uuid" })
+  knowledgeBaseId: string;
+
+  @ManyToOne(() => KnowledgeBase, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "knowledgeBaseId" })
+  knowledgeBase?: KnowledgeBase;
 }

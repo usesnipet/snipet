@@ -13,17 +13,17 @@ import { clientMessage } from "../error.js";
 import { HookRunner, HookStoppedError } from "../plugin/runner/hook.runner.js";
 
 import type { Agent, AgentRun } from "@snipet/shared";
-import type { LLMMessage, LLMMessageToolCallPart, LLMToolResult, LLMUsage } from "@snipet/shared/core";
+import type { LLMMessage, LLMMessageToolCallPart, LLMTool, LLMToolResult, LLMUsage } from "@snipet/shared/core";
 import type { CoreContext } from "../context.js";
 import type { LLMRunner } from "../llm/llm.runner.js";
 import type { Logger } from "../logger.js";
 import type { ToolRunner } from "../plugin/runner/tool.runner.js";
 import type { MessageStore } from "../store/message.store.js";
 import type { RunStore } from "../store/run.store.js";
-import type { ContextResolver } from "./resolvers/context.resolver.js";
+import type { LLMCall, UsageStore } from "../store/usage.store.js";
 import type { HistoryResolver } from "./resolvers/history.resolver.js";
 import type { PluginResolver, RunPlugins } from "./resolvers/plugin.resolver.js";
-import type { TargetResolver } from "./resolvers/target.resolver.js";
+import type { RunContext, RunContextBuilder } from "./run-context.builder.js";
 import type { RunEvents } from "./run.events.js";
 
 const INTERNAL_ERROR = "internal error";
@@ -50,10 +50,10 @@ export class AgentRunner {
     private readonly runEvents: RunEvents,
     private readonly historyResolver: HistoryResolver,
     private readonly pluginResolver: PluginResolver,
-    private readonly contextResolver: ContextResolver,
-    private readonly targetResolver: TargetResolver,
+    private readonly runContextBuilder: RunContextBuilder,
     private readonly messageStore: MessageStore,
     private readonly runStore: RunStore,
+    private readonly usageStore: UsageStore,
     private readonly llmRunner: LLMRunner,
     private readonly logger: Logger,
   ) {}
@@ -92,7 +92,7 @@ export class AgentRunner {
     let userInput = "";
     let history: LLMMessage[] = [];
     let runStart = 0;
-    const usage: LLMUsage = { inputTokens: 0, outputTokens: 0 };
+    const usage = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 } satisfies LLMUsage;
     const startedAt = Date.now();
 
     try {
@@ -103,27 +103,30 @@ export class AgentRunner {
       userInput = textOf(history.at(-1));
       await hooks.run(HookName.RUN_START, { input: userInput });
 
+      // Built after run.start, so a stopped run reads no memory; run.context sees and may change all of it.
+      const built = await this.runContextBuilder.build(ctx, { agent, plugins, history });
       const { payload: context } = await hooks.run(HookName.RUN_CONTEXT, {
         userInput,
-        messages: this.contextResolver.resolve(ctx, { agent, instructions: plugins.instructions }),
-        tools: plugins.tools.tools,
+        messages: built.messages,
+        tools: built.toolRunner.tools,
       });
       if (context.userInput !== userInput && history.length) {
         userInput = context.userInput;
         history[history.length - 1] = withText(history[history.length - 1], userInput);
       }
-      const targets = await this.targetResolver.resolve(ctx, agent);
 
+      let offeredCount = built.toolRunner.tools.length;
       while (turns < agent.maxTurns) {
         turns++;
         hooks.turn = turns;
-        const reply = await this.callLLM(run, hooks, signal, {
+        const reply = await this.callLLM(ctx, agent, run, hooks, signal, {
           messages: [...context.messages, ...history],
           tools: context.tools,
-          targets,
+          targets: built.targets,
         });
         usage.inputTokens += reply.usage.inputTokens;
         usage.outputTokens += reply.usage.outputTokens;
+        usage.cachedInputTokens += reply.usage.cachedInputTokens ?? 0;
         history.push(await this.save(ctx, run, reply.message, reply.model));
 
         const calls = toolCallsOf(reply.message);
@@ -134,10 +137,16 @@ export class AgentRunner {
         // Every call gets a result, even after a cancel, or the next run's
         // history would have calls the providers reject as unanswered.
         for (const asked of calls) {
-          const result = await this.callTool(asked, plugins.tools, hooks, signal);
+          const result = await this.callTool(asked, built.toolRunner, hooks, signal);
           // The result answers the call the model made, whatever a hook changed.
           const parts = [{ type: LLMMessagePartType.TOOL_RESULT as const, toolCallId: asked.id, ...result }];
           history.push(await this.save(ctx, run, { role: LLMRole.TOOL, parts }, null));
+        }
+        // search_tools appends to the runner; the next call offers those too, after what run.context left.
+        const found = built.toolRunner.tools.slice(offeredCount);
+        if (found.length) {
+          context.tools = [...context.tools, ...found];
+          offeredCount += found.length;
         }
         signal.throwIfAborted();
       }
@@ -180,18 +189,21 @@ export class AgentRunner {
 
   /** One LLM call through llm.request and llm.response; a hook may answer it instead. */
   private async callLLM(
+    ctx: CoreContext,
+    agent: Agent,
     run: AgentRun,
     hooks: HookRunner,
     signal: AbortSignal,
     request: {
       messages: LLMMessage[];
-      tools: ToolRunner["tools"];
-      targets: Awaited<ReturnType<TargetResolver["resolve"]>>;
+      tools: LLMTool[];
+      targets: RunContext["targets"];
     },
   ): Promise<{ message: LLMMessage; usage: LLMUsage; model: string | null }> {
     const started = Date.now();
     let message: LLMMessage | undefined;
     let model: string | null = null;
+    let connectionId: string | null = null;
     let usage: LLMUsage = { inputTokens: 0, outputTokens: 0 };
     const skipped: { model: string; error: string }[] = [];
 
@@ -202,7 +214,7 @@ export class AgentRunner {
       // Providers may reject an empty tool list.
       const stream = this.llmRunner.stream({ messages, targets, tools: tools.length ? tools : undefined, signal });
       for await (const event of stream) {
-        if (event.event === LLMStreamEventType.LLM_STARTED) model = event.data.model;
+        if (event.event === LLMStreamEventType.LLM_STARTED) ({ model, connectionId } = event.data);
         else if (event.event === LLMStreamEventType.LLM_SKIPPED) skipped.push(event.data);
         else if (event.event === LLMStreamEventType.TEXT_DELTA) {
           this.runEvents.emit(run.id, { event: RunEventType.TEXT_DELTA, data: event.data });
@@ -211,6 +223,8 @@ export class AgentRunner {
       }
     }
     if (!message) throw new Error("llm stream ended without a message");
+    // A hook that answered in the model's place made no LLM call.
+    if (model && connectionId) await this.recordUsage(ctx, agent, run, { connectionId, model, usage });
 
     const response = await hooks.run(HookName.LLM_RESPONSE, {
       message,
@@ -268,6 +282,15 @@ export class AgentRunner {
       ...(reason && { reason }),
     });
     return outcome.payload.result;
+  }
+
+  /** Records an LLM call's tokens; a failure is logged, never fails the run. */
+  private async recordUsage(ctx: CoreContext, agent: Agent, run: AgentRun, call: LLMCall): Promise<void> {
+    try {
+      await this.usageStore.record(ctx, agent, run, call);
+    } catch (err) {
+      this.logger.warn(`record usage of run ${run.id}: ${String(err)}`);
+    }
   }
 
   /** Stores the message and sends it to the run's followers; returns it as the models see it. */

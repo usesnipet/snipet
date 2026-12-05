@@ -72,6 +72,25 @@
         "think": "{{ connection.think }}"
       }
     },
+    "embedding": {
+      "driver": "ollama",
+      "options": {
+        "baseUrl": "{{ connection.baseUrl }}",
+        "headers": {
+          "Authorization": "Bearer {{ connection.apiKey }}"
+        },
+        "keepAlive": "{{ connection.keepAlive }}"
+      }
+    },
+    "decision": {
+      "driver": "typesafe",
+      "options": {
+        "url": "{{ connection.baseUrl }}/v1/systemone",
+        "headers": {
+          "Authorization": "Bearer {{ connection.apiKey }}"
+        }
+      }
+    },
     "healthCheck": {
       "driver": "http",
       "options": {

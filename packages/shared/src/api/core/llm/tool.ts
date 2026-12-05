@@ -15,6 +15,11 @@ export const llmToolCallRequestSchema = z.object({
   id: z.string(),
   name: z.string(),
   arguments: z.unknown(),
+  /**
+   * Opaque provider state that must go back with the call on the next turn
+   * (Gemini's thought signature); absent for providers that have none.
+   */
+  signature: z.string().optional(),
 });
 export type LLMToolCallRequest = z.infer<typeof llmToolCallRequestSchema>;
 

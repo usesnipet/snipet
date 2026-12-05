@@ -7,7 +7,7 @@ import { applyPathParams, applySearchParams } from "./utils";
 export type ApiMethod = "GET" | "POST" | "PUT" | "DELETE";
 export type SearchParamsRecord = Record<
   string,
-  string | number | boolean | string[] | number[] | boolean[] | undefined | null
+  string | number | boolean | Date | string[] | number[] | boolean[] | undefined | null
 >;
 
 export type PathParamsRecord = Record<string, string | number | boolean>;
@@ -62,11 +62,13 @@ export async function httpx<
   const { baseUrl = "", getAccessToken, refreshToken, onUnauthorized } = getHttpConfig();
   const accessToken = skipAuth ? undefined : getAccessToken?.();
 
+  // FormData goes as is: the browser sets the multipart Content-Type with its boundary.
+  const isFormData = body instanceof FormData;
   const response = await fetch(baseUrl + requestUrl, {
     method,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isFormData ? (body as FormData) : body !== undefined ? JSON.stringify(body) : undefined,
     headers: {
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(body !== undefined && !isFormData ? { "Content-Type": "application/json" } : {}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...headers,
     },

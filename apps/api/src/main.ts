@@ -1,19 +1,33 @@
 import { Logger } from "@nestjs/common";
 import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { DbErrorFilter } from "@snipet/server-common";
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { AppModule } from "./app.module.js";
 import { CoreErrorFilter } from "./common/filter/core-error.filter.js";
 import { env } from "./env.js";
+import { ApiModule } from "./roots/api.module.js";
+import { WorkerModule } from "./roots/worker.module.js";
 
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { ChildProcess } from "node:child_process";
 import type { NextFunction, Request, Response } from "express";
 
-async function bootstrap() {
+const logger = new Logger("Main");
+
+/** The worker root: no HTTP server. */
+async function startWorker() {
+  const app = await NestFactory.createApplicationContext(WorkerModule);
+  app.enableShutdownHooks();
+  logger.log("Worker started");
+}
+
+/** The API root, with the web app's files when they are built. */
+async function startApi() {
   const webDir = env.WEB_DIR;
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule);
   app.setGlobalPrefix("api");
   if (env.TRUST_PROXY !== undefined) app.set("trust proxy", env.TRUST_PROXY);
   if (env.CORS_ORIGINS) app.enableCors({ origin: env.CORS_ORIGINS });
@@ -33,11 +47,46 @@ async function bootstrap() {
   }
   const { httpAdapter } = app.get(HttpAdapterHost);
   app.useGlobalFilters(new DbErrorFilter(httpAdapter), new CoreErrorFilter(httpAdapter));
-  app.enableShutdownHooks();
-  const logger = new Logger("Main");
-  await app.listen(env.PORT).then(() => {
-    logger.log(`App listening on port ${env.PORT}`);
+  await app.listen(env.PORT);
+  logger.log(`App listening on port ${env.PORT}`);
+  return app;
+}
+
+/**
+ * ROLE=all: the worker in a child process, so heavy indexing never blocks
+ * the API's event loop. Either one dying takes the other down, for the
+ * supervisor to restart both.
+ */
+async function startAll() {
+  const worker: ChildProcess = fork(process.argv[1], process.argv.slice(2), {
+    env: { ...process.env, ROLE: "worker" },
   });
+  const workerExit = once(worker, "exit");
+  let isStopping = false;
+  worker.on("exit", (code) => {
+    if (isStopping) return;
+    logger.error(`worker exited with code ${code}`);
+    process.exit(code || 1);
+  });
+  const app = await startApi().catch((error: unknown) => {
+    worker.kill("SIGTERM");
+    throw error;
+  });
+  // SIGINT from a terminal already reaches the child through its process group; SIGTERM (docker stop) only reaches us.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+      isStopping = true;
+      if (signal === "SIGTERM") worker.kill(signal);
+      // The worker finishes its round before exiting; wait for it, or the container stops it mid-round.
+      void Promise.all([app.close(), workerExit]).then(() => process.exit(0));
+    });
+  }
+}
+
+async function bootstrap() {
+  if (env.ROLE === "worker") return startWorker();
+  if (env.ROLE === "api") return (await startApi()).enableShutdownHooks();
+  return startAll();
 }
 
 void bootstrap();

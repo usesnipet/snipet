@@ -1,6 +1,5 @@
 import { parseJsonSchema } from "../../json-schema/json-schema.js";
 import { HookRunner } from "../../plugin/runner/hook.runner.js";
-import { ToolRunner } from "../../plugin/runner/tool.runner.js";
 
 import type { Agent, AgentPluginConnection, AgentRun } from "@snipet/shared";
 import type { HookHandler, HookName, PluginManifest } from "@snipet/shared/core";
@@ -25,7 +24,8 @@ export type PluginInstructions = { source: PluginSource; text: string };
 
 /** What the agent's plugins bring to a run. */
 export interface RunPlugins {
-  tools: ToolRunner;
+  /** The granted tools; the run context picks which the models see. */
+  tools: PluginTool[];
   hooks: HookRunner;
   denied: DeniedTool[];
   /** Of the connections with at least one granted tool, by connection id so prompts stay cacheable. */
@@ -78,7 +78,7 @@ export class PluginResolver {
     }
     instructions.sort((a, b) => a.source.id.localeCompare(b.source.id));
     return {
-      tools: new ToolRunner(tools),
+      tools,
       hooks: new HookRunner(handlers, { run, agent, owner: ctx.owner }, this.logger),
       denied,
       instructions,
@@ -92,7 +92,7 @@ export class PluginResolver {
     grant: AgentPluginConnection,
     denied: DeniedTool[],
   ): PluginTool[] {
-    const resolved = this.pluginDriverRegistry.resolve(manifest, "tools", connection.config);
+    const resolved = this.pluginDriverRegistry.resolve(manifest, "tools", connection.config, connection.auth);
     if (!resolved) return [];
     const { driver, options } = resolved;
     const source = { id: connection.id, name: connection.name };
@@ -118,7 +118,7 @@ export class PluginResolver {
     grant: AgentPluginConnection,
   ): BoundHandler[] {
     const capability = manifest.capabilities.hooks;
-    const resolved = this.pluginDriverRegistry.resolve(manifest, "hooks", connection.config);
+    const resolved = this.pluginDriverRegistry.resolve(manifest, "hooks", connection.config, connection.auth);
     if (!capability || !resolved) return [];
     const plugin = { id: connection.id, name: connection.name };
     return (Object.entries(capability.handlers) as [HookName, HookHandler][])
