@@ -70,7 +70,7 @@ describe("AuthGuard", () => {
   it("accepts a user with an allowed role", async () => {
     await expect(run({ cls: Private(UserAuth(Role.Admin)) }, bearer(Role.Admin))).resolves.toEqual({
       type: "user",
-      user: { id: "u-1", role: Role.Admin, name: null },
+      user: { id: "u-1", tenantId: null, role: Role.Admin, name: null },
     });
   });
 

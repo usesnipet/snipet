@@ -141,7 +141,7 @@ export class AppService extends CrudService<App, AppContext> {
     { sub, user, app }: { sub: string; user: AppTokenPayload["user"]; app: App },
     expiresInSeconds: number,
   ): Promise<AppTokenResponse> {
-    const payload: AppTokenPayload = { sub, user, app: { id: app.id, name: app.name } };
+    const payload: AppTokenPayload = { sub, user, app: { id: app.id, name: app.name }, tid: app.tenantId };
     const token = await this.jwt.signAsync(payload, {
       secret: APP_TOKEN_SECRET,
       audience: APP_TOKEN_AUDIENCE,

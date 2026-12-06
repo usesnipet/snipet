@@ -2,7 +2,7 @@ import type { JsonObject, PluginAuthStatus, PluginConnection as PluginConnection
 import type { OAuth2Credentials } from "#src/core/manifest/oauth2.js";
 import type { DiscoveredProvider, RegisteredClient } from "#src/infra/oauth2/discovery.js";
 import { sealConfig } from "#src/infra/database/seal-config.js";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { LLMTool } from "@snipet/shared/core";
 import { Column, Entity, Index } from "typeorm";
 
@@ -20,7 +20,7 @@ export interface DiscoveredOAuth2 {
 export type PluginConnectionCredentials = OAuth2Credentials & { discovered?: DiscoveredOAuth2 };
 
 @Entity("plugin_connections")
-export class PluginConnection extends BaseEntity implements PluginConnectionContract {
+export class PluginConnection extends TenantEntity implements PluginConnectionContract {
   @Column({ length: 255 })
   name: string;
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { userSchema } from "./user.js";
 
 export const loginSchema = z.object({
+  /** The username or the email. */
   username: z.string().min(1),
   password: z.string().min(1),
 });

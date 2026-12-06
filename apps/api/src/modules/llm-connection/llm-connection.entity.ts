@@ -2,11 +2,11 @@ import type { JsonObject } from "@snipet/shared";
 import type { LLMModel } from "@snipet/shared/core";
 import type { LlmConnection as LlmConnectionContract } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { Column, Entity } from "typeorm";
 
 @Entity("llm_connections")
-export class LlmConnection extends BaseEntity implements LlmConnectionContract {
+export class LlmConnection extends TenantEntity implements LlmConnectionContract {
   @Column({ length: 255 })
   name: string;
 

@@ -8,7 +8,7 @@ import type {
 } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
 import { fromStorageUrl, toStorageUrl } from "#src/infra/storage/utils.js";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantColumn, TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import {
   AfterLoad,
   Column,
@@ -33,7 +33,7 @@ export const storagePathTransformer: ValueTransformer = {
 };
 
 @Entity("agents")
-export class Agent extends BaseEntity implements AgentContract {
+export class Agent extends TenantEntity implements AgentContract {
   @Column({ length: 255 })
   name: string;
 
@@ -76,6 +76,9 @@ export class Agent extends BaseEntity implements AgentContract {
 
 @Entity("agent_llms")
 export class AgentLLM implements AgentLLMContract {
+  @TenantColumn()
+  tenantId: string;
+
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
@@ -104,7 +107,7 @@ export class AgentLLM implements AgentLLMContract {
 
 @Entity("agent_plugin_connections")
 @Unique(["agentId", "pluginConnectionId"])
-export class AgentPluginConnection extends BaseEntity implements AgentPluginConnectionContract {
+export class AgentPluginConnection extends TenantEntity implements AgentPluginConnectionContract {
   @Column({ type: "uuid" })
   agentId: string;
 
@@ -137,6 +140,9 @@ export class AgentPluginConnection extends BaseEntity implements AgentPluginConn
 /** Deleting the agent or the knowledge base removes the link. */
 @Entity("agent_knowledge_bases")
 export class AgentKnowledgeBase implements AgentKnowledgeBaseContract {
+  @TenantColumn()
+  tenantId: string;
+
   @PrimaryColumn({ type: "uuid" })
   agentId: string;
 

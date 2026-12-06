@@ -12,6 +12,9 @@ import type { AuthStrategyHandler, RequestAuth, StrategyOptions } from "./auth-s
 /** What a dashboard access token carries. */
 export interface AccessTokenPayload {
   sub: string;
+  /** The workspace. Absent on tokens issued before workspaces existed. */
+  tid?: string;
+  /** The role in that workspace. */
   role: Role;
   /** Absent on tokens issued before it was added. */
   name?: string;
@@ -32,6 +35,9 @@ export class UserStrategy implements AuthStrategyHandler<"user"> {
     const payload = await this.jwt.verifyAsync<AccessTokenPayload>(token).catch(() => null);
     if (!payload) return null;
     if (!hasRole(payload.role, roles)) throw new ForbiddenException("insufficient role");
-    return { type: "user", user: { id: payload.sub, role: payload.role, name: payload.name ?? null } };
+    return {
+      type: "user",
+      user: { id: payload.sub, tenantId: payload.tid ?? null, role: payload.role, name: payload.name ?? null },
+    };
   }
 }

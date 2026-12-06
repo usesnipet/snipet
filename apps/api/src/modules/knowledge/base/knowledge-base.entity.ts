@@ -1,11 +1,11 @@
 import type { KnowledgeBase as KnowledgeBaseContract } from "@snipet/shared";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { Column, Entity, JoinColumn, ManyToOne } from "typeorm";
 
 import { LlmConnection } from "../../llm-connection/llm-connection.entity.js";
 
 @Entity("knowledge_bases")
-export class KnowledgeBase extends BaseEntity implements KnowledgeBaseContract {
+export class KnowledgeBase extends TenantEntity implements KnowledgeBaseContract {
   @Column({ length: 255 })
   name: string;
 

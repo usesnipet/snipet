@@ -61,9 +61,8 @@ const envSchema = z
       .transform((v) => Buffer.from(v, "base64"))
       .refine((b) => b.length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
 
-    // First admin, created when the users table is empty. Without a password a
-    // random one is generated and logged once.
-    ROOT_USERNAME: z.string().default("admin"),
+    // First admin, created when the users table is empty; both are required then.
+    ROOT_USERNAME: z.string().optional(),
     ROOT_PASSWORD: z.union([z.literal(""), z.string()]).optional(),
 
     // Plugin manifests (*.json). Defaults to apps/api/plugins (same depth from src/ and dist/).

@@ -13,7 +13,9 @@ export const roleSchema = z.enum(Role);
 export const userSchema = z.object({
   id: z.uuid(),
   username: z.string(),
+  email: z.string().nullable(),
   name: z.string(),
+  /** In the workspace the request is in. */
   role: roleSchema,
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -24,6 +26,7 @@ export const paginatedUserSchema = paginatedSchema(userSchema);
 
 export const createUserSchema = z.object({
   username: z.string().min(1).max(255),
+  email: z.email().max(255).optional(),
   name: z.string().min(1).max(255),
   password: z.string().min(8).max(255),
   role: roleSchema,

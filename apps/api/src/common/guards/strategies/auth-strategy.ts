@@ -15,6 +15,9 @@ export type AuthStrategy = { type: "user"; roles: Role[] } | { type: "apiKey" } 
 /** Who made the request, set by AuthGuard from the access token. */
 export interface AuthUser {
   id: string;
+  /** The workspace the token was issued for; null on tokens from before workspaces. */
+  tenantId: string | null;
+  /** The role in that workspace. */
   role: Role;
   name: string | null;
 }

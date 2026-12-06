@@ -1,10 +1,10 @@
 import type { App as AppContract } from "@snipet/shared";
 import { Column, Entity } from "typeorm";
 
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 
 @Entity("apps")
-export class App extends BaseEntity implements AppContract {
+export class App extends TenantEntity implements AppContract {
   @Column({ length: 255 })
   name: string;
 

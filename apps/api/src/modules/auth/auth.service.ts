@@ -1,6 +1,6 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { compare } from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
@@ -8,7 +8,7 @@ import { BaseService } from "@snipet/server-common";
 import { EntityManager, IsNull, Repository } from "typeorm";
 
 import { User } from "../user/user.entity.js";
-import { UserService } from "../user/user.service.js";
+import { UserService, WorkspaceUser } from "../user/user.service.js";
 
 import { RefreshToken } from "./refresh-token.entity.js";
 
@@ -26,8 +26,8 @@ const DUMMY_HASH = "$2b$10$iAUNUSSZXAaWjiua2JVePebu/Y89bK0ftvKbhFFWk/jjafAjD5.ee
 export class AuthService extends BaseService<AppContext> {
   constructor(
     protected readonly manager: EntityManager,
-    private readonly users: UserService,
-    private readonly jwt: JwtService,
+    private readonly userService: UserService,
+    private readonly jwtService: JwtService,
   ) {
     super(manager);
   }
@@ -38,7 +38,7 @@ export class AuthService extends BaseService<AppContext> {
   }
 
   async login(ctx: AppContext, dto: Login): Promise<AuthResponse> {
-    const user = await this.users.findByUsernameWithPassword(ctx, dto.username);
+    const user = await this.userService.findByLoginWithPassword(ctx, dto.username);
     const valid = await compare(dto.password, user?.password ?? DUMMY_HASH);
     if (!user || !valid) throw new UnauthorizedException("invalid credentials");
     return this.issueTokens(ctx, user);
@@ -56,7 +56,9 @@ export class AuthService extends BaseService<AppContext> {
     );
     if (!affected) throw new UnauthorizedException("invalid refresh token");
 
-    return this.issueTokens(ctx, await this.users.findById(ctx, record.userId));
+    const user = await this.userService.findByIdWithPassword(ctx, record.userId);
+    if (!user) throw new UnauthorizedException("invalid refresh token");
+    return this.issueTokens(ctx, user, record.tenantId);
   }
 
   /** Revokes the refresh token. Idempotent: an unknown or already revoked token is not an error. */
@@ -64,8 +66,8 @@ export class AuthService extends BaseService<AppContext> {
     await this.refreshTokenRepo(ctx).update({ hash: hashToken(token), revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
-  me(ctx: AppContext): Promise<User> {
-    return this.users.findById(ctx, ctx.user.id);
+  me(ctx: AppContext): Promise<WorkspaceUser> {
+    return this.userService.findById(ctx, ctx.user.id);
   }
 
   /**
@@ -74,33 +76,48 @@ export class AuthService extends BaseService<AppContext> {
    */
   async changeOwnPassword(ctx: AppContext, dto: ChangeOwnPassword): Promise<void> {
     const userId = ctx.user.id;
-    const user = await this.users.findByIdWithPassword(ctx, userId);
+    const user = await this.userService.findByIdWithPassword(ctx, userId);
     if (!user || !(await compare(dto.currentPassword, user.password))) {
       throw new UnauthorizedException("current password is incorrect");
     }
-    await this.users.setPassword(ctx, userId, dto.newPassword);
+    await this.userService.setPassword(ctx, userId, dto.newPassword);
     await this.refreshTokenRepo(ctx).update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
-  private async issueTokens(ctx: AppContext, user: User): Promise<AuthResponse> {
-    const payload: AccessTokenPayload = { sub: user.id, role: user.role, name: user.name };
-    const accessToken = await this.jwt.signAsync(payload, { expiresIn: env.JWT_EXPIRES_IN_SECONDS });
+  /**
+   * Signs a session in `tenantId`, or in the user's first workspace when none is
+   * asked for. The role is read from the membership on every issue, so a role
+   * change or removal takes effect on the next refresh.
+   */
+  private async issueTokens(ctx: AppContext, user: User, tenantId?: string | null): Promise<AuthResponse> {
+    const memberships = await this.userService.memberships(ctx, user.id);
+    const membership = tenantId ? memberships.find((member) => member.tenantId === tenantId) : memberships[0];
+    if (!membership) throw new ForbiddenException("not a member of any workspace");
+
+    const payload: AccessTokenPayload = {
+      sub: user.id,
+      tid: membership.tenantId,
+      role: membership.role,
+      name: user.name,
+    };
+    const accessToken = await this.jwtService.signAsync(payload, { expiresIn: env.JWT_EXPIRES_IN_SECONDS });
 
     const refreshToken = randomBytes(32).toString("base64url");
     const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000);
     await this.refreshTokenRepo(ctx).insert({
       userId: user.id,
+      tenantId: membership.tenantId,
       hash: hashToken(refreshToken),
       expiresAt: refreshExpiresAt,
     });
 
-    const { password, ...publicUser } = user;
+    const { password, memberships: _, ...publicUser } = user;
     return {
       accessToken,
       expiresAt: new Date(Date.now() + env.JWT_EXPIRES_IN_SECONDS * 1000),
       refreshToken,
       refreshExpiresAt,
-      user: publicUser,
+      user: { ...publicUser, role: membership.role },
     };
   }
 }

@@ -1,12 +1,11 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CrudService } from "@snipet/server-common";
 import { createHash, randomBytes } from "node:crypto";
 import { DeepPartial, EntityManager } from "typeorm";
 
-import { CrudService } from "@snipet/server-common";
+import { ApiKey } from "./api-key.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
-
-import { ApiKey } from "./api-key.entity.js";
 
 import type { ApiKeyWithSecret } from "@snipet/shared";
 
@@ -25,7 +24,7 @@ export class ApiKeyService extends CrudService<ApiKey, AppContext> {
   }
 
   /** Returns the plain key once; the hash stays out of the response, like every other query. */
-  override async create(ctx: AppContext, dto: DeepPartial<ApiKey>): Promise<ApiKeyWithSecret> {
+  override async create(ctx: AppContext, dto: DeepPartial<ApiKey>): Promise<ApiKey & ApiKeyWithSecret> {
     const { key, ...generated } = generateKey();
     const { hash, ...apiKey } = await super.create(ctx, { ...dto, ...generated });
     return { ...apiKey, key };

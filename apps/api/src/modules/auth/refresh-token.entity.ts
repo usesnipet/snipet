@@ -18,6 +18,10 @@ export class RefreshToken {
   @ManyToOne(() => User, { onDelete: "CASCADE" })
   user?: User;
 
+  /** The workspace the session is in, so a refresh stays in it. Not tenant-owned: the token belongs to the user. */
+  @Column({ type: "uuid", nullable: true })
+  tenantId: string | null;
+
   @Column({ unique: true })
   hash: string;
 
