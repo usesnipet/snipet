@@ -47,7 +47,10 @@ function setup({ healthy = true, withHealth = true } = {}) {
   const conn = { id: "c1", name: "conn", pluginKey: "alpha", config: {} } as Conn;
   const connections = {
     findOneBy: jest.fn<Fn>().mockResolvedValue(conn),
-    find: jest.fn<Fn>().mockResolvedValue([{ id: "c1" }, { id: "c2" }]),
+    find: jest.fn<Fn>().mockResolvedValue([
+      { id: "c1", tenantId: "t1" },
+      { id: "c2", tenantId: "t2" },
+    ]),
     update: jest.fn<Fn>(),
   };
   const manifest = pluginManifestSchema.parse({
@@ -109,11 +112,16 @@ describe("ConnectionSyncService.sync", () => {
 });
 
 describe("ConnectionSyncService.syncAll", () => {
-  it("syncs every connection", async () => {
+  it("syncs every connection, each in its own tenant", async () => {
     const { service, connections } = setup();
-    await service.syncAll(ctx);
+    const sync = jest.spyOn(service, "sync");
+    await service.syncAll(ctx.unscoped());
     expect(connections.findOneBy).toHaveBeenCalledWith({ id: "c1" });
     expect(connections.findOneBy).toHaveBeenCalledWith({ id: "c2" });
+    expect(sync.mock.calls.map(([syncCtx, id]) => [syncCtx.tenantId, id])).toEqual([
+      ["t1", "c1"],
+      ["t2", "c2"],
+    ]);
   });
 });
 
