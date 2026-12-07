@@ -1,7 +1,6 @@
 import { DeleteDialog } from "@/components/confirm-dialog";
 import { SidebarBrand } from "@/components/sidebar/brand";
 import { SidebarFooter } from "@/components/sidebar/footer";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,15 +21,12 @@ import {
   SidebarMenuSkeleton,
 } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AgentAvatar } from "@/features/agent/components/agent-avatar";
-import { useCurrentMember } from "@/features/auth/hooks";
 import { useDialog } from "@/lib/dialog";
 import { ROUTES } from "@/routes";
 import { useDeleteSession, useListAvailableAgents, useListSessions } from "@snipet/client";
-import { hasRole, Role } from "@snipet/shared";
 import { transitions } from "@/lib/motion";
-import { MoreHorizontal, Settings, SquarePen, Trash2 } from "lucide-react";
+import { MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
 import moment from "moment";
 import { AnimatePresence, motion } from "motion/react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -84,8 +80,6 @@ export function SessionSidebar({ activeSessionId, runningSessionId }: Props) {
   const isAwaitingFilter = !!agentParam && !agents;
   const data = isAwaitingFilter ? undefined : sessionsPage;
   const newChatPath = activeAgent ? agentChatPath(activeAgent.id) : ROUTES.chat;
-  const member = useCurrentMember();
-  const isAdmin = hasRole(member?.role, [Role.Admin]);
   const { openDialog } = useDialog();
   const navigate = useNavigate();
   const { mutateAsync: deleteSession } = useDeleteSession();
@@ -209,25 +203,7 @@ export function SessionSidebar({ activeSessionId, runningSessionId }: Props) {
           ))}
       </SidebarContent>
 
-      <SidebarFooter
-        systemAction={
-          isAdmin && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Manage agents" asChild>
-                  <Link
-                    className="text-sidebar-foreground/50 hover:text-sidebar-foreground transition-colors"
-                    href={ROUTES.agents}
-                  >
-                    <Settings />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Manage agents</TooltipContent>
-            </Tooltip>
-          )
-        }
-      />
+      <SidebarFooter />
     </Sidebar>
   );
 }

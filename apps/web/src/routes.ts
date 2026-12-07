@@ -6,6 +6,8 @@ export const ROUTES = {
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
   welcome: "/welcome",
+  workspaces: "/workspaces",
+  workspace: "/workspaces/{tenantId}",
   chat: "/",
   chatSession: "/{sessionId}",
   agents: "/admin/agents",

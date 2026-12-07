@@ -25,6 +25,8 @@ const ResetPasswordPage = lazy(() =>
   import("./ee/account/reset-password-page").then((m) => ({ default: m.ResetPasswordPage })),
 );
 const InvitePage = lazy(() => import("./ee/tenant/invite-page").then((m) => ({ default: m.InvitePage })));
+const WorkspacesPage = lazy(() => import("./ee/tenant/workspaces-page").then((m) => ({ default: m.WorkspacesPage })));
+const WorkspacePage = lazy(() => import("./ee/tenant/workspaces-page").then((m) => ({ default: m.WorkspacePage })));
 const WelcomePage = lazy(() => import("./ee/tenant/welcome-page").then((m) => ({ default: m.WelcomePage })));
 const AgentsPage = lazy(() => import("./routes/agents/page").then((m) => ({ default: m.AgentsPage })));
 const AgentEditorPage = lazy(() => import("./routes/agents/editor/page").then((m) => ({ default: m.AgentEditorPage })));
@@ -69,6 +71,9 @@ const router = createBrowserRouter(
         <Route path={toReactRouterPath(ROUTES.welcome)} element={<WelcomePage />} />
       </Route>
       <Route element={<RequireAuth />}>
+        {/* The workspaces area stands outside the sidebar layout: it is about workspaces, not inside one. */}
+        <Route path={toReactRouterPath(ROUTES.workspaces)} element={<WorkspacesPage />} />
+        <Route path={toReactRouterPath(ROUTES.workspace)} element={<WorkspacePage />} />
         <Route element={<SettingsProvider />}>
           {/* One optional-param route, so starting a chat doesn't remount the page. */}
           <Route path={`${toReactRouterPath(ROUTES.chatSession)}?`} element={<ChatPage />} />

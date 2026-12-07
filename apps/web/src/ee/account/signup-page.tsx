@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useSearchParams } from "react-router";
+import { z } from "zod";
 
 import { FormInput } from "@/components/form/input";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,14 @@ import { signupSchema } from "@snipet/shared/ee";
 import { AuthShell } from "./auth-shell";
 import { readInvite } from "../tenant/invite-token";
 
-import type { Signup } from "@snipet/shared/ee";
+/** The signup body plus a second password entry, which must match and is not sent. */
+const signupFormSchema = signupSchema
+  .extend({ confirmPassword: z.string() })
+  .refine((values) => values.password === values.confirmPassword, {
+    message: "Passwords don't match",
+    path: ["confirmPassword"],
+  });
+type SignupForm = z.infer<typeof signupFormSchema>;
 
 /** Creates an account. Opened from an invite (?invite=), the email is the invite's and needs no verification. */
 export function SignupPage() {
@@ -28,18 +36,22 @@ export function SignupPage() {
   const resend = useResendVerification();
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const form = useForm<Signup>({
-    resolver: zodResolver(signupSchema),
+  const form = useForm<SignupForm>({
+    resolver: zodResolver(signupFormSchema),
     defaultValues: {
       name: "",
       username: "",
       email: invite?.email ?? "",
       password: "",
+      confirmPassword: "",
       inviteToken: inviteToken ?? undefined,
     },
   });
 
-  const onSubmit = form.handleSubmit((values) => signup.mutate(values, { onSuccess: () => setSentTo(values.email) }));
+  // Parsing with the API's schema strips the confirmation, which only the form needs.
+  const onSubmit = form.handleSubmit((values) =>
+    signup.mutate(signupSchema.parse(values), { onSuccess: () => setSentTo(values.email) }),
+  );
 
   if (sentTo && invite) {
     return (
@@ -79,6 +91,7 @@ export function SignupPage() {
             <FormInput name="email" label="Email" type="email" autoComplete="email" disabled={!!invite} />
             <FormInput name="username" label="Username" autoComplete="username" />
             <FormInput name="password" label="Password" type="password" autoComplete="new-password" />
+            <FormInput name="confirmPassword" label="Confirm password" type="password" autoComplete="new-password" />
           </FieldGroup>
           <Button type="submit" className="mt-6 h-10 w-full text-sm" disabled={signup.isPending}>
             {signup.isPending && <Spinner size="sm" />}

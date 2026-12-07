@@ -28,10 +28,16 @@ type CreateUserDialogProps = DialogInstanceProps<{
   onCreated?: (member: TenantMember) => void;
 }>;
 
-/** Form schema: the email input sends "" when left blank, which means no email. */
-const createUserFormSchema = createTenantMemberSchema.extend({
-  email: z.union([z.literal(""), z.email().max(255)]).optional(),
-});
+/** Form schema: the email input sends "" when left blank, which means no email; the password is typed twice. */
+const createUserFormSchema = createTenantMemberSchema
+  .extend({
+    email: z.union([z.literal(""), z.email().max(255)]).optional(),
+    confirmPassword: z.string(),
+  })
+  .refine((values) => values.password === values.confirmPassword, {
+    message: "Passwords don't match",
+    path: ["confirmPassword"],
+  });
 type CreateUserForm = z.infer<typeof createUserFormSchema>;
 
 const defaultValues: CreateUserForm = {
@@ -39,6 +45,7 @@ const defaultValues: CreateUserForm = {
   email: "",
   name: "",
   password: "",
+  confirmPassword: "",
   role: Role.User,
 };
 
@@ -52,7 +59,8 @@ export function CreateUserDialog({ onCreated, close }: CreateUserDialogProps) {
   const { mutateAsync, isPending } = useCreateMember();
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const data: CreateTenantMember = { ...values, email: values.email || undefined };
+    // Parsing with the API's schema strips the confirmation, which only the form needs.
+    const data: CreateTenantMember = createTenantMemberSchema.parse({ ...values, email: values.email || undefined });
     const result = await mutateAsync({ data });
     form.reset();
     onCreated?.(result);
@@ -73,7 +81,8 @@ export function CreateUserDialog({ onCreated, close }: CreateUserDialogProps) {
             <FormInput name="username" label="Username" />
             <FormInput name="email" label="Email" type="email" description="Optional. Also accepted to sign in." />
             <FormInput name="name" label="Name" />
-            <FormInput name="password" label="Password" type="password" />
+            <FormInput name="password" label="Password" type="password" autoComplete="new-password" />
+            <FormInput name="confirmPassword" label="Confirm password" type="password" autoComplete="new-password" />
             <RoleSelect name="role" />
           </form>
         </Form>
