@@ -3,6 +3,8 @@ export const ROUTES = {
   signup: "/signup",
   verifyEmail: "/verify-email",
   invite: "/invite",
+  forgotPassword: "/forgot-password",
+  resetPassword: "/reset-password",
   welcome: "/welcome",
   chat: "/",
   chatSession: "/{sessionId}",

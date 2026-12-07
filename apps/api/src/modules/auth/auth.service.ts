@@ -110,6 +110,11 @@ export class AuthService extends BaseService<AppContext> {
       throw new UnauthorizedException("current password is incorrect");
     }
     await this.userService.setPassword(ctx, userId, dto.newPassword);
+    await this.revokeSessions(ctx, userId);
+  }
+
+  /** Revokes every refresh token of the user: their sessions end when the access tokens expire. */
+  async revokeSessions(ctx: AppContext, userId: string): Promise<void> {
     await this.refreshTokenRepo(ctx).update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 

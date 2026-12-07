@@ -1,6 +1,7 @@
 import { Page, PageActions } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { InviteMemberDialog } from "@/ee/dialogs";
+import { InviteMemberDialog } from "@/ee/tenant/dialogs";
+import { InvitesTable } from "@/ee/tenant/invites-table";
 import { CreateUserDialog } from "@/features/users/components/dialogs";
 import { UsersTable } from "@/features/users/components/users-table";
 import { useDialog } from "@/lib/dialog";
@@ -31,6 +32,7 @@ export const UsersPage = () => {
         )}
       </PageActions>
       <UsersTable />
+      {multiTenant && <InvitesTable />}
     </Page>
   );
 };

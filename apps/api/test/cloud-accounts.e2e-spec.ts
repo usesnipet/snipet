@@ -12,7 +12,7 @@ import type { App as HttpApp } from "supertest/types.js";
 process.env.EE_LICENSE_KEY = "e2e";
 process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
-const { MailService } = await import("../src/ee/mail/mail.service.js");
+const { MailService } = await import("../src/infra/mail/mail.service.js");
 
 /** Signup, verification, onboarding, invites and switching tenants, as the cloud runs them. */
 describe("Cloud accounts (e2e)", () => {
@@ -157,5 +157,99 @@ describe("Cloud accounts (e2e)", () => {
     await http().delete(`/api/members/${bobMember.id}`).set("Authorization", auth).expect(204);
     const again = (await login(bob.username, bob.password).expect(200)).body as AuthResponse;
     expect(again.member).toMatchObject({ tenant: { name: "Bob Co" } });
+  });
+
+  it("lists pending invites, and a revoked or replaced one stops working", async () => {
+    const auth = as(aliceAuth);
+    const dave = `dave-${run}@example.com`;
+    await http()
+      .post("/api/tenants/invites")
+      .set("Authorization", auth)
+      .send({ email: dave, role: "user" })
+      .expect(204);
+    const first = tokenSentTo(dave);
+    await http()
+      .post("/api/tenants/invites")
+      .set("Authorization", auth)
+      .send({ email: dave, role: "admin" })
+      .expect(204);
+    const second = tokenSentTo(dave);
+
+    const list = await http().get("/api/tenants/invites").set("Authorization", auth).expect(200);
+    const pending = (list.body as { id: string; email: string; role: string }[]).filter((row) => row.email === dave);
+    expect(pending).toMatchObject([{ role: "admin" }]);
+
+    // The replaced invite's link is dead; the revoked one's too.
+    const signup = { name: "Dave", username: `dave-${run}`, email: dave, password: "dave-pass-1" };
+    await http()
+      .post("/api/auth/signup")
+      .send({ ...signup, inviteToken: first })
+      .expect(400);
+    await http().delete(`/api/tenants/invites/${pending[0].id}`).set("Authorization", auth).expect(204);
+    await http()
+      .post("/api/auth/signup")
+      .send({ ...signup, inviteToken: second })
+      .expect(400);
+    await http().get("/api/tenants/invites").set("Authorization", as(bobAuth)).expect(403);
+  });
+
+  it("resets a forgotten password once, signing out every session", async () => {
+    await http()
+      .post("/api/auth/forgot-password")
+      .send({ login: `nobody-${run}` })
+      .expect(204);
+    await http().post("/api/auth/forgot-password").send({ login: alice.email }).expect(204);
+    const token = tokenSentTo(alice.email);
+
+    await http().post("/api/auth/reset-password").send({ token, password: "alice-new-pass" }).expect(204);
+    await http().post("/api/auth/reset-password").send({ token, password: "alice-other-pass" }).expect(400);
+    await http().post("/api/auth/refresh").send({ refreshToken: aliceAuth.refreshToken }).expect(401);
+    await login(alice.email, alice.password).expect(401);
+    aliceAuth = (await login(alice.email, "alice-new-pass").expect(200)).body as AuthResponse;
+    alice.password = "alice-new-pass";
+  });
+
+  it("changes the email once the new address confirms it", async () => {
+    const newEmail = `alice-new-${run}@example.com`;
+    const auth = as(aliceAuth);
+    await http()
+      .post("/api/auth/me/email")
+      .set("Authorization", auth)
+      .send({ email: newEmail, currentPassword: "wrong" })
+      .expect(401);
+    await http()
+      .post("/api/auth/me/email")
+      .set("Authorization", auth)
+      .send({ email: bob.email, currentPassword: alice.password })
+      .expect(409);
+    await http()
+      .post("/api/auth/me/email")
+      .set("Authorization", auth)
+      .send({ email: newEmail, currentPassword: alice.password })
+      .expect(204);
+    // Nothing changes until the link is opened.
+    await login(alice.email, alice.password).expect(200);
+
+    const token = tokenSentTo(newEmail);
+    await http().post("/api/auth/verify-email").send({ token }).expect(204);
+    await login(newEmail, alice.password).expect(200);
+    await login(alice.email, alice.password).expect(401);
+    // The link applied once; the old address is gone, so it can't apply again.
+    await http().post("/api/auth/verify-email").send({ token }).expect(400);
+  });
+
+  it("caps the workspaces one user can be the admin of", async () => {
+    let auth = aliceAuth;
+    // Alice is the admin of one already; four more reach the cap.
+    for (let i = 0; i < 4; i++) {
+      const res = await http()
+        .post("/api/tenants")
+        .set("Authorization", as(auth))
+        .send({ name: `Extra ${i}` })
+        .expect(201);
+      auth = res.body as AuthResponse;
+      tenantIds.push(auth.member!.tenantId);
+    }
+    await http().post("/api/tenants").set("Authorization", as(auth)).send({ name: "One too many" }).expect(403);
   });
 });

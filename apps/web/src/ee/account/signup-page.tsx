@@ -15,7 +15,7 @@ import { useResendVerification, useSignup } from "@snipet/client/ee";
 import { signupSchema } from "@snipet/shared/ee";
 
 import { AuthShell } from "./auth-shell";
-import { readInvite } from "./invite-token";
+import { readInvite } from "../tenant/invite-token";
 
 import type { Signup } from "@snipet/shared/ee";
 
@@ -39,10 +39,7 @@ export function SignupPage() {
     },
   });
 
-  const onSubmit = form.handleSubmit(async (values) => {
-    await signup.mutateAsync(values);
-    setSentTo(values.email);
-  });
+  const onSubmit = form.handleSubmit((values) => signup.mutate(values, { onSuccess: () => setSentTo(values.email) }));
 
   if (sentTo && invite) {
     return (

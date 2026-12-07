@@ -1,0 +1,31 @@
+import { z } from "zod";
+
+import { roleSchema } from "../api/tenant.js";
+
+export const createTenantSchema = z.object({ name: z.string().trim().min(1).max(255) });
+export type CreateTenant = z.infer<typeof createTenantSchema>;
+
+export const inviteMemberSchema = z.object({ email: z.email().max(255), role: roleSchema });
+export type InviteMember = z.infer<typeof inviteMemberSchema>;
+
+/** A pending invite to the tenant; accepting or revoking it removes it. */
+export const tenantInviteSchema = z.object({
+  id: z.uuid(),
+  tenantId: z.uuid(),
+  email: z.string(),
+  role: roleSchema,
+  expiresAt: z.coerce.date(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type TenantInvite = z.infer<typeof tenantInviteSchema>;
+
+/** What an invite token carries; readable without the key, so the page can show it before accepting. */
+export interface InvitePayload {
+  /** The invite's id: the token only works while the invite exists. */
+  iid: string;
+  tid: string;
+  tenantName: string;
+  email: string;
+  role: z.infer<typeof roleSchema>;
+}

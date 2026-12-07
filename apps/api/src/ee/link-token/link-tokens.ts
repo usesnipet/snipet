@@ -4,7 +4,7 @@ import { JwtService } from "@nestjs/jwt";
 import { createHmac } from "node:crypto";
 
 /** What a link token is for; each is signed with its own key. */
-export type LinkPurpose = "verify-email" | "invite";
+export type LinkPurpose = "verify-email" | "invite" | "reset-password";
 
 /** The key for `purpose`, derived from JWT_SECRET: a link token never passes for an access token or another purpose's. */
 const secretOf = (purpose: LinkPurpose) => createHmac("sha256", env.JWT_SECRET).update(purpose).digest("hex");

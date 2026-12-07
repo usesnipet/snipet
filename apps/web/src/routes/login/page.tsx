@@ -27,12 +27,19 @@ export function LoginPage() {
           <LoginForm login={login} />
         </div>
         {multiTenant ? (
-          <p className="text-muted-foreground mt-6 text-sm">
-            New to Snipet?{" "}
-            <Link href={ROUTES.signup} className="text-foreground underline underline-offset-4">
-              Create an account
-            </Link>
-          </p>
+          <div className="text-muted-foreground mt-6 space-y-2 text-sm">
+            <p>
+              New to Snipet?{" "}
+              <Link href={ROUTES.signup} className="text-foreground underline underline-offset-4">
+                Create an account
+              </Link>
+            </p>
+            <p>
+              <Link href={ROUTES.forgotPassword} className="text-foreground underline underline-offset-4">
+                Forgot your password?
+              </Link>
+            </p>
+          </div>
         ) : (
           <p className="text-muted-foreground mt-6 text-sm">Forgot your password? Ask an admin to reset it.</p>
         )}

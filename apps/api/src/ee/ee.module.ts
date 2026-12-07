@@ -1,14 +1,7 @@
-import { AuthModule } from "#src/modules/auth/auth.module.js";
-import { TenantModule } from "#src/modules/tenant/tenant.module.js";
-import { UserModule } from "#src/modules/user/user.module.js";
 import { Module } from "@nestjs/common";
 
-import { AccountController } from "./account/account.controller.js";
-import { AccountService } from "./account/account.service.js";
-import { LinkTokens } from "./link-tokens.js";
-import { MailService } from "./mail/mail.service.js";
-import { TenancyController } from "./tenancy/tenancy.controller.js";
-import { TenancyService } from "./tenancy/tenancy.service.js";
+import { AccountModule } from "./account/account.module.js";
+import { CloudTenantModule } from "./tenant/cloud-tenant.module.js";
 
 /**
  * Snipet Enterprise: everything under src/ee, licensed under ee/LICENSE, not
@@ -18,8 +11,6 @@ import { TenancyService } from "./tenancy/tenancy.service.js";
  * points (CloudTenantPolicy for TenantPolicy).
  */
 @Module({
-  imports: [AuthModule, TenantModule, UserModule],
-  controllers: [AccountController, TenancyController],
-  providers: [AccountService, TenancyService, LinkTokens, MailService],
+  imports: [AccountModule, CloudTenantModule],
 })
 export class EeModule {}

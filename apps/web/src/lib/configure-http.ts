@@ -26,8 +26,9 @@ let refreshTokenPromise: Promise<AuthResponse> | null = null;
 /**
  * Exchanges the stored refresh token for a new session; concurrent callers
  * share one in-flight request. Returns whether it worked, logging out if not.
+ * Also re-reads the session's tenant, e.g. after leaving it.
  */
-async function handleRefreshToken(): Promise<boolean> {
+export async function handleRefreshToken(): Promise<boolean> {
   const refreshToken = useAuthStore.getState().refreshToken;
   if (!refreshToken) {
     handleUnauthorized();

@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { tenantService } from "./service";
+
+import type { AuthResponse, TenantMember } from "@snipet/shared";
+import type { CreateTenant, InviteMember, LinkToken, TenantInvite } from "@snipet/shared/ee";
+import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions } from "../../http";
+import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
+
+const BASE_QUERY_KEY = "tenants";
+
+export const myTenantsQueryKey = () => [BASE_QUERY_KEY, "mine"] as const;
+export const useMyTenants = (opts?: ServiceGetOptions<TenantMember[]>): UseQueryResult<TenantMember[], Error> =>
+  useQuery({
+    queryKey: myTenantsQueryKey(),
+    queryFn: () => tenantService.mine(opts),
+  });
+
+export const useCreateTenant = (
+  opts?: ServicePostOptions<CreateTenant, AuthResponse>,
+): UseMutationResult<AuthResponse, Error, CreateTenant> =>
+  useMutation({
+    mutationFn: (data) => tenantService.create(data, opts),
+    meta: { errorMessage: "Failed to create the workspace" },
+  });
+
+export const useSwitchTenant = (
+  opts?: ServicePostOptions<void, AuthResponse>,
+): UseMutationResult<AuthResponse, Error, string> =>
+  useMutation({
+    mutationFn: (tenantId) => tenantService.switchTo(tenantId, opts),
+    meta: { errorMessage: "Couldn't switch workspace" },
+  });
+
+export const useLeaveTenant = (opts?: ServiceDeleteOptions<void>): UseMutationResult<void, Error, string> =>
+  useMutation({
+    mutationFn: (tenantId) => tenantService.leave(tenantId, opts),
+    meta: { errorMessage: "Couldn't leave the workspace" },
+  });
+
+export const invitesQueryKey = () => [BASE_QUERY_KEY, "invites"] as const;
+export const useListInvites = (opts?: ServiceGetOptions<TenantInvite[]>): UseQueryResult<TenantInvite[], Error> =>
+  useQuery({
+    queryKey: invitesQueryKey(),
+    queryFn: () => tenantService.listInvites(opts),
+  });
+
+export const useInviteMember = (
+  opts?: ServicePostOptions<InviteMember, void>,
+): UseMutationResult<void, Error, InviteMember> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data) => tenantService.invite(data, opts),
+    meta: { successMessage: "Invite sent", errorMessage: "Failed to send the invite" },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: invitesQueryKey() }),
+  });
+};
+
+export const useRevokeInvite = (opts?: ServiceDeleteOptions<void>): UseMutationResult<void, Error, string> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => tenantService.revokeInvite(id, opts),
+    meta: { successMessage: "Invite revoked", errorMessage: "Failed to revoke the invite" },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: invitesQueryKey() }),
+  });
+};
+
+export const useAcceptInvite = (
+  opts?: ServicePostOptions<LinkToken, AuthResponse>,
+): UseMutationResult<AuthResponse, Error, LinkToken> =>
+  useMutation({
+    mutationFn: (data) => tenantService.acceptInvite(data, opts),
+    meta: { errorMessage: "Couldn't accept the invite" },
+  });

@@ -1,5 +1,5 @@
 import { AuthGuard } from "#src/common/guards/auth.guard.js";
-import { CloudTenantPolicy } from "#src/ee/cloud-tenant.policy.js";
+import { CloudTenantPolicy } from "#src/ee/tenant/cloud-tenant.policy.js";
 import { EeModule } from "#src/ee/ee.module.js";
 import { env } from "#src/env.js";
 import { ApiKeyStrategy } from "#src/common/guards/strategies/api-key.strategy.js";

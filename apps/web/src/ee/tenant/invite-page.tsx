@@ -1,4 +1,3 @@
-import { useMutation } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -7,9 +6,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser, useLogout } from "@/features/auth/hooks";
 import { ROUTES } from "@/routes";
 
-import { tenancyService } from "@snipet/client/ee";
+import { useAcceptInvite } from "@snipet/client/ee";
 
-import { AuthShell } from "./auth-shell";
+import { AuthShell } from "../account/auth-shell";
 import { readInvite } from "./invite-token";
 import { useEnterSession } from "./use-enter-session";
 
@@ -21,11 +20,7 @@ export function InvitePage() {
   const user = useCurrentUser();
   const logout = useLogout();
   const enterSession = useEnterSession();
-  const accept = useMutation({
-    mutationFn: () => tenancyService.acceptInvite({ token }),
-    onSuccess: enterSession,
-    meta: { errorMessage: "Couldn't accept the invite" },
-  });
+  const accept = useAcceptInvite();
 
   if (!invite) return <AuthShell title="This invite link is broken" description="Ask for a new invite." />;
 
@@ -62,7 +57,11 @@ export function InvitePage() {
 
   return (
     <AuthShell title="You're invited" description={description}>
-      <Button className="h-10 w-full" disabled={accept.isPending} onClick={() => accept.mutate()}>
+      <Button
+        className="h-10 w-full"
+        disabled={accept.isPending}
+        onClick={() => accept.mutate({ token }, { onSuccess: enterSession })}
+      >
         {accept.isPending && <Spinner size="sm" />}
         Join {invite.tenantName}
       </Button>

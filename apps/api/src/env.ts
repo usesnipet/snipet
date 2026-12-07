@@ -63,7 +63,7 @@ const envSchema = z
 
     // Enterprise features (src/ee). ponytail: any value turns them on, the key isn't verified yet; check a signature (Ed25519, public key in src/ee) before the first paid release.
     EE_LICENSE_KEY: z.string().optional(),
-    // Outgoing email (Enterprise: verification and invites), e.g. smtps://user:pass@smtp.example.com:465. Unset, emails are logged instead.
+    // Outgoing email, e.g. smtps://user:pass@smtp.example.com:465. Unset, emails are logged instead.
     SMTP_URL: z.string().optional(),
     MAIL_FROM: z.string().default("Snipet <no-reply@localhost>"),
 

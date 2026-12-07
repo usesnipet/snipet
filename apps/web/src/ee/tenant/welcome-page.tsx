@@ -1,5 +1,4 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Navigate, useSearchParams } from "react-router";
 
@@ -10,10 +9,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useCurrentMember, useCurrentUser, useLogout } from "@/features/auth/hooks";
 import { ROUTES } from "@/routes";
 
-import { tenancyService } from "@snipet/client/ee";
+import { useCreateTenant } from "@snipet/client/ee";
 import { createTenantSchema } from "@snipet/shared/ee";
 
-import { AuthShell } from "./auth-shell";
+import { AuthShell } from "../account/auth-shell";
 import { useEnterSession } from "./use-enter-session";
 
 import type { CreateTenant } from "@snipet/shared/ee";
@@ -25,11 +24,7 @@ export function WelcomePage() {
   const [searchParams] = useSearchParams();
   const logout = useLogout();
   const enterSession = useEnterSession();
-  const create = useMutation({
-    mutationFn: tenancyService.create,
-    onSuccess: enterSession,
-    meta: { errorMessage: "Failed to create the workspace" },
-  });
+  const create = useCreateTenant();
   const form = useForm<CreateTenant>({ resolver: zodResolver(createTenantSchema), defaultValues: { name: "" } });
 
   if (member && !searchParams.has("new")) return <Navigate to={ROUTES.chat} replace />;
@@ -40,7 +35,7 @@ export function WelcomePage() {
       description="Create a workspace for your team. To join an existing one, open the invite a member sent you."
     >
       <Form {...form}>
-        <form onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+        <form onSubmit={form.handleSubmit((values) => create.mutate(values, { onSuccess: enterSession }))}>
           <FormInput name="name" label="Workspace name" autoFocus />
           <Button type="submit" className="mt-6 h-10 w-full text-sm" disabled={create.isPending}>
             {create.isPending && <Spinner size="sm" />}
