@@ -8,11 +8,12 @@ import { BaseService } from "@snipet/server-common";
 import { EntityManager, IsNull, Repository } from "typeorm";
 
 import { User } from "../user/user.entity.js";
-import { UserService, WorkspaceUser } from "../user/user.service.js";
+import { TenantMemberService } from "../tenant/tenant-member.service.js";
+import { UserService } from "../user/user.service.js";
 
 import { RefreshToken } from "./refresh-token.entity.js";
 
-import type { AuthResponse, ChangeOwnPassword, Login } from "@snipet/shared";
+import type { AuthResponse, ChangeOwnPassword, Login, Me } from "@snipet/shared";
 import type { AccessTokenPayload } from "#src/common/guards/strategies/user.strategy.js";
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -27,6 +28,7 @@ export class AuthService extends BaseService<AppContext> {
   constructor(
     protected readonly manager: EntityManager,
     private readonly userService: UserService,
+    private readonly tenantMemberService: TenantMemberService,
     private readonly jwtService: JwtService,
   ) {
     super(manager);
@@ -66,8 +68,14 @@ export class AuthService extends BaseService<AppContext> {
     await this.refreshTokenRepo(ctx).update({ hash: hashToken(token), revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
-  me(ctx: AppContext): Promise<WorkspaceUser> {
-    return this.userService.findById(ctx, ctx.user.id);
+  /** The user and their membership of the session's tenant, with the tenant. */
+  async me(ctx: AppContext): Promise<Me> {
+    const user = await this.userService.findById(ctx, ctx.user.id);
+    const member = (await this.tenantMemberService.findByUser(ctx, user.id)).find(
+      (candidate) => candidate.tenantId === ctx.tenantId,
+    );
+    if (!member) throw new ForbiddenException("not a member of this tenant");
+    return { user, member };
   }
 
   /**
@@ -85,39 +93,35 @@ export class AuthService extends BaseService<AppContext> {
   }
 
   /**
-   * Signs a session in `tenantId`, or in the user's first workspace when none is
+   * Signs a session in `tenantId`, or in the user's first tenant when none is
    * asked for. The role is read from the membership on every issue, so a role
    * change or removal takes effect on the next refresh.
    */
   private async issueTokens(ctx: AppContext, user: User, tenantId?: string | null): Promise<AuthResponse> {
-    const memberships = await this.userService.memberships(ctx, user.id);
-    const membership = tenantId ? memberships.find((member) => member.tenantId === tenantId) : memberships[0];
-    if (!membership) throw new ForbiddenException("not a member of any workspace");
+    const members = await this.tenantMemberService.findByUser(ctx, user.id);
+    const member = tenantId ? members.find((candidate) => candidate.tenantId === tenantId) : members[0];
+    if (!member) throw new ForbiddenException("not a member of any tenant");
 
-    const payload: AccessTokenPayload = {
-      sub: user.id,
-      tid: membership.tenantId,
-      role: membership.role,
-      name: user.name,
-    };
+    const payload: AccessTokenPayload = { sub: user.id, tid: member.tenantId, role: member.role, name: user.name };
     const accessToken = await this.jwtService.signAsync(payload, { expiresIn: env.JWT_EXPIRES_IN_SECONDS });
 
     const refreshToken = randomBytes(32).toString("base64url");
     const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000);
     await this.refreshTokenRepo(ctx).insert({
       userId: user.id,
-      tenantId: membership.tenantId,
+      tenantId: member.tenantId,
       hash: hashToken(refreshToken),
       expiresAt: refreshExpiresAt,
     });
 
-    const { password, memberships: _, ...publicUser } = user;
+    const { password, memberships, ...publicUser } = user;
     return {
       accessToken,
       expiresAt: new Date(Date.now() + env.JWT_EXPIRES_IN_SECONDS * 1000),
       refreshToken,
       refreshExpiresAt,
-      user: { ...publicUser, role: membership.role },
+      user: publicUser,
+      member,
     };
   }
 }

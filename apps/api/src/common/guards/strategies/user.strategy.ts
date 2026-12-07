@@ -12,9 +12,9 @@ import type { AuthStrategyHandler, RequestAuth, StrategyOptions } from "./auth-s
 /** What a dashboard access token carries. */
 export interface AccessTokenPayload {
   sub: string;
-  /** The workspace. Absent on tokens issued before workspaces existed. */
+  /** The tenant. Absent on tokens issued before tenants existed. */
   tid?: string;
-  /** The role in that workspace. */
+  /** The role in that tenant. */
   role: Role;
   /** Absent on tokens issued before it was added. */
   name?: string;

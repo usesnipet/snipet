@@ -1,13 +1,13 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * Workspaces. Users stay global and join workspaces through tenant_members,
+ * Tenants. Users stay global and join tenants through tenant_members,
  * which takes over their role; every other table gets a tenantId. Existing
- * installs become the default workspace, with every user a member in their
+ * installs become the default tenant, with every user a member in their
  * current role, so nothing changes for them.
  */
-export class Workspaces1796553525539 implements MigrationInterface {
-  name = "Workspaces1796553525539";
+export class Tenants1796553525539 implements MigrationInterface {
+  name = "Tenants1796553525539";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
@@ -27,7 +27,7 @@ export class Workspaces1796553525539 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "tenant_members" ADD CONSTRAINT "FK_18db89630cb892798b164894052" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE NO ACTION`,
     );
-    // The role moves from the user to their membership of the default workspace.
+    // The role moves from the user to their membership of the default tenant.
     await queryRunner.query(`INSERT INTO "tenant_members" ("userId", "role") SELECT "id", "role" FROM "users"`);
     await queryRunner.query(`ALTER TABLE "users" DROP COLUMN "role"`);
 
@@ -87,7 +87,7 @@ export class Workspaces1796553525539 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "agent_messages" ADD "tenantId" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'`,
     );
-    // Setting keys are unique per workspace.
+    // Setting keys are unique per tenant.
     await queryRunner.query(`ALTER TABLE "settings" DROP CONSTRAINT "UQ_c8639b7626fa94ba8265628f214"`);
     await queryRunner.query(
       `ALTER TABLE "settings" ADD CONSTRAINT "UQ_settings_tenant_key" UNIQUE ("tenantId", "key")`,
@@ -120,7 +120,7 @@ export class Workspaces1796553525539 implements MigrationInterface {
     await queryRunner.query(`ALTER TABLE "users" DROP CONSTRAINT "UQ_97672ac88f789774dd47f7c8be3"`);
     await queryRunner.query(`ALTER TABLE "users" DROP COLUMN "email"`);
 
-    // Back to one role per user: the one in the default workspace.
+    // Back to one role per user: the one in the default tenant.
     await queryRunner.query(`ALTER TABLE "users" ADD "role" character varying(32) NOT NULL DEFAULT 'user'`);
     await queryRunner.query(
       `UPDATE "users" SET "role" = "member"."role" FROM "tenant_members" "member" WHERE "member"."userId" = "users"."id" AND "member"."tenantId" = '00000000-0000-0000-0000-000000000000'`,

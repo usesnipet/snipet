@@ -8,7 +8,7 @@ import { ROUTES } from "@/routes";
 import { authService } from "@snipet/client";
 import { useAuthStore } from "./store";
 
-import type { AuthResponse, ChangeOwnPassword, Login, User } from "@snipet/shared";
+import type { AuthResponse, ChangeOwnPassword, Login, TenantMember, User } from "@snipet/shared";
 import type { ServicePutOptions } from "@snipet/client";
 import type { RoutePath } from "@/routes";
 import type { UseMutationResult } from "@tanstack/react-query";
@@ -25,6 +25,7 @@ export const useLogin = (): UseMutationResult<AuthResponse, Error, Login> => {
         accessTokenExpiresAt: result.expiresAt.toISOString(),
         refreshToken: result.refreshToken,
         user: result.user,
+        member: result.member,
       });
       const params = new URLSearchParams(window.location.search);
       const redirect = params.get("redirect");
@@ -74,5 +75,8 @@ export const useChangePassword = (
 };
 
 export const useCurrentUser = (): User | null => useAuthStore((s) => s.user);
+
+/** The signed-in user's membership of the session's tenant, which holds their role. */
+export const useCurrentMember = (): TenantMember | null => useAuthStore((s) => s.member);
 
 export const useIsAuthenticated = (): boolean => useAuthStore((s) => !!s.accessToken);

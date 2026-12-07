@@ -7,12 +7,9 @@ import { BaseEntity } from "@snipet/server-common";
 
 import { TenantMember } from "../tenant/tenant-member.entity.js";
 
-/**
- * A person, global across workspaces: what they can do in each one is in
- * their TenantMember row. The contract's `role` is the one in the request's workspace.
- */
+/** A person, global across tenants: what they can do in each one is in their TenantMember row. */
 @Entity("users")
-export class User extends BaseEntity implements Omit<UserContract, "role"> {
+export class User extends BaseEntity implements UserContract {
   /** Login handle, case-sensitive. */
   @Column({ unique: true })
   username: string;

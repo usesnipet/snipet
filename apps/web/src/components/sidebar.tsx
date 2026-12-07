@@ -9,7 +9,7 @@ import { AppWindow, BarChart3, BookOpen, Bot, MessageSquare, Plug, Server, Users
 import { SidebarFooter } from "./sidebar/footer";
 
 import type { NavEntry } from "@/components/sidebar/types";
-const isAdmin = () => hasRole(useAuthStore.getState().user?.role, [Role.Admin]);
+const isAdmin = () => hasRole(useAuthStore.getState().member?.role, [Role.Admin]);
 
 const navItems: NavEntry[] = [
   {

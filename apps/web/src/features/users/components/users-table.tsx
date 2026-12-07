@@ -6,20 +6,20 @@ import { DateFormat } from "@/components/ui/date";
 import { useDialog } from "@/lib/dialog";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 
-import { useDeleteUser, useListUsers } from "@snipet/client";
+import { useDeleteMember, useListMembers } from "@snipet/client";
 
 import { UpdateUserDialog } from "./dialogs";
 
 import type { DataTableColumn, DataTablePagination } from "@/components/data-table";
-import type { User } from "@snipet/shared";
+import type { TenantMember } from "@snipet/shared";
 
 function useUsersListQuery(pagination: DataTablePagination) {
-  return useListUsers({ searchParams: pagination });
+  return useListMembers({ searchParams: pagination });
 }
 
-function RowActions({ user }: { user: User }) {
+function RowActions({ member }: { member: TenantMember }) {
   const { openDialog } = useDialog();
-  const { mutateAsync: deleteUser } = useDeleteUser();
+  const { mutateAsync: deleteMember } = useDeleteMember();
 
   const openDelete = () =>
     openDialog({
@@ -28,11 +28,11 @@ function RowActions({ user }: { user: User }) {
         title: "Delete user?",
         description: (
           <>
-            This will permanently delete <span className="font-medium text-foreground">{user.name}</span>. This action
-            cannot be undone.
+            This will permanently delete <span className="font-medium text-foreground">{member.user!.name}</span>. This
+            action cannot be undone.
           </>
         ),
-        onConfirm: () => deleteUser(user.id),
+        onConfirm: () => deleteMember(member.id),
       },
     });
 
@@ -43,7 +43,7 @@ function RowActions({ user }: { user: User }) {
         variant="ghost"
         size="icon-sm"
         aria-label="Edit user"
-        onClick={() => openDialog({ component: UpdateUserDialog, props: { user } })}
+        onClick={() => openDialog({ component: UpdateUserDialog, props: { member } })}
       >
         <PencilIcon />
       </Button>
@@ -54,29 +54,29 @@ function RowActions({ user }: { user: User }) {
   );
 }
 
-const columns: DataTableColumn<User>[] = [
-  { id: "name", header: "Name", cell: (user) => user.name },
-  { id: "username", header: "Username", cell: (user) => user.username },
+const columns: DataTableColumn<TenantMember>[] = [
+  { id: "name", header: "Name", cell: (member) => member.user!.name },
+  { id: "username", header: "Username", cell: (member) => member.user!.username },
   {
     id: "role",
     header: "Role",
-    cell: (user) => (
-      <Badge variant={user.role === "admin" ? "default" : "secondary"} className="capitalize">
-        {user.role}
+    cell: (member) => (
+      <Badge variant={member.role === "admin" ? "default" : "secondary"} className="capitalize">
+        {member.role}
       </Badge>
     ),
   },
   {
     id: "created",
     header: "Created",
-    cell: (user) => <DateFormat date={user.createdAt} />,
+    cell: (member) => <DateFormat date={member.createdAt} />,
   },
   {
     id: "actions",
     header: "",
     headerClassName: "w-0",
     className: "text-right",
-    cell: (user) => <RowActions user={user} />,
+    cell: (member) => <RowActions member={member} />,
   },
 ];
 
@@ -85,7 +85,7 @@ export function UsersTable() {
     <DataTable
       columns={columns}
       useQuery={useUsersListQuery}
-      getRowKey={(user) => user.id}
+      getRowKey={(member) => member.id}
       emptyMessage="No users yet."
     />
   );

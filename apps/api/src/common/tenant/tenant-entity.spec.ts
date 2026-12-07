@@ -4,7 +4,7 @@ import { getMetadataArgsStorage } from "typeorm";
 
 const srcRoot = join(import.meta.dirname, "../..");
 
-/** Tables shared by every workspace: users join workspaces through tenant_members. */
+/** Tables shared by every tenant: users join tenants through tenant_members. */
 const GLOBAL_TABLES = ["users", "tenants"];
 
 /**

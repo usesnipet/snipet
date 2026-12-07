@@ -99,6 +99,6 @@ export type AppTokenPayload = {
   sub: string;
   user: { name?: string; email?: string; metadata?: Record<string, unknown> };
   app: { id: string; name: string };
-  /** The app's workspace. */
+  /** The app's tenant. Absent on tokens issued before tenants existed. */
   tid?: string;
 };

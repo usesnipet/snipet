@@ -44,6 +44,7 @@ async function handleRefreshToken(): Promise<boolean> {
       accessTokenExpiresAt: session.expiresAt.toISOString(),
       refreshToken: session.refreshToken,
       user: session.user,
+      member: session.member,
     });
     return true;
   } catch {

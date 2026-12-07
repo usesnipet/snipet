@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { tenantMemberSchema } from "./tenant.js";
 import { userSchema } from "./user.js";
 
 export const loginSchema = z.object({
@@ -27,5 +28,11 @@ export const authResponseSchema = z.object({
   refreshToken: z.string(),
   refreshExpiresAt: z.coerce.date(),
   user: userSchema,
+  /** The tenant the session is in, with the user's role there; includes `tenant`. */
+  member: tenantMemberSchema,
 });
 export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+/** GET /auth/me: who is signed in, and in which tenant. */
+export const meSchema = authResponseSchema.pick({ user: true, member: true });
+export type Me = z.infer<typeof meSchema>;

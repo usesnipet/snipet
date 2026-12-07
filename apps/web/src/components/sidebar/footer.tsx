@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarFooter as SidebarFooterBase } from "@/components/ui/sidebar";
 import { ToggleTheme } from "@/components/ui/toggle-theme";
-import { useCurrentUser, useLogout } from "@/features/auth/hooks";
+import { useCurrentMember, useCurrentUser, useLogout } from "@/features/auth/hooks";
 import { LogOut } from "lucide-react";
 
 import { Version } from "../version";
@@ -27,6 +27,7 @@ type SidebarFooterProps = {
 
 export function SidebarFooter({ systemAction }: SidebarFooterProps) {
   const user = useCurrentUser();
+  const member = useCurrentMember();
   const { mutate: logout, isPending } = useLogout();
 
   if (!user) return null;
@@ -49,7 +50,7 @@ export function SidebarFooter({ systemAction }: SidebarFooterProps) {
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium leading-none">{user.name}</p>
-                <p className="text-sidebar-foreground/50 truncate text-xs capitalize">{user.role}</p>
+                <p className="text-sidebar-foreground/50 truncate text-xs capitalize">{member?.role}</p>
               </div>
             </button>
           </DropdownMenuTrigger>

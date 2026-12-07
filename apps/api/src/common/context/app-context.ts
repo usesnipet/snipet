@@ -41,7 +41,7 @@ export class AppContext extends BaseContext implements CoreContext {
   }
 
   /**
-   * The workspace the request acts in: the assigned one, else the credential's.
+   * The tenant the request acts in: the assigned one, else the credential's.
    * Throws when there is none, so a missing tenant fails closed instead of
    * reading every tenant's rows.
    */
@@ -84,7 +84,7 @@ export class AppContext extends BaseContext implements CoreContext {
     }
   }
 
-  /** The workspace the credential was issued for; tokens from before workspaces carry none. */
+  /** The tenant the credential was issued for; tokens from before tenants carry none. */
   private credentialTenantId(): string | null | undefined {
     switch (this.auth?.type) {
       case "user":

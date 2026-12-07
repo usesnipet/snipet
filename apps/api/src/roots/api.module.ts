@@ -15,6 +15,7 @@ import { PluginConnectionModule } from "#src/modules/plugin-connection/plugin-co
 import { SettingsModule } from "#src/modules/settings/settings.module.js";
 import { SystemModule } from "#src/modules/system/system.module.js";
 import { UsageModule } from "#src/modules/usage/usage.module.js";
+import { TenantModule } from "#src/modules/tenant/tenant.module.js";
 import { UserModule } from "#src/modules/user/user.module.js";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
@@ -39,6 +40,7 @@ import { sharedImports } from "./shared.imports.js";
     SettingsModule,
     SystemModule,
     UsageModule,
+    TenantModule,
     UserModule,
   ],
   // In this order: some throttlers track the caller AuthGuard sets.

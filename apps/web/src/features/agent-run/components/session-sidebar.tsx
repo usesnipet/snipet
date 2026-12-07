@@ -24,7 +24,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AgentAvatar } from "@/features/agent/components/agent-avatar";
-import { useCurrentUser } from "@/features/auth/hooks";
+import { useCurrentMember } from "@/features/auth/hooks";
 import { useDialog } from "@/lib/dialog";
 import { ROUTES } from "@/routes";
 import { useDeleteSession, useListAvailableAgents, useListSessions } from "@snipet/client";
@@ -84,8 +84,8 @@ export function SessionSidebar({ activeSessionId, runningSessionId }: Props) {
   const isAwaitingFilter = !!agentParam && !agents;
   const data = isAwaitingFilter ? undefined : sessionsPage;
   const newChatPath = activeAgent ? agentChatPath(activeAgent.id) : ROUTES.chat;
-  const user = useCurrentUser();
-  const isAdmin = hasRole(user?.role, [Role.Admin]);
+  const member = useCurrentMember();
+  const isAdmin = hasRole(member?.role, [Role.Admin]);
   const { openDialog } = useDialog();
   const navigate = useNavigate();
   const { mutateAsync: deleteSession } = useDeleteSession();

@@ -16,20 +16,20 @@ import { useId } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { useUpdateUser } from "@snipet/client";
-import { updateUserSchema } from "@snipet/shared";
+import { useUpdateMember } from "@snipet/client";
+import { updateTenantMemberSchema } from "@snipet/shared";
 
 import { RoleSelect } from "./role-select";
 
-import type { UpdateUser, User } from "@snipet/shared";
+import type { TenantMember, UpdateTenantMember } from "@snipet/shared";
 import type { DialogInstanceProps } from "@/lib/dialog";
 
 type UpdateUserDialogProps = DialogInstanceProps<{
-  user: User;
+  member: TenantMember;
 }>;
 
 /** Update form schema: a blank password keeps the current one, so it skips the min-length check. */
-const updateUserFormSchema = updateUserSchema.extend({
+const updateUserFormSchema = updateTenantMemberSchema.extend({
   password: z
     .string()
     .max(255)
@@ -38,24 +38,25 @@ const updateUserFormSchema = updateUserSchema.extend({
 });
 type UpdateUserForm = z.infer<typeof updateUserFormSchema>;
 
-export function UpdateUserDialog({ user, close }: UpdateUserDialogProps) {
+export function UpdateUserDialog({ member, close }: UpdateUserDialogProps) {
+  const user = member.user!;
   const formId = `update-user-${useId()}`;
   const form = useForm<UpdateUserForm>({
     resolver: zodResolver(updateUserFormSchema),
     defaultValues: {
       name: user.name,
       password: "",
-      role: user.role,
+      role: member.role,
     },
   });
 
-  const { mutateAsync, isPending } = useUpdateUser();
+  const { mutateAsync, isPending } = useUpdateMember();
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const data: UpdateUser = { name: values.name, role: values.role };
+    const data: UpdateTenantMember = { name: values.name, role: values.role };
     if (values.password) data.password = values.password;
 
-    await mutateAsync({ id: user.id, data });
+    await mutateAsync({ id: member.id, data });
     close();
   });
 
