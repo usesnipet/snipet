@@ -1,3 +1,4 @@
+import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-entity.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { jest } from "@jest/globals";
@@ -52,7 +53,7 @@ beforeAll(async () => {
 
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 
-const ctx = AppContext.create("test");
+const ctx = AppContext.create("test").withTenant(DEFAULT_TENANT_ID);
 
 function setup(pluginKey = "google") {
   const manifest = pluginManifestSchema.parse({
@@ -77,7 +78,13 @@ function setup(pluginKey = "google") {
   });
   const manifests = { google: manifest, plain, remote };
   const config = { clientId: "cid", url: `${origin}/mcp` };
-  const conn = { id: "c1", pluginKey, config, credentials: null } as unknown as PluginConnection;
+  const conn = {
+    id: "c1",
+    tenantId: DEFAULT_TENANT_ID,
+    pluginKey,
+    config,
+    credentials: null,
+  } as unknown as PluginConnection;
   const pluginConnectionService = {
     findById: jest.fn<Fn>().mockResolvedValue(conn),
     getManifest: jest.fn((_ctx: unknown, key: string) => manifests[key as keyof typeof manifests]),

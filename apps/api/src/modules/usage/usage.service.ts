@@ -65,7 +65,7 @@ export class UsageService extends BaseService<AppContext> {
     if (groupBy === UsageGroupBy.DAY) query.orderBy("key", "ASC");
     else query.orderBy(`SUM(u."inputTokens" + u."outputTokens")`, "DESC");
 
-    const rows = await query.getRawMany<Omit<UsageReportRow, "cost">>();
+    const rows = await ctx.scopeQuery(query).getRawMany<Omit<UsageReportRow, "cost">>();
     return rows.map((row) => ({
       ...row,
       cost: row.inputCost === null && row.outputCost === null ? null : (row.inputCost ?? 0) + (row.outputCost ?? 0),
@@ -96,10 +96,10 @@ export class UsageService extends BaseService<AppContext> {
       .orderBy(`MIN(u."createdAt")`, "DESC")
       .limit(RUNS_LIMIT);
     if (agentId) runsQuery.andWhere(`u."agentId" = :agentId`, { agentId });
-    const runs = await runsQuery.getRawMany<Omit<UsageRun, "calls">>();
+    const runs = await ctx.scopeQuery(runsQuery).getRawMany<Omit<UsageRun, "calls">>();
     if (runs.length === 0) return [];
 
-    const calls = await this.repositoryOf(ctx, UsageRecord)
+    const callsQuery = this.repositoryOf(ctx, UsageRecord)
       .createQueryBuilder("u")
       .leftJoin(Agent, "a", `a.id = u."agentId"`)
       .leftJoin(LlmConnection, "c", `c.id = u."connectionId"`)
@@ -117,8 +117,8 @@ export class UsageService extends BaseService<AppContext> {
       // Null when the model had no price, as both prices then are.
       .addSelect(`(${CALL_INPUT_COST} + ${CALL_OUTPUT_COST})::float8`, "cost")
       .where(`u."runId" IN (:...runIds)`, { runIds: runs.map((run) => run.runId) })
-      .orderBy(`u."createdAt"`, "ASC")
-      .getRawMany<UsageCall>();
+      .orderBy(`u."createdAt"`, "ASC");
+    const calls = await ctx.scopeQuery(callsQuery).getRawMany<UsageCall>();
 
     const callsByRun = new Map<string, UsageCall[]>(runs.map((run) => [run.runId, []]));
     for (const call of calls) callsByRun.get(call.runId)?.push(call);

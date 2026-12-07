@@ -60,7 +60,8 @@ export class KnowledgeDocumentIndexWorker
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    const ctx = AppContext.create("worker:knowledge-index");
+    // Claims documents of every tenant, then indexes each in its own tenant.
+    const ctx = AppContext.create("worker:knowledge-index").unscoped();
     await this.resetInterrupted(ctx);
     this.logger.log(`indexing knowledge documents, ${env.KNOWLEDGE_CONCURRENCY} at a time`);
     const loop = (name: string, round: () => Promise<boolean>) =>
@@ -81,7 +82,7 @@ export class KnowledgeDocumentIndexWorker
   /** Daily: points whose base or source was deleted while Qdrant failed. */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async cleanOrphans(): Promise<void> {
-    await this.removeOrphans(AppContext.create("cron:knowledge-orphans")).catch((error: unknown) => {
+    await this.removeOrphans(AppContext.create("cron:knowledge-orphans").unscoped()).catch((error: unknown) => {
       this.logger.error(`knowledge orphan cleanup failed: ${String(error)}`);
     });
   }
@@ -100,7 +101,7 @@ export class KnowledgeDocumentIndexWorker
   async indexNext(ctx: AppContext): Promise<boolean> {
     const document = await this.claim(ctx);
     if (!document) return false;
-    await this.index(ctx, document);
+    await this.index(ctx.withTenant(document.tenantId), document);
     return true;
   }
 

@@ -59,7 +59,9 @@ export class KnowledgeSearchService {
     { query, limit }: SearchKnowledge,
   ): Promise<KnowledgeSearchHit[]> {
     if (!knowledgeBaseIds.length) return [];
-    const knowledgeBases = await this.manager.getRepository(KnowledgeBase).findBy({ id: In(knowledgeBaseIds) });
+    const knowledgeBases = await ctx
+      .scopeRepository((ctx.tx ?? this.manager).getRepository(KnowledgeBase))
+      .findBy({ id: In(knowledgeBaseIds) });
     const vectors = await this.embedQuery(ctx, knowledgeBases, query);
     const byDimensions = groupBy(knowledgeBases, (knowledgeBase) => knowledgeBase.dimensions);
     const lists = await Promise.all(

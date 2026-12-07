@@ -45,8 +45,8 @@ describe("App (e2e)", () => {
 
     const auth = `Bearer ${body.accessToken}`;
     const me = await http().get("/api/auth/me").set("Authorization", auth).expect(200);
-    expect(me.body).toMatchObject({ id: body.user.id, role: "admin" });
-    expect(me.body).not.toHaveProperty("password");
+    expect(me.body).toMatchObject({ user: { id: body.user.id }, member: { role: "admin" } });
+    expect((me.body as { user: object }).user).not.toHaveProperty("password");
   });
 
   it("rotates refresh tokens and revokes them on logout", async () => {

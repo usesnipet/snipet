@@ -21,12 +21,12 @@ export class DatabasePluginConnectionStore extends BaseService<AppContext> imple
 
   async findEnabled(ctx: AppContext, ids: string[]): Promise<Map<string, RunPluginConnection>> {
     if (!ids.length) return new Map();
-    const connections = await this.repositoryOf(ctx, PluginConnection)
+    const query = this.repositoryOf(ctx, PluginConnection)
       .createQueryBuilder("connection")
       // tools is select: false on the entity.
       .addSelect("connection.tools")
-      .where({ id: In(ids), enabled: true })
-      .getMany();
+      .where({ id: In(ids), enabled: true });
+    const connections = await ctx.scopeQuery(query).getMany();
     const entries = await Promise.all(
       connections.map(async (connection): Promise<[string, RunPluginConnection] | undefined> => {
         let auth;

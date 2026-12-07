@@ -47,7 +47,8 @@ export class KnowledgeSourceSyncWorker
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    const ctx = AppContext.create("worker:knowledge-sync");
+    // Claims sources of every tenant, then syncs each in its own tenant.
+    const ctx = AppContext.create("worker:knowledge-sync").unscoped();
     await this.failInterrupted(ctx);
     this.loops = Array.from({ length: env.KNOWLEDGE_SYNC_CONCURRENCY }, () =>
       poll(
@@ -67,7 +68,7 @@ export class KnowledgeSourceSyncWorker
   /** Daily: synced and failed sources whose last sync is older than RESYNC_AFTER_MS go pending. */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async scheduleDue(): Promise<void> {
-    await this.repositoryOf(undefined, KnowledgeSource)
+    await this.repositoryOf(AppContext.create("cron:knowledge-due").unscoped(), KnowledgeSource)
       .createQueryBuilder()
       .update()
       .set({ status: KnowledgeSourceStatus.PENDING })
@@ -94,7 +95,7 @@ export class KnowledgeSourceSyncWorker
   async syncNext(ctx: AppContext): Promise<boolean> {
     const source = await this.claim(ctx);
     if (!source) return false;
-    await this.sync(ctx, source);
+    await this.sync(ctx.withTenant(source.tenantId), source);
     return true;
   }
 

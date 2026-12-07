@@ -74,10 +74,8 @@ export class PluginConnectionTokenService extends BaseService<AppContext> {
   private async refresh(ctx: AppContext, id: string, auth: OAuthManifestAuth, config: JsonObject): Promise<string> {
     const outcome = await this.transaction(ctx, async (ctx): Promise<RefreshOutcome> => {
       const repository = this.repositoryOf(ctx, PluginConnection);
-      const locked = await repository
-        .createQueryBuilder("connection")
-        .setLock("pessimistic_write")
-        .where({ id })
+      const locked = await ctx
+        .scopeQuery(repository.createQueryBuilder("connection").setLock("pessimistic_write").where({ id }))
         .getOne();
       const current = locked?.credentials;
       if (!current) return { error: NOT_AUTHORIZED };

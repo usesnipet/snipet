@@ -15,12 +15,12 @@ export class DatabaseLLMConnectionStore extends BaseService<AppContext> implemen
 
   async findByIds(ctx: AppContext, ids: string[]): Promise<Map<string, RunLLMConnection>> {
     if (!ids.length) return new Map();
-    const connections = await this.repositoryOf(ctx, LlmConnection)
+    const query = this.repositoryOf(ctx, LlmConnection)
       .createQueryBuilder("connection")
       // models is select: false on the entity.
       .addSelect("connection.models")
-      .where({ id: In(ids) })
-      .getMany();
+      .where({ id: In(ids) });
+    const connections = await ctx.scopeQuery(query).getMany();
     return new Map(
       connections.map((connection) => [
         connection.id,

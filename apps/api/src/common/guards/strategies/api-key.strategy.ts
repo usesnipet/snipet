@@ -27,6 +27,10 @@ export class ApiKeyStrategy implements AuthStrategyHandler<"apiKey"> {
     ) {
       throw new BadRequestException("X-External-User-Id must be a single value of 1 to 255 characters");
     }
-    return { type: "apiKey", apiKey: await this.apiKeys.verify(ctx, key), externalUserId: externalUserId ?? null };
+    return {
+      type: "apiKey",
+      apiKey: await this.apiKeys.verify(ctx.unscoped(), key),
+      externalUserId: externalUserId ?? null,
+    };
   }
 }

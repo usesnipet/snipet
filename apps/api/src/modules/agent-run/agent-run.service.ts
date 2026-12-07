@@ -35,7 +35,8 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
   }
 
   async onApplicationBootstrap() {
-    const ctx = AppContext.create("bootstrap:agent-runs");
+    // Every tenant's runs: a restart interrupted all of them.
+    const ctx = AppContext.create("bootstrap:agent-runs").unscoped();
     await this.repositoryOf(ctx, AgentRun).update(
       { status: AgentRunStatus.RUNNING },
       { status: AgentRunStatus.FAILED, error: "interrupted by a server restart", finishedAt: new Date() },

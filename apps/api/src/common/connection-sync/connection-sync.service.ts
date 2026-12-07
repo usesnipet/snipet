@@ -39,9 +39,9 @@ export abstract class ConnectionSyncService<
     protected readonly drivers: DriverRegistry<D>,
   ) {}
 
-  /** The connections table, joining the context's transaction when there is one. */
+  /** The connections table, joining the context's transaction when there is one and scoped by it. */
   protected repository(ctx: AppContext): Repository<E> {
-    return (ctx.tx ?? this.manager).getRepository(this.target);
+    return ctx.scopeRepository((ctx.tx ?? this.manager).getRepository(this.target));
   }
 
   /** The connection's fields as its drivers list them; one left out keeps its stored value. */
@@ -53,7 +53,7 @@ export abstract class ConnectionSyncService<
   }
 
   onApplicationBootstrap() {
-    void this.syncAll(AppContext.create(`bootstrap:${this.constructor.name}`));
+    void this.syncAll(AppContext.create(`bootstrap:${this.constructor.name}`).unscoped());
   }
 
   /**
@@ -78,7 +78,7 @@ export abstract class ConnectionSyncService<
 
   /** Called with no context by the cron, which has no request: a root one is made. */
   @Cron(CronExpression.EVERY_HOUR)
-  async syncAll(ctx = AppContext.create(`cron:${this.constructor.name}`)): Promise<void> {
+  async syncAll(ctx = AppContext.create(`cron:${this.constructor.name}`).unscoped()): Promise<void> {
     for (const { id } of await this.repository(ctx).find({ select: { id: true } as never })) {
       await this.sync(ctx, id);
     }

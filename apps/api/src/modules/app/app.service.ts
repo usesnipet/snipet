@@ -95,7 +95,8 @@ export class AppService extends CrudService<App, AppContext> {
    * Any other app is a 404, so private apps can't be probed.
    */
   async findPublic(ctx: AppContext, id: string, origin: string | undefined): Promise<App> {
-    const app = await this.repository(ctx).findOneBy({ id, allowAnonymous: true });
+    // Unscoped: a public request has no tenant; the app is what tells it.
+    const app = await this.repository(ctx.unscoped()).findOneBy({ id, allowAnonymous: true });
     if (!app) throw new NotFoundException("App not found");
     if (!origin || !app.allowedOrigins.includes(origin)) throw new ForbiddenException("origin not allowed");
     return app;

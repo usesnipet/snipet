@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { EntityManager, Repository } from "typeorm";
 
 import { AppContext } from "#src/common/context/app-context.js";
@@ -12,18 +12,12 @@ const DEFAULTS: Settings = {};
 const entries = (settings: UpdateSettings) => Object.entries(settings).map(([key, value]) => ({ key, value }));
 
 @Injectable()
-export class SettingsService implements OnApplicationBootstrap {
+export class SettingsService {
   constructor(private readonly manager: EntityManager) {}
 
-  /** The settings table, joining the context's transaction when there is one. */
+  /** The tenant's settings, joining the context's transaction when there is one. */
   private repository(ctx: AppContext): Repository<Setting> {
-    return (ctx.tx ?? this.manager).getRepository(Setting);
-  }
-
-  /** Saves the default of every setting not stored yet; stored values are kept. */
-  async onApplicationBootstrap(): Promise<void> {
-    const ctx = AppContext.create("bootstrap:settings");
-    await this.repository(ctx).createQueryBuilder().insert().values(entries(DEFAULTS)).orIgnore().execute();
+    return ctx.scopeRepository((ctx.tx ?? this.manager).getRepository(Setting));
   }
 
   /** Every setting, stored value or default; rows of settings no longer in DEFAULTS are ignored. */
@@ -35,6 +29,6 @@ export class SettingsService implements OnApplicationBootstrap {
 
   async update(ctx: AppContext, dto: UpdateSettings): Promise<void> {
     const rows = entries(dto);
-    if (rows.length) await this.repository(ctx).upsert(rows, ["key"]);
+    if (rows.length) await this.repository(ctx).upsert(rows, ["tenantId", "key"]);
   }
 }

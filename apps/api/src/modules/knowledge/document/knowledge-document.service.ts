@@ -48,17 +48,16 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
 
   /** Every base's documents per status, in one query. */
   async countByStatus(ctx: AppContext): Promise<KnowledgeDocumentCounts> {
-    const rows: { knowledgeBaseId: string; status: KnowledgeDocumentStatus; count: string }[] = await this.repositoryOf(
-      ctx,
-      KnowledgeDocument,
-    )
+    const query = this.repositoryOf(ctx, KnowledgeDocument)
       .createQueryBuilder("document")
       .select(`document."knowledgeBaseId"`, "knowledgeBaseId")
       .addSelect("document.status", "status")
       .addSelect("count(*)", "count")
       .groupBy(`document."knowledgeBaseId"`)
-      .addGroupBy("document.status")
-      .getRawMany();
+      .addGroupBy("document.status");
+    const rows = await ctx
+      .scopeQuery(query)
+      .getRawMany<{ knowledgeBaseId: string; status: KnowledgeDocumentStatus; count: string }>();
     const counts: KnowledgeDocumentCounts = {};
     for (const { knowledgeBaseId, status, count } of rows) {
       (counts[knowledgeBaseId] ??= {})[status] = Number(count);

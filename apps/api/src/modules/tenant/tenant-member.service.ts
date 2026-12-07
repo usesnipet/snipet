@@ -14,8 +14,8 @@ import { TenantMember } from "./tenant-member.entity.js";
 import type { CreateTenantMember, Paginated, UpdateTenantMember } from "@snipet/shared";
 
 /**
- * The members of the request's tenant. Every route is scoped to ctx.tenantId,
- * so a member of another tenant is a 404. On self-host the admin creates the
+ * The members of the request's tenant: the scoped repository makes a member of
+ * another tenant a 404. On self-host the admin creates the
  * user along with the membership.
  */
 @Injectable()
@@ -32,14 +32,13 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
   override filter(ctx: AppContext, query: FilterQuery<TenantMember>): Promise<Paginated<TenantMember>> {
     return super.filter(ctx, {
       ...query,
-      where: { ...query.where, tenantId: ctx.tenantId },
       relations: { user: true },
     });
   }
 
   override async findById(ctx: AppContext, id: string): Promise<TenantMember> {
     const member = await this.repository(ctx).findOne({
-      where: { id, tenantId: ctx.tenantId },
+      where: { id },
       relations: { user: true },
     });
     if (!member) throw new NotFoundException("Member not found");
@@ -74,9 +73,13 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
     await this.userService.deleteById(ctx, member.userId);
   }
 
-  /** The user's memberships with their tenant, oldest first: what a session can be opened in. */
+  /** The user's memberships in every tenant, with the tenant, oldest first: what a session can be opened in. */
   findByUser(ctx: AppContext, userId: string): Promise<TenantMember[]> {
-    return this.repository(ctx).find({ where: { userId }, relations: { tenant: true }, order: { createdAt: "ASC" } });
+    return this.repository(ctx.unscoped()).find({
+      where: { userId },
+      relations: { tenant: true },
+      order: { createdAt: "ASC" },
+    });
   }
 
   /** On an empty install, creates the root user from the env as admin of the single tenant. */
