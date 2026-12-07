@@ -1,5 +1,7 @@
 import { BaseEntity } from "@snipet/server-common";
-import { Column } from "typeorm";
+import { Column, ForeignKey } from "typeorm";
+
+import { Tenant } from "#src/modules/tenant/tenant.entity.js";
 
 /**
  * The tenant a self-hosted install runs as. Rows written before multi-tenancy
@@ -12,13 +14,15 @@ const tenantOwnedClasses = new Set<unknown>();
 
 /**
  * The `tenantId` column, for entities that can't extend TenantEntity (non-uuid
- * or custom keys). Marks the entity tenant-owned, so its queries are scoped.
+ * or custom keys). Marks the entity tenant-owned, so its queries are scoped, and
+ * keys it to the tenant, so deleting a tenant deletes its rows.
  */
 export const TenantColumn =
   (): PropertyDecorator =>
   (target, propertyKey): void => {
     tenantOwnedClasses.add(target.constructor);
     Column({ type: "uuid", default: DEFAULT_TENANT_ID })(target, propertyKey);
+    ForeignKey(() => Tenant, { onDelete: "CASCADE" })(target, propertyKey);
   };
 
 /** Whether rows of `target` belong to a tenant: it, or a class it extends, has a TenantColumn. */

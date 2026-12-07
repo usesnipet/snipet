@@ -67,7 +67,15 @@ async function toAvatarDataUrl(file: File): Promise<string> {
   return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
 }
 
-export function AgentAvatarField({ name }: { name: string }) {
+type AgentAvatarFieldProps = {
+  name: string;
+  label?: string;
+  /** Gives the empty preview the initials and color of this name, as {@link AgentAvatar} does. */
+  previewName?: string;
+};
+
+/** Picks an image and keeps it as a small square data URL; also the workspace picture. */
+export function AgentAvatarField({ name, label = "Avatar", previewName }: AgentAvatarFieldProps) {
   const form = useFormContext();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -89,8 +97,13 @@ export function AgentAvatarField({ name }: { name: string }) {
 
         return (
           <FormItem className="w-24 shrink-0">
-            <FormLabel>Avatar</FormLabel>
-            <AgentAvatar avatar={field.value} className="size-24" onClick={() => inputRef.current?.click()} />
+            <FormLabel>{label}</FormLabel>
+            <AgentAvatar
+              avatar={field.value}
+              name={previewName}
+              className="size-24"
+              onClick={() => inputRef.current?.click()}
+            />
             <FormControl>
               <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onFile} />
             </FormControl>
@@ -110,7 +123,7 @@ export function AgentAvatarField({ name }: { name: string }) {
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Remove avatar"
+                  aria-label={`Remove ${label.toLowerCase()}`}
                   onClick={() => field.onChange(null)}
                 >
                   <XIcon />

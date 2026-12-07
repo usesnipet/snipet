@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { dataUrlSchema } from "../schemas/data-url.js";
+import { avatarInputSchema } from "../schemas/data-url.js";
 import { jsonObjectSchema } from "../schemas/json.js";
 
 import { hookNameSchema } from "./core/plugin/index.js";
@@ -86,10 +86,7 @@ export type AvailableAgent = z.infer<typeof availableAgentSchema>;
 export const createAgentSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(255),
   description: z.string().optional(),
-  avatar: z
-    .union([dataUrlSchema.max(80_000, "Avatar is too large"), z.url()])
-    .nullable()
-    .optional(),
+  avatar: avatarInputSchema,
   systemPrompt: z.string().optional(),
   maxTurns: z
     .number()

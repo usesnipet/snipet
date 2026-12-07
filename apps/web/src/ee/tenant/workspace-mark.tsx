@@ -1,21 +1,8 @@
-import stc from "string-to-color";
+import { AgentAvatar } from "@/features/agent/components/agent-avatar";
 
-import { initials, readableTextColor } from "@/lib/avatar-fallback";
-import { cn } from "@/lib/utils";
+import type { Tenant } from "@snipet/shared";
 
-/** A workspace's square monogram, colored from its name so the same workspace looks the same everywhere. */
-export function WorkspaceMark({ name, className }: { name: string; className?: string }) {
-  const background = stc(name);
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-semibold",
-        className,
-      )}
-      style={{ backgroundColor: background, color: readableTextColor(background) }}
-    >
-      {initials(name)}
-    </span>
-  );
+/** A workspace's picture, or a monogram colored from its name, so the same workspace looks the same everywhere. */
+export function WorkspaceMark({ tenant, className }: { tenant: Pick<Tenant, "name" | "avatar">; className?: string }) {
+  return <AgentAvatar avatar={tenant.avatar} name={tenant.name} className={className ?? "size-8"} />;
 }

@@ -23,13 +23,15 @@ export function WorkspaceSwitcher() {
   const { data: memberships = [] } = useMyTenants();
   const enterSession = useEnterSession();
   const switchTenant = useSwitchTenant();
-  const name = member?.tenant?.name ?? "Workspace";
+  // The list is refetched after a rename; the session's copy is the fallback until it loads.
+  const tenant = memberships.find((membership) => membership.tenantId === member?.tenantId)?.tenant ?? member?.tenant;
+  const name = tenant?.name ?? "Workspace";
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0">
-          <WorkspaceMark name={name} />
+          <WorkspaceMark tenant={{ name, avatar: tenant?.avatar ?? null }} />
           <span className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
             <span className="block truncate text-sm font-semibold leading-tight">{name}</span>
             <span className="text-sidebar-foreground/55 block text-xs capitalize leading-tight">{member?.role}</span>
@@ -47,7 +49,7 @@ export function WorkspaceSwitcher() {
               disabled={switchTenant.isPending}
               onSelect={() => !current && switchTenant.mutate(membership.tenantId, { onSuccess: enterSession })}
             >
-              <WorkspaceMark name={membership.tenant?.name ?? ""} className="size-6 rounded text-[10px]" />
+              {membership.tenant && <WorkspaceMark tenant={membership.tenant} className="size-6 rounded-md" />}
               <span className="flex-1 truncate">{membership.tenant?.name}</span>
               {current && <Check />}
             </DropdownMenuItem>

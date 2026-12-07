@@ -5,7 +5,12 @@ import { TenantMember } from "#src/modules/tenant/tenant-member.entity.js";
 import { TenantMemberService } from "#src/modules/tenant/tenant-member.service.js";
 import { Tenant } from "#src/modules/tenant/tenant.entity.js";
 import { UserService } from "#src/modules/user/user.service.js";
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { storageKeyOf } from "#src/infra/storage/utils.js";
+import { Agent } from "#src/modules/agent/agent.entity.js";
+import { FilesStorage } from "#src/modules/files/files.storage.js";
+import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
+import { KnowledgeBaseService } from "#src/modules/knowledge/base/knowledge-base.service.js";
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { Role } from "@snipet/shared";
 import { EntityManager } from "typeorm";
@@ -17,16 +22,18 @@ import { LinkTokens } from "../link-token/link-tokens.js";
 import { TenantInvite } from "./tenant-invite.entity.js";
 
 import type { AuthResponse } from "@snipet/shared";
-import type { InviteMember, InvitePayload } from "@snipet/shared/ee";
+import type { InviteMember, InvitePayload, UpdateTenant } from "@snipet/shared/ee";
 
 const INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 /** Keeps one person from creating workspaces without end. ponytail: fixed for every account; per plan once billing exists. */
 const MAX_ADMIN_TENANTS_PER_USER = 5;
 
-/** A user's tenants: creating one, switching between them, leaving, and the invites that let others in. */
+/** A user's tenants: creating, renaming and deleting one, switching between them, leaving, and the invites that let others in. */
 @Injectable()
 export class CloudTenantService extends BaseService<AppContext> {
+  private readonly logger = new Logger(CloudTenantService.name);
+
   constructor(
     manager: EntityManager,
     private readonly authService: AuthService,
@@ -34,6 +41,8 @@ export class CloudTenantService extends BaseService<AppContext> {
     private readonly userService: UserService,
     private readonly linkTokens: LinkTokens,
     private readonly mailService: MailService,
+    private readonly filesStorage: FilesStorage,
+    private readonly knowledgeBaseService: KnowledgeBaseService,
   ) {
     super(manager);
   }
@@ -64,6 +73,50 @@ export class CloudTenantService extends BaseService<AppContext> {
 
   switch(ctx: AppContext, tenantId: string): Promise<AuthResponse> {
     return this.authService.signIn(ctx, ctx.user.id, tenantId);
+  }
+
+  /**
+   * Renames `tenantId` and sets its picture: a data URL is uploaded, null removes it, and
+   * anything else (the current URL) keeps it. Only its admins may.
+   */
+  async update(ctx: AppContext, tenantId: string, { name, avatar: avatarInput }: UpdateTenant): Promise<Tenant> {
+    await this.checkAdmin(ctx, tenantId);
+    const tenantsRepo = this.repositoryOf(ctx, Tenant);
+    const previous = await tenantsRepo.findOneByOrFail({ id: tenantId });
+    const avatar = avatarInput?.startsWith("data:")
+      ? await this.filesStorage.putDataUrl("tenants", avatarInput)
+      : avatarInput === null
+        ? null
+        : undefined;
+    try {
+      await tenantsRepo.update(tenantId, avatar === undefined ? { name } : { name, avatar });
+    } catch (error) {
+      if (avatar) await this.removeFile(avatar);
+      throw error;
+    }
+    if (avatar !== undefined && previous.avatar) await this.removeFile(previous.avatar);
+    return tenantsRepo.findOneByOrFail({ id: tenantId });
+  }
+
+  /**
+   * Deletes `tenantId` and everything in it; only its admins may. The database cascades
+   * from the tenant row; what lives outside it (knowledge vectors and files, pictures) is
+   * removed here. Members' sessions there move to their next tenant on refresh.
+   */
+  async remove(ctx: AppContext, tenantId: string): Promise<void> {
+    await this.checkAdmin(ctx, tenantId);
+    const tenantCtx = ctx.withTenant(tenantId);
+    const tenant = await this.repositoryOf(ctx, Tenant).findOneByOrFail({ id: tenantId });
+    // Bases go first, through their service: it clears their vectors and files, and their
+    // llm connection key is RESTRICT, which the cascade would trip on.
+    const knowledgeBases = await this.repositoryOf(tenantCtx, KnowledgeBase).find({ select: { id: true } });
+    for (const knowledgeBase of knowledgeBases) await this.knowledgeBaseService.deleteById(tenantCtx, knowledgeBase.id);
+    const agents = await this.repositoryOf(tenantCtx, Agent).find({ select: { id: true, avatar: true } });
+
+    await this.repositoryOf(ctx, Tenant).delete(tenantId);
+
+    const pictures = [tenant.avatar, ...agents.map((agent) => agent.avatar)].filter((path) => path !== null);
+    await Promise.all(pictures.map((path) => this.removeFile(path)));
   }
 
   /** The caller leaves `tenantId`; a refresh then signs them in to their next tenant, or none. */
@@ -125,6 +178,21 @@ export class CloudTenantService extends BaseService<AppContext> {
 
     await this.transaction(ctx.withTenant(payload.tid), (ctx) => this.useInvite(ctx, payload.iid, user.id));
     return this.authService.signIn(ctx, user.id, payload.tid);
+  }
+
+  /** Refuses unless the caller is an admin of `tenantId`; a tenant they're not in is not found. */
+  private async checkAdmin(ctx: AppContext, tenantId: string): Promise<void> {
+    const memberships = await this.tenantMemberService.findByUser(ctx, ctx.user.id);
+    const member = memberships.find((membership) => membership.tenantId === tenantId);
+    if (!member) throw new NotFoundException("Tenant not found");
+    if (member.role !== Role.Admin) throw new ForbiddenException("only an admin can change the workspace");
+  }
+
+  /** An orphaned file is harmless; a failed cleanup must not fail the request. */
+  private async removeFile(pathOrUrl: string): Promise<void> {
+    await this.filesStorage.delete(storageKeyOf(pathOrUrl)).catch((error: unknown) => {
+      this.logger.warn(`Could not delete ${pathOrUrl}: ${String(error)}`);
+    });
   }
 
   /**

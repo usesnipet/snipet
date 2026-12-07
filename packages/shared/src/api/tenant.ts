@@ -14,6 +14,8 @@ export const roleSchema = z.enum(Role);
 export const tenantSchema = z.object({
   id: z.uuid(),
   name: z.string(),
+  /** Public URL of the workspace's picture. */
+  avatar: z.url().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });

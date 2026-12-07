@@ -1,6 +1,8 @@
 import { env } from "#src/env.js";
 import { BadRequestException } from "@nestjs/common";
 
+import type { ValueTransformer } from "typeorm";
+
 /** Stored keys ("agents/x.webp") are served under /api/files/. */
 const base = `${env.PUBLIC_URL}/api/files/`;
 
@@ -8,6 +10,12 @@ const base = `${env.PUBLIC_URL}/api/files/`;
 export const toStorageUrl = (key: string) => base + key;
 
 export const fromStorageUrl = (url: string) => (url.startsWith(base) ? url.slice(base.length) : url);
+
+/** Column holding a file path: reads as the public URL, writes back as the path. */
+export const storagePathTransformer: ValueTransformer = {
+  from: (path: string | null) => path && toStorageUrl(path),
+  to: (url: string | null | undefined) => url && fromStorageUrl(url),
+};
 
 /** The storage key of a stored path or its public URL. */
 export const storageKeyOf = (pathOrUrl: string) => fromStorageUrl(pathOrUrl);

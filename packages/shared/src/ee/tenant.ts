@@ -1,9 +1,14 @@
 import { z } from "zod";
 
 import { roleSchema } from "../api/tenant.js";
+import { avatarInputSchema } from "../schemas/data-url.js";
 
-export const createTenantSchema = z.object({ name: z.string().trim().min(1).max(255) });
+export const createTenantSchema = z.object({ name: z.string().trim().min(1, "Name is required").max(255) });
 export type CreateTenant = z.infer<typeof createTenantSchema>;
+
+/** PUT /tenants/:id, admins only: the name, and the picture as the agents' avatar is sent. */
+export const updateTenantSchema = createTenantSchema.extend({ avatar: avatarInputSchema });
+export type UpdateTenant = z.infer<typeof updateTenantSchema>;
 
 export const inviteMemberSchema = z.object({ email: z.email().max(255), role: roleSchema });
 export type InviteMember = z.infer<typeof inviteMemberSchema>;

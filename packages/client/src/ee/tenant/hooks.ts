@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { tenantService } from "./service";
 
-import type { AuthResponse, TenantMember } from "@snipet/shared";
-import type { CreateTenant, InviteMember, LinkToken, TenantInvite } from "@snipet/shared/ee";
-import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions } from "../../http";
+import type { AuthResponse, Tenant, TenantMember } from "@snipet/shared";
+import type { CreateTenant, InviteMember, LinkToken, TenantInvite, UpdateTenant } from "@snipet/shared/ee";
+import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions, ServicePutOptions } from "../../http";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 const BASE_QUERY_KEY = "tenants";
@@ -22,6 +22,24 @@ export const useCreateTenant = (
   useMutation({
     mutationFn: (data) => tenantService.create(data, opts),
     meta: { errorMessage: "Failed to create the workspace" },
+  });
+
+export const useUpdateTenant = (
+  opts?: ServicePutOptions<UpdateTenant, Tenant>,
+): UseMutationResult<Tenant, Error, { id: string; data: UpdateTenant }> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }) => tenantService.update(id, data, opts),
+    meta: { successMessage: "Workspace saved", errorMessage: "Couldn't save the workspace" },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: myTenantsQueryKey() }),
+  });
+};
+
+/** Leaves the cache alone: what follows (a new session, or another page) decides what to refetch. */
+export const useDeleteTenant = (opts?: ServiceDeleteOptions<void>): UseMutationResult<void, Error, string> =>
+  useMutation({
+    mutationFn: (id) => tenantService.remove(id, opts),
+    meta: { successMessage: "Workspace deleted", errorMessage: "Couldn't delete the workspace" },
   });
 
 export const useSwitchTenant = (

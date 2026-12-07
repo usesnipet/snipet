@@ -1,11 +1,17 @@
 import http from "../../http";
-import { authResponseSchema, tenantMemberSchema } from "@snipet/shared";
-import { createTenantSchema, inviteMemberSchema, linkTokenSchema, tenantInviteSchema } from "@snipet/shared/ee";
+import { authResponseSchema, tenantMemberSchema, tenantSchema } from "@snipet/shared";
+import {
+  createTenantSchema,
+  inviteMemberSchema,
+  linkTokenSchema,
+  tenantInviteSchema,
+  updateTenantSchema,
+} from "@snipet/shared/ee";
 import { z } from "zod";
 
-import type { AuthResponse, TenantMember } from "@snipet/shared";
-import type { CreateTenant, InviteMember, LinkToken, TenantInvite } from "@snipet/shared/ee";
-import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions } from "../../http";
+import type { AuthResponse, Tenant, TenantMember } from "@snipet/shared";
+import type { CreateTenant, InviteMember, LinkToken, TenantInvite, UpdateTenant } from "@snipet/shared/ee";
+import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions, ServicePutOptions } from "../../http";
 
 const TENANTS_URL = "/api/tenants";
 
@@ -16,6 +22,24 @@ const mine = async (opts: ServiceGetOptions<TenantMember[]> = {}): Promise<Tenan
 /** Creates a tenant with the user as its admin; the session returned is in it. */
 const create = async (body: CreateTenant, opts: ServicePostOptions<CreateTenant, AuthResponse> = {}) =>
   http.post({ url: TENANTS_URL, body, schemas: { body: createTenantSchema, response: authResponseSchema }, ...opts });
+
+/** Renames the tenant and sets its picture; its admins only. */
+const update = async (
+  id: string,
+  body: UpdateTenant,
+  opts: ServicePutOptions<UpdateTenant, Tenant> = {},
+): Promise<Tenant> =>
+  http.put({
+    url: `${TENANTS_URL}/{id}`,
+    params: { id },
+    body,
+    schemas: { body: updateTenantSchema, response: tenantSchema },
+    ...opts,
+  });
+
+/** Deletes the tenant and everything in it; its admins only. */
+const remove = async (id: string, opts: ServiceDeleteOptions<void> = {}): Promise<void> =>
+  http.delete({ url: `${TENANTS_URL}/{id}`, params: { id }, ...opts });
 
 /** A session in another of the user's tenants. */
 const switchTo = async (tenantId: string, opts: ServicePostOptions<void, AuthResponse> = {}): Promise<AuthResponse> =>
@@ -53,4 +77,15 @@ const acceptInvite = async (
   });
 
 /** Enterprise tenant routes: the user's tenants and the session tenant's invites. */
-export const tenantService = { mine, create, switchTo, leave, listInvites, invite, revokeInvite, acceptInvite };
+export const tenantService = {
+  mine,
+  create,
+  update,
+  remove,
+  switchTo,
+  leave,
+  listInvites,
+  invite,
+  revokeInvite,
+  acceptInvite,
+};

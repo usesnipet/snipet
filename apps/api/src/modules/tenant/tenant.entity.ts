@@ -1,3 +1,4 @@
+import { storagePathTransformer } from "#src/infra/storage/utils.js";
 import { BaseEntity } from "@snipet/server-common";
 import { Column, Entity } from "typeorm";
 
@@ -8,4 +9,8 @@ import type { Tenant as TenantContract } from "@snipet/shared";
 export class Tenant extends BaseEntity implements TenantContract {
   @Column({ length: 255 })
   name: string;
+
+  /** Stored as the file's path, read as its public URL. */
+  @Column({ type: "text", nullable: true, transformer: storagePathTransformer })
+  avatar: string | null;
 }
