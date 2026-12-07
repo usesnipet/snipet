@@ -12,10 +12,10 @@ import type { AuthStrategyHandler, RequestAuth, StrategyOptions } from "./auth-s
 /** What a dashboard access token carries. */
 export interface AccessTokenPayload {
   sub: string;
-  /** The tenant. Absent on tokens issued before tenants existed. */
+  /** The tenant. Absent before the user joins one. */
   tid?: string;
   /** The role in that tenant. */
-  role: Role;
+  role?: Role;
   /** Absent on tokens issued before it was added. */
   name?: string;
 }
@@ -28,16 +28,24 @@ export class UserStrategy implements AuthStrategyHandler<"user"> {
   async authenticate(
     _ctx: AppContext,
     request: Request,
-    { roles }: StrategyOptions<"user">,
+    { roles, anyTenant }: StrategyOptions<"user">,
   ): Promise<RequestAuth | null> {
     const token = bearerToken(request);
     if (!token) return null;
     const payload = await this.jwt.verifyAsync<AccessTokenPayload>(token).catch(() => null);
     if (!payload) return null;
-    if (!hasRole(payload.role, roles)) throw new ForbiddenException("insufficient role");
+    if (!anyTenant) {
+      if (!payload.tid) throw new ForbiddenException("not signed in to a tenant");
+      if (!hasRole(payload.role, roles)) throw new ForbiddenException("insufficient role");
+    }
     return {
       type: "user",
-      user: { id: payload.sub, tenantId: payload.tid ?? null, role: payload.role, name: payload.name ?? null },
+      user: {
+        id: payload.sub,
+        tenantId: payload.tid ?? null,
+        role: payload.role ?? null,
+        name: payload.name ?? null,
+      },
     };
   }
 }

@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 
 import { env } from "#src/env.js";
 
+import { TenantPolicy } from "../tenant/tenant.policy.js";
+
 import type { SystemInfo } from "@snipet/shared";
 
 /** APP_VERSION on release builds, else the short commit hash, else "dev". */
@@ -22,7 +24,9 @@ function resolveVersion(): string {
 export class SystemService {
   private readonly version = resolveVersion();
 
+  constructor(private readonly tenantPolicy: TenantPolicy) {}
+
   info(): SystemInfo {
-    return { version: this.version };
+    return { version: this.version, multiTenant: this.tenantPolicy.multiTenant };
   }
 }

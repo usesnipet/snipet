@@ -7,7 +7,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarFooter as SidebarFooterBase } from "@/components/ui/sidebar";
 import { ToggleTheme } from "@/components/ui/toggle-theme";
+import { TenantMenuItems } from "@/ee/tenant-menu-items";
 import { useCurrentMember, useCurrentUser, useLogout } from "@/features/auth/hooks";
+import { useGetSystemInfo } from "@snipet/client";
 import { LogOut } from "lucide-react";
 
 import { Version } from "../version";
@@ -29,6 +31,7 @@ export function SidebarFooter({ systemAction }: SidebarFooterProps) {
   const user = useCurrentUser();
   const member = useCurrentMember();
   const { mutate: logout, isPending } = useLogout();
+  const multiTenant = useGetSystemInfo().data?.multiTenant ?? false;
 
   if (!user) return null;
 
@@ -50,11 +53,15 @@ export function SidebarFooter({ systemAction }: SidebarFooterProps) {
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium leading-none">{user.name}</p>
-                <p className="text-sidebar-foreground/50 truncate text-xs capitalize">{member?.role}</p>
+                <p className="text-sidebar-foreground/50 truncate text-xs">
+                  {multiTenant && member?.tenant ? `${member.tenant.name} · ` : ""}
+                  <span className="capitalize">{member?.role}</span>
+                </p>
               </div>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
+            {multiTenant && <TenantMenuItems />}
             <DropdownMenuItem disabled={isPending} onSelect={() => logout()}>
               <LogOut />
               Log out

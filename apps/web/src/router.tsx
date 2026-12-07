@@ -13,6 +13,11 @@ import { ROUTES } from "./routes";
 import type { RoutePath } from "./routes";
 const Layout = lazy(() => import("./routes/layout").then((m) => ({ default: m.Layout })));
 const LoginPage = lazy(() => import("./routes/login/page").then((m) => ({ default: m.LoginPage })));
+// Enterprise pages: their routes only answer when the API runs with a license.
+const SignupPage = lazy(() => import("./ee/signup-page").then((m) => ({ default: m.SignupPage })));
+const VerifyEmailPage = lazy(() => import("./ee/verify-email-page").then((m) => ({ default: m.VerifyEmailPage })));
+const InvitePage = lazy(() => import("./ee/invite-page").then((m) => ({ default: m.InvitePage })));
+const WelcomePage = lazy(() => import("./ee/welcome-page").then((m) => ({ default: m.WelcomePage })));
 const AgentsPage = lazy(() => import("./routes/agents/page").then((m) => ({ default: m.AgentsPage })));
 const AgentEditorPage = lazy(() => import("./routes/agents/editor/page").then((m) => ({ default: m.AgentEditorPage })));
 const ChatPage = lazy(() => import("./routes/chat/page").then((m) => ({ default: m.ChatPage })));
@@ -47,6 +52,12 @@ const router = createBrowserRouter(
       errorElement={<RouteError className="min-h-svh" />}
     >
       <Route path={toReactRouterPath(ROUTES.login)} element={<LoginPage />} />
+      <Route path={toReactRouterPath(ROUTES.signup)} element={<SignupPage />} />
+      <Route path={toReactRouterPath(ROUTES.verifyEmail)} element={<VerifyEmailPage />} />
+      <Route path={toReactRouterPath(ROUTES.invite)} element={<InvitePage />} />
+      <Route element={<RequireAuth anyTenant />}>
+        <Route path={toReactRouterPath(ROUTES.welcome)} element={<WelcomePage />} />
+      </Route>
       <Route element={<RequireAuth />}>
         <Route element={<SettingsProvider />}>
           {/* One optional-param route, so starting a chat doesn't remount the page. */}

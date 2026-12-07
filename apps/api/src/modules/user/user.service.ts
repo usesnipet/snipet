@@ -15,12 +15,12 @@ export class UserService extends CrudService<User, AppContext> {
     super(manager, User);
   }
 
-  /** Matches the username or the email, and includes the password hash, which is never selected otherwise. */
+  /** Matches the username or the email (in any case), and includes the password hash, which is never selected otherwise. */
   findByLoginWithPassword(ctx: AppContext, login: string): Promise<User | null> {
     return this.repository(ctx)
       .createQueryBuilder("user")
       .addSelect("user.password")
-      .where("user.username = :login OR user.email = :login", { login })
+      .where("user.username = :login OR lower(user.email) = lower(:login)", { login })
       .getOne();
   }
 

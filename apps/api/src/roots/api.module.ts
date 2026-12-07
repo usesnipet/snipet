@@ -1,4 +1,7 @@
 import { AuthGuard } from "#src/common/guards/auth.guard.js";
+import { CloudTenantPolicy } from "#src/ee/cloud-tenant.policy.js";
+import { EeModule } from "#src/ee/ee.module.js";
+import { env } from "#src/env.js";
 import { ApiKeyStrategy } from "#src/common/guards/strategies/api-key.strategy.js";
 import { AppTokenStrategy } from "#src/common/guards/strategies/app-token.strategy.js";
 import { UserStrategy } from "#src/common/guards/strategies/user.strategy.js";
@@ -16,17 +19,29 @@ import { SettingsModule } from "#src/modules/settings/settings.module.js";
 import { SystemModule } from "#src/modules/system/system.module.js";
 import { UsageModule } from "#src/modules/usage/usage.module.js";
 import { TenantModule } from "#src/modules/tenant/tenant.module.js";
+import { TenantPolicy } from "#src/modules/tenant/tenant.policy.js";
 import { UserModule } from "#src/modules/user/user.module.js";
-import { Module } from "@nestjs/common";
+import { Global, Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard } from "@nestjs/throttler";
 
 import { sharedImports } from "./shared.imports.js";
 
+const enterprise = Boolean(env.EE_LICENSE_KEY);
+
+/** The edition's TenantPolicy, for every module: Enterprise's with a license key, else self-host's. */
+@Global()
+@Module({
+  providers: [{ provide: TenantPolicy, useClass: enterprise ? CloudTenantPolicy : TenantPolicy }],
+  exports: [TenantPolicy],
+})
+class TenantPolicyModule {}
+
 /** The HTTP API: every module's routes, behind the auth guard and the rate limits. */
 @Module({
   imports: [
     ...sharedImports,
+    TenantPolicyModule,
     RateLimitModule,
     AgentModule,
     AgentRunModule,
@@ -42,6 +57,8 @@ import { sharedImports } from "./shared.imports.js";
     UsageModule,
     TenantModule,
     UserModule,
+    // Enterprise features: only with a license key (see src/ee/LICENSE).
+    ...(enterprise ? [EeModule] : []),
   ],
   // In this order: some throttlers track the caller AuthGuard sets.
   providers: [

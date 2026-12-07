@@ -42,6 +42,10 @@ export const throttlers = {
     limit: env.ANONYMOUS_SIGNUPS_PER_IP_PER_HOUR,
     ttl: HOUR,
   },
+  "account-email": {
+    limit: env.ACCOUNT_EMAILS_PER_IP_PER_HOUR,
+    ttl: HOUR,
+  },
   "agent-run": {
     limit: env.AGENT_RUNS_PER_END_USER_PER_MINUTE,
     ttl: MINUTE,

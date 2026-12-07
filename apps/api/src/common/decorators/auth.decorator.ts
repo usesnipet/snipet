@@ -8,6 +8,9 @@ import type { AuthStrategy } from "../guards/strategies/auth-strategy.js";
 /** `Authorization: Bearer <access token>`, optionally limited to these roles. */
 export const UserAuth = (...roles: Role[]): AuthStrategy => ({ type: "user", roles });
 
+/** A signed-in user, in a tenant or not yet: for onboarding routes (create or join a tenant, pick one). */
+export const AccountAuth = (): AuthStrategy => ({ type: "user", roles: [], anyTenant: true });
+
 /** `X-API-Key: <key>`. */
 export const ApiKeyAuth = (): AuthStrategy => ({ type: "apiKey" });
 

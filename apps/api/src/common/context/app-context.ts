@@ -111,13 +111,14 @@ export class AppContext extends BaseContext implements CoreContext {
   }
 
   /**
-   * The tenant the credential was issued for. Tokens from before tenants carry
-   * none and can only come from a self-hosted install, whose one tenant is the default.
+   * The tenant the credential was issued for. A user may be in none yet. App
+   * tokens from before tenants carry none and can only come from a self-hosted
+   * install, whose one tenant is the default.
    */
   private credentialTenantId(): string | undefined {
     switch (this.auth?.type) {
       case "user":
-        return this.auth.user.tenantId ?? DEFAULT_TENANT_ID;
+        return this.auth.user.tenantId ?? undefined;
       case "apiKey":
         return this.auth.apiKey.tenantId;
       case "appToken":

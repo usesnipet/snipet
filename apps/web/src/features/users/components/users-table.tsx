@@ -4,9 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DateFormat } from "@/components/ui/date";
 import { useDialog } from "@/lib/dialog";
+import { useDeleteMember, useGetSystemInfo, useListMembers } from "@snipet/client";
 import { PencilIcon, Trash2Icon } from "lucide-react";
-
-import { useDeleteMember, useListMembers } from "@snipet/client";
 
 import { UpdateUserDialog } from "./dialogs";
 
@@ -20,13 +19,21 @@ function useUsersListQuery(pagination: DataTablePagination) {
 function RowActions({ member }: { member: TenantMember }) {
   const { openDialog } = useDialog();
   const { mutateAsync: deleteMember } = useDeleteMember();
+  // Multi-tenant, deleting removes the membership; the account stays its owner's.
+  const info = useGetSystemInfo();
+  const multiTenant = info.data?.multiTenant ?? false;
 
   const openDelete = () =>
     openDialog({
       component: DeleteDialog,
       props: {
-        title: "Delete user?",
-        description: (
+        title: multiTenant ? "Remove from workspace?" : "Delete user?",
+        description: multiTenant ? (
+          <>
+            <span className="font-medium text-foreground">{member.user!.name}</span> will lose access to this workspace.
+            Their account stays.
+          </>
+        ) : (
           <>
             This will permanently delete <span className="font-medium text-foreground">{member.user!.name}</span>. This
             action cannot be undone.

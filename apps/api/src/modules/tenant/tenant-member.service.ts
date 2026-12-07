@@ -10,13 +10,16 @@ import { User } from "../user/user.entity.js";
 import { UserService } from "../user/user.service.js";
 
 import { TenantMember } from "./tenant-member.entity.js";
+import { TenantPolicy } from "./tenant.policy.js";
 
 import type { CreateTenantMember, Paginated, UpdateTenantMember } from "@snipet/shared";
 
 /**
  * The members of the request's tenant: the scoped repository makes a member of
- * another tenant a 404. On self-host the admin creates the
- * user along with the membership.
+ * another tenant a 404. Single-tenant, the admin creates, edits and deletes the
+ * users themselves; multi-tenant, people join by invite and own their account,
+ * so the admin only changes roles and removes memberships. Either way a tenant
+ * keeps at least one admin.
  */
 @Injectable()
 export class TenantMemberService extends CrudService<TenantMember, AppContext> implements OnApplicationBootstrap {
@@ -25,6 +28,7 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
   constructor(
     manager: EntityManager,
     private readonly userService: UserService,
+    private readonly tenantPolicy: TenantPolicy,
   ) {
     super(manager, TenantMember);
   }
@@ -47,6 +51,7 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
 
   /** Creates the user, then their membership of the request's tenant, in one transaction. */
   override create(ctx: AppContext, dto: CreateTenantMember): Promise<TenantMember> {
+    if (this.tenantPolicy.multiTenant) throw new ForbiddenException("members join by invite");
     const { role, ...userFields } = dto;
     return this.transaction(ctx, async (ctx) => {
       const user = await this.userService.create(ctx, userFields);
@@ -58,19 +63,47 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
   /** The role on the membership; the rest on the user. */
   override async updateById(ctx: AppContext, id: string, dto: UpdateTenantMember): Promise<void> {
     const { role, ...userFields } = dto;
+    const hasUserFields = Object.keys(userFields).length > 0;
+    if (hasUserFields && this.tenantPolicy.multiTenant) {
+      throw new ForbiddenException("members manage their own account");
+    }
     const member = await this.findById(ctx, id);
     if (role && member.userId === ctx.user.id) throw new ForbiddenException("You cannot update your own role");
 
     await this.transaction(ctx, async (ctx) => {
-      if (role) await super.updateById(ctx, id, { role });
-      if (Object.keys(userFields).length) await this.userService.updateById(ctx, member.userId, userFields);
+      if (role) {
+        if (role !== Role.Admin) await this.checkAnotherAdmin(ctx, member);
+        await super.updateById(ctx, id, { role });
+      }
+      if (hasUserFields) await this.userService.updateById(ctx, member.userId, userFields);
     });
   }
 
-  /** Deletes the user, and with them the membership. ponytail: right for self-host's single tenant; the cloud must remove only the membership. */
+  /** Removes the membership; single-tenant, the user's account with it. */
   override async deleteById(ctx: AppContext, id: string): Promise<void> {
-    const member = await this.findById(ctx, id);
-    await this.userService.deleteById(ctx, member.userId);
+    await this.transaction(ctx, async (ctx) => {
+      const member = await this.findById(ctx, id);
+      await this.checkAnotherAdmin(ctx, member);
+      if (this.tenantPolicy.multiTenant) await super.deleteById(ctx, id);
+      else await this.userService.deleteById(ctx, member.userId);
+    });
+  }
+
+  /** The caller leaves the request's tenant; their account stays. */
+  async leave(ctx: AppContext): Promise<void> {
+    await this.transaction(ctx, async (ctx) => {
+      const member = await this.repository(ctx).findOneBy({ userId: ctx.user.id });
+      if (!member) throw new NotFoundException("Member not found");
+      await this.checkAnotherAdmin(ctx, member);
+      await super.deleteById(ctx, member.id);
+    });
+  }
+
+  /** A tenant can't lose its last admin: refuses to demote or remove `member` if they are it. */
+  private async checkAnotherAdmin(ctx: AppContext, member: TenantMember): Promise<void> {
+    if (member.role !== Role.Admin) return;
+    const admins = await this.repository(ctx).countBy({ role: Role.Admin });
+    if (admins <= 1) throw new ForbiddenException("a tenant needs at least one admin");
   }
 
   /** The user's memberships in every tenant, with the tenant, oldest first: what a session can be opened in. */
@@ -88,6 +121,8 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
     if ((await this.repositoryOf(ctx, User).count()) > 0) return;
 
     if (!env.ROOT_USERNAME || !env.ROOT_PASSWORD) {
+      // Multi-tenant, the first users sign up; single-tenant, nobody could.
+      if (this.tenantPolicy.multiTenant) return;
       throw new Error("ROOT_USERNAME and ROOT_PASSWORD are required to create the first user");
     }
     await this.create(ctx, {

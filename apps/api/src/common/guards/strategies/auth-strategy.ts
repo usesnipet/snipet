@@ -7,18 +7,20 @@ import type { AppContext } from "#src/common/context/app-context.js";
 export const AUTH = "auth";
 
 /**
- * One way a route accepts being called. A user must also hold one of `roles`
- * (none = any role).
+ * One way a route accepts being called. A user must be signed in to a tenant
+ * and hold one of `roles` there (none = any role), unless `anyTenant`: then a
+ * session outside any tenant, as before onboarding, is accepted too.
  */
-export type AuthStrategy = { type: "user"; roles: Role[] } | { type: "apiKey" } | { type: "appToken" };
+export type AuthStrategy =
+  { type: "user"; roles: Role[]; anyTenant?: boolean } | { type: "apiKey" } | { type: "appToken" };
 
 /** Who made the request, set by AuthGuard from the access token. */
 export interface AuthUser {
   id: string;
-  /** The tenant the token was issued for; null on tokens from before tenants. */
+  /** The tenant the session is in; null before the user joins one. */
   tenantId: string | null;
-  /** The role in that tenant. */
-  role: Role;
+  /** The role in that tenant; null without one. */
+  role: Role | null;
   name: string | null;
 }
 

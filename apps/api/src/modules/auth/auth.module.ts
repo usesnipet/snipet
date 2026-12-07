@@ -12,6 +12,6 @@ import { AuthService } from "./auth.service.js";
   imports: [JwtModule.register({ secret: env.JWT_SECRET }), UserModule, TenantModule],
   controllers: [AuthController],
   providers: [AuthService],
-  exports: [JwtModule],
+  exports: [JwtModule, AuthService],
 })
 export class AuthModule {}

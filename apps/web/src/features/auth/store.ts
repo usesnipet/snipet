@@ -1,24 +1,17 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import type { TenantMember, User } from "@snipet/shared";
-
-export type Session = {
-  accessToken: string;
-  accessTokenExpiresAt: string;
-  refreshToken: string;
-  user: User;
-  /** The membership of the session's tenant: the role there and the tenant. */
-  member: TenantMember;
-};
+import type { AuthResponse, TenantMember, User } from "@snipet/shared";
 
 type AuthState = {
   accessToken: string | null;
   accessTokenExpiresAt: string | null;
   refreshToken: string | null;
   user: User | null;
+  /** The membership of the session's tenant: the role there and the tenant. Null before the user joins one. */
   member: TenantMember | null;
-  setSession: (session: Session) => void;
+  /** Stores a session from login, refresh, or entering another tenant. */
+  setSession: (session: AuthResponse) => void;
   clearSession: () => void;
 };
 
@@ -33,7 +26,7 @@ export const useAuthStore = create<AuthState>()(
       setSession: (session) =>
         set({
           accessToken: session.accessToken,
-          accessTokenExpiresAt: session.accessTokenExpiresAt,
+          accessTokenExpiresAt: session.expiresAt.toISOString(),
           refreshToken: session.refreshToken,
           user: session.user,
           member: session.member,

@@ -61,6 +61,12 @@ const envSchema = z
       .transform((v) => Buffer.from(v, "base64"))
       .refine((b) => b.length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
 
+    // Enterprise features (src/ee). ponytail: any value turns them on, the key isn't verified yet; check a signature (Ed25519, public key in src/ee) before the first paid release.
+    EE_LICENSE_KEY: z.string().optional(),
+    // Outgoing email (Enterprise: verification and invites), e.g. smtps://user:pass@smtp.example.com:465. Unset, emails are logged instead.
+    SMTP_URL: z.string().optional(),
+    MAIL_FROM: z.string().default("Snipet <no-reply@localhost>"),
+
     // First admin, created when the users table is empty; both are required then.
     ROOT_USERNAME: z.string().optional(),
     ROOT_PASSWORD: z.union([z.literal(""), z.string()]).optional(),
@@ -138,6 +144,8 @@ const envSchema = z
 
     // New anonymous end users one IP can create per hour (refreshes don't count).
     ANONYMOUS_SIGNUPS_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(30),
+    // Account emails (signup, verification resend) one IP can trigger per hour.
+    ACCOUNT_EMAILS_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(10),
     // Agent runs one app end user (app token) can start per minute.
     AGENT_RUNS_PER_END_USER_PER_MINUTE: z.coerce.number().int().positive().default(10),
     // Requests one caller (user, API key, app end user, or IP when anonymous) can make per minute, on any route.

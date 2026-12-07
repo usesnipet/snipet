@@ -8,7 +8,9 @@ import { BaseService } from "@snipet/server-common";
 import { EntityManager, IsNull, Repository } from "typeorm";
 
 import { User } from "../user/user.entity.js";
+import { TenantMember } from "../tenant/tenant-member.entity.js";
 import { TenantMemberService } from "../tenant/tenant-member.service.js";
+import { TenantPolicy } from "../tenant/tenant.policy.js";
 import { UserService } from "../user/user.service.js";
 
 import { RefreshToken } from "./refresh-token.entity.js";
@@ -30,6 +32,7 @@ export class AuthService extends BaseService<AppContext> {
     private readonly userService: UserService,
     private readonly tenantMemberService: TenantMemberService,
     private readonly jwtService: JwtService,
+    private readonly tenantPolicy: TenantPolicy,
   ) {
     super(manager);
   }
@@ -43,7 +46,9 @@ export class AuthService extends BaseService<AppContext> {
     const user = await this.userService.findByLoginWithPassword(ctx, dto.username);
     const valid = await compare(dto.password, user?.password ?? DUMMY_HASH);
     if (!user || !valid) throw new UnauthorizedException("invalid credentials");
-    return this.issueTokens(ctx, user);
+    this.tenantPolicy.checkSignIn(user);
+    const members = await this.tenantMemberService.findByUser(ctx, user.id);
+    return this.issueTokens(ctx, user, members[0] ?? null);
   }
 
   /** Trades a valid refresh token for a new pair and revokes the old one. */
@@ -60,7 +65,10 @@ export class AuthService extends BaseService<AppContext> {
 
     const user = await this.userService.findByIdWithPassword(ctx, record.userId);
     if (!user) throw new UnauthorizedException("invalid refresh token");
-    return this.issueTokens(ctx, user, record.tenantId);
+    // The session's tenant, or the first left if the user was removed from it.
+    const members = await this.tenantMemberService.findByUser(ctx, user.id);
+    const member = members.find((candidate) => candidate.tenantId === record.tenantId) ?? members[0] ?? null;
+    return this.issueTokens(ctx, user, member);
   }
 
   /** Revokes the refresh token. Idempotent: an unknown or already revoked token is not an error. */
@@ -68,14 +76,27 @@ export class AuthService extends BaseService<AppContext> {
     await this.refreshTokenRepo(ctx).update({ hash: hashToken(token), revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
-  /** The user and their membership of the session's tenant, with the tenant. */
+  /** The user and their membership of the session's tenant, with the tenant; null before they join one. */
   async me(ctx: AppContext): Promise<Me> {
     const user = await this.userService.findById(ctx, ctx.user.id);
+    const { tenantId } = ctx.user;
+    if (!tenantId) return { user, member: null };
     const member = (await this.tenantMemberService.findByUser(ctx, user.id)).find(
-      (candidate) => candidate.tenantId === ctx.tenantId,
+      (candidate) => candidate.tenantId === tenantId,
     );
     if (!member) throw new ForbiddenException("not a member of this tenant");
     return { user, member };
+  }
+
+  /** A new session for the user in `tenantId`, which they must be a member of: to switch tenants or enter a new one. */
+  async signIn(ctx: AppContext, userId: string, tenantId: string): Promise<AuthResponse> {
+    const user = await this.userService.findByIdWithPassword(ctx, userId);
+    if (!user) throw new UnauthorizedException("invalid user");
+    const member = (await this.tenantMemberService.findByUser(ctx, userId)).find(
+      (candidate) => candidate.tenantId === tenantId,
+    );
+    if (!member) throw new ForbiddenException("not a member of this tenant");
+    return this.issueTokens(ctx, user, member);
   }
 
   /**
@@ -93,23 +114,23 @@ export class AuthService extends BaseService<AppContext> {
   }
 
   /**
-   * Signs a session in `tenantId`, or in the user's first tenant when none is
-   * asked for. The role is read from the membership on every issue, so a role
-   * change or removal takes effect on the next refresh.
+   * Signs a session in `member`'s tenant, or outside any tenant without one
+   * (until the user creates or joins one). The role comes from the membership
+   * on every issue, so a role change or removal takes effect on the next refresh.
    */
-  private async issueTokens(ctx: AppContext, user: User, tenantId?: string | null): Promise<AuthResponse> {
-    const members = await this.tenantMemberService.findByUser(ctx, user.id);
-    const member = tenantId ? members.find((candidate) => candidate.tenantId === tenantId) : members[0];
-    if (!member) throw new ForbiddenException("not a member of any tenant");
-
-    const payload: AccessTokenPayload = { sub: user.id, tid: member.tenantId, role: member.role, name: user.name };
+  private async issueTokens(ctx: AppContext, user: User, member: TenantMember | null): Promise<AuthResponse> {
+    const payload: AccessTokenPayload = {
+      sub: user.id,
+      ...(member && { tid: member.tenantId, role: member.role }),
+      name: user.name,
+    };
     const accessToken = await this.jwtService.signAsync(payload, { expiresIn: env.JWT_EXPIRES_IN_SECONDS });
 
     const refreshToken = randomBytes(32).toString("base64url");
     const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000);
     await this.refreshTokenRepo(ctx).insert({
       userId: user.id,
-      tenantId: member.tenantId,
+      tenantId: member?.tenantId ?? null,
       hash: hashToken(refreshToken),
       expiresAt: refreshExpiresAt,
     });

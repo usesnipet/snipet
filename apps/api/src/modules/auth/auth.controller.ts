@@ -1,4 +1,4 @@
-import { Private, Public, UserAuth } from "#src/common/decorators/auth.decorator.js";
+import { AccountAuth, Private, Public } from "#src/common/decorators/auth.decorator.js";
 import { Body, Controller, Get, HttpCode, Post, Put } from "@nestjs/common";
 import { Ctx, ZodPipe } from "@snipet/server-common";
 import { changeOwnPasswordSchema, loginSchema, refreshTokenSchema } from "@snipet/shared";
@@ -8,7 +8,7 @@ import { AuthService } from "./auth.service.js";
 import type { RefreshToken, ChangeOwnPassword, Login } from "@snipet/shared";
 import type { AppContext } from "#src/common/context/app-context.js";
 
-@Private(UserAuth())
+@Private(AccountAuth())
 @Controller("auth")
 export class AuthController {
   constructor(private readonly service: AuthService) {}

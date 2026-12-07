@@ -39,13 +39,7 @@ async function handleRefreshToken(): Promise<boolean> {
       refreshTokenPromise = authService.refresh({ refreshToken }, { retry: true });
     }
     const session = await refreshTokenPromise;
-    useAuthStore.getState().setSession({
-      accessToken: session.accessToken,
-      accessTokenExpiresAt: session.expiresAt.toISOString(),
-      refreshToken: session.refreshToken,
-      user: session.user,
-      member: session.member,
-    });
+    useAuthStore.getState().setSession(session);
     return true;
   } catch {
     handleUnauthorized();

@@ -12,12 +12,11 @@ import {
 import { Form } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useGetSystemInfo, useUpdateMember } from "@snipet/client";
+import { updateTenantMemberSchema } from "@snipet/shared";
 import { useId } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-
-import { useUpdateMember } from "@snipet/client";
-import { updateTenantMemberSchema } from "@snipet/shared";
 
 import { RoleSelect } from "./role-select";
 
@@ -51,10 +50,13 @@ export function UpdateUserDialog({ member, close }: UpdateUserDialogProps) {
   });
 
   const { mutateAsync, isPending } = useUpdateMember();
+  // Multi-tenant, accounts are their owners': an admin changes only the role.
+  const info = useGetSystemInfo();
+  const rolesOnly = info.data?.multiTenant ?? false;
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const data: UpdateTenantMember = { name: values.name, role: values.role };
-    if (values.password) data.password = values.password;
+    const data: UpdateTenantMember = rolesOnly ? { role: values.role } : { name: values.name, role: values.role };
+    if (values.password && !rolesOnly) data.password = values.password;
 
     await mutateAsync({ id: member.id, data });
     close();
@@ -71,14 +73,18 @@ export function UpdateUserDialog({ member, close }: UpdateUserDialogProps) {
       <DialogBody>
         <Form {...form}>
           <form id={formId} onSubmit={onSubmit} className="space-y-4">
-            <FormInput name="name" label="Name" />
-            <FormInput
-              name="password"
-              label="Password"
-              type="password"
-              placeholder="Leave blank to keep current password"
-              description="Leave blank to keep the current password."
-            />
+            {!rolesOnly && (
+              <>
+                <FormInput name="name" label="Name" />
+                <FormInput
+                  name="password"
+                  label="Password"
+                  type="password"
+                  placeholder="Leave blank to keep current password"
+                  description="Leave blank to keep the current password."
+                />
+              </>
+            )}
             <RoleSelect name="role" />
           </form>
         </Form>
