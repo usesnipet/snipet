@@ -49,6 +49,7 @@ function setup(role: Role) {
     storage as unknown as FilesStorage,
     knowledgeBases as unknown as KnowledgeBaseService,
     new QuotaService({} as never, new QuotaPolicy()),
+    {} as never,
   );
   return { service, tenants: repos.get(Tenant)!, storage, knowledgeBases };
 }

@@ -13,6 +13,8 @@ import { KnowledgeSource } from "../knowledge/source/knowledge-source.entity.js"
 import { LlmConnection } from "../llm-connection/llm-connection.entity.js";
 import { PluginConnection } from "../plugin-connection/plugin-connection.entity.js";
 import { TenantMember } from "../tenant/tenant-member.entity.js";
+import { UsageRecord } from "../usage/usage-record.entity.js";
+import { CALL_INPUT_COST, CALL_OUTPUT_COST } from "../usage/usage.service.js";
 
 import { QuotaPolicy } from "./quota.policy.js";
 
@@ -28,7 +30,8 @@ const COUNTED: Record<
   members: { target: TenantMember },
   agents: { target: Agent },
   apps: { target: App },
-  llmConnections: { target: LlmConnection },
+  // Managed connections are the platform's gift: they don't take the tenant's room.
+  llmConnections: { target: LlmConnection, where: () => ({ managed: false }) },
   pluginConnections: { target: PluginConnection },
   apiKeys: { target: ApiKey },
   knowledgeBases: { target: KnowledgeBase },
@@ -108,12 +111,33 @@ export class QuotaService extends BaseService<AppContext> {
     );
   }
 
+  // ponytail: checked before a run, recorded after: calls already started finish past the limit. Reserve credits per call if that overshoot matters.
+  /** Whether the month's managed LLM usage is still under the plan's managedCreditsUsd. */
+  async hasManagedCredits(ctx: AppContext): Promise<boolean> {
+    const { managedCreditsUsd } = await this.limitsOf(ctx);
+    return managedCreditsUsd === null || (await this.managedSpentUsd(ctx)) < managedCreditsUsd;
+  }
+
   /** For the plan page: the plan, its limits and every count. */
   async quota(ctx: AppContext): Promise<Quota> {
     const plan = await this.quotaPolicy.planOf(ctx);
-    const counts = await Promise.all(QUOTA_RESOURCES.map((resource) => this.count(ctx, resource)));
+    const [counts, managedSpentUsd] = await Promise.all([
+      Promise.all(QUOTA_RESOURCES.map((resource) => this.count(ctx, resource))),
+      this.managedSpentUsd(ctx),
+    ]);
     const usage = Object.fromEntries(QUOTA_RESOURCES.map((resource, i) => [resource, counts[i]]));
-    return { plan, limits: PLAN_LIMITS[plan], usage: usage as Quota["usage"] };
+    return { plan, limits: PLAN_LIMITS[plan], usage: usage as Quota["usage"], managedSpentUsd };
+  }
+
+  /** What the calls on managed connections cost this calendar month, in USD; unpriced calls count nothing. */
+  private async managedSpentUsd(ctx: AppContext): Promise<number> {
+    const query = this.repositoryOf(ctx, UsageRecord)
+      .createQueryBuilder("u")
+      .innerJoin(LlmConnection, "c", `c.id = u."connectionId" AND c.managed`)
+      .select(`COALESCE(SUM(${CALL_INPUT_COST} + ${CALL_OUTPUT_COST}), 0)::float8`, "spent")
+      .where(`u."createdAt" >= :start`, { start: startOfMonth() });
+    const row = await ctx.scopeQuery(query).getRawOne<{ spent: number }>();
+    return row?.spent ?? 0;
   }
 
   private count(ctx: AppContext, resource: QuotaResource): Promise<number> {

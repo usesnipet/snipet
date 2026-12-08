@@ -151,6 +151,25 @@ const envSchema = z
     // Requests one caller (user, API key, app end user, or IP when anonymous) can make per minute, on any route.
     REQUESTS_PER_CALLER_PER_MINUTE: z.coerce.number().int().positive().default(300),
 
+    // LLMs the platform pays for, given to every new Cloud tenant as managed connections, with a basic agent on the
+    // first one. JSON array of { name, llmKey, config, models }: config is the llm's connection config (its API key),
+    // never stored per tenant; models are the only keys the tenant may use, each needing a price in the price list
+    // (an unpriced model would escape the plan's managedCreditsUsd). Unset, none.
+    MANAGED_LLMS: z
+      .string()
+      .default("[]")
+      .transform((v) => JSON.parse(v) as unknown)
+      .pipe(
+        z.array(
+          z.object({
+            name: z.string().min(1),
+            llmKey: z.string().min(1),
+            config: z.record(z.string(), z.unknown()),
+            models: z.array(z.string().min(1)).min(1),
+          }),
+        ),
+      ),
+
     // Set on release builds.
     APP_VERSION: z.string().default("dev"),
   })

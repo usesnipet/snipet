@@ -273,6 +273,13 @@ function PlanSection({ isCurrent }: { isCurrent: boolean }) {
                 limit={quota.limits.counts[resource]}
               />
             ))}
+            {quota.limits.managedCreditsUsd !== null && (
+              <UsageRow
+                label="Included AI credits (USD)"
+                used={Math.round(quota.managedSpentUsd * 100) / 100}
+                limit={quota.limits.managedCreditsUsd}
+              />
+            )}
           </ul>
         </>
       )}

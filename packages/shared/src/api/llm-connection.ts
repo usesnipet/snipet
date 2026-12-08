@@ -12,6 +12,8 @@ export const llmConnectionSchema = z.object({
   llmKey: z.string(),
   config: jsonObjectSchema,
   enabled: z.boolean(),
+  /** Provided by the platform: read-only, and its usage counts against the plan's managed credits. */
+  managed: z.boolean(),
   lastSyncedAt: z.coerce.date().nullable(),
   lastSyncedError: z.string().nullable(),
   createdAt: z.coerce.date(),

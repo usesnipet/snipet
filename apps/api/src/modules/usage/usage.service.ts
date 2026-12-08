@@ -22,9 +22,9 @@ const groupKeys: Record<UsageGroupBy, string> = {
 };
 
 /** One call's input cost: cached tokens are part of inputTokens, charged at their own price when there is one. Prices are per 1M tokens. */
-const CALL_INPUT_COST = `((u."inputTokens" - u."cachedInputTokens") * u."inputPrice"
+export const CALL_INPUT_COST = `((u."inputTokens" - u."cachedInputTokens") * u."inputPrice"
   + u."cachedInputTokens" * COALESCE(u."cachedInputPrice", u."inputPrice")) / 1e6`;
-const CALL_OUTPUT_COST = `(u."outputTokens" * u."outputPrice") / 1e6`;
+export const CALL_OUTPUT_COST = `(u."outputTokens" * u."outputPrice") / 1e6`;
 const INPUT_COST = `SUM(${CALL_INPUT_COST})`;
 const OUTPUT_COST = `SUM(${CALL_OUTPUT_COST})`;
 

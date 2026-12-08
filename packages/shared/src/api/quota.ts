@@ -32,6 +32,8 @@ export interface PlanLimits {
   resyncHours: number;
   /** Shortest wait between two syncs of a source asked by hand; 0 is none. */
   manualSyncMinutes: number;
+  /** What the platform's managed LLM connections may cost the tenant a calendar month (UTC), in USD; null is unlimited. */
+  managedCreditsUsd: number | null;
 }
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
@@ -51,6 +53,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     fileSizeMb: null,
     resyncHours: 6,
     manualSyncMinutes: 0,
+    managedCreditsUsd: null,
   },
   [Plan.Free]: {
     counts: {
@@ -68,6 +71,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     fileSizeMb: 10,
     resyncHours: 24,
     manualSyncMinutes: 60,
+    managedCreditsUsd: 1,
   },
   [Plan.Pro]: {
     counts: {
@@ -85,6 +89,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     fileSizeMb: 50,
     resyncHours: 6,
     manualSyncMinutes: 5,
+    managedCreditsUsd: 20,
   },
 };
 
@@ -96,8 +101,11 @@ export const quotaSchema = z.object({
     fileSizeMb: z.number().nullable(),
     resyncHours: z.number(),
     manualSyncMinutes: z.number(),
+    managedCreditsUsd: z.number().nullable(),
   }),
   usage: z.record(z.enum(QUOTA_RESOURCES), z.number()),
+  /** What the managed LLM connections cost this calendar month (UTC), in USD. */
+  managedSpentUsd: z.number(),
 });
 export type Quota = z.infer<typeof quotaSchema>;
 

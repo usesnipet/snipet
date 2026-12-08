@@ -113,6 +113,7 @@ function LlmConnectionRow({ connection }: { connection: LlmConnection }) {
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-medium leading-none">{connection.name}</span>
           {!connection.enabled && <Badge variant="outline">Disabled</Badge>}
+          {connection.managed && <Badge variant="secondary">Provided by Snipet</Badge>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <IconAction tooltip="Sync models">
@@ -131,26 +132,29 @@ function LlmConnectionRow({ connection }: { connection: LlmConnection }) {
               <FlaskConical />
             </Button>
           </IconAction>
-          <DropdownMenu>
-            <IconAction tooltip="More actions">
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={`More actions for ${connection.name}`}>
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-            </IconAction>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={openEdit}>
-                <Pencil />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={openDelete}>
-                <Trash2 />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* The platform owns a managed connection: nothing to edit or delete. */}
+          {!connection.managed && (
+            <DropdownMenu>
+              <IconAction tooltip="More actions">
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={`More actions for ${connection.name}`}>
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+              </IconAction>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={openEdit}>
+                  <Pencil />
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={openDelete}>
+                  <Trash2 />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
       <div className="flex items-start justify-between gap-3 text-xs">
@@ -162,7 +166,7 @@ function LlmConnectionRow({ connection }: { connection: LlmConnection }) {
             </span>
           )}
         </div>
-        {syncStatus.kind === "error" && (
+        {syncStatus.kind === "error" && !connection.managed && (
           <Button variant="link" size="xs" className="h-auto shrink-0 p-0" onClick={openEdit}>
             Edit
           </Button>

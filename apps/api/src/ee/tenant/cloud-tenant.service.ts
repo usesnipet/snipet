@@ -7,6 +7,7 @@ import { AuthService } from "#src/modules/auth/auth.service.js";
 import { FilesStorage } from "#src/modules/files/files.storage.js";
 import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
 import { KnowledgeBaseService } from "#src/modules/knowledge/base/knowledge-base.service.js";
+import { LlmConnectionService } from "#src/modules/llm-connection/llm-connection.service.js";
 import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { TenantMember } from "#src/modules/tenant/tenant-member.entity.js";
 import { TenantMemberService } from "#src/modules/tenant/tenant-member.service.js";
@@ -41,6 +42,7 @@ export class CloudTenantService extends BaseService<AppContext> {
     private readonly filesStorage: FilesStorage,
     private readonly knowledgeBaseService: KnowledgeBaseService,
     private readonly quotaService: QuotaService,
+    private readonly llmConnectionService: LlmConnectionService,
   ) {
     super(manager);
   }
@@ -50,16 +52,36 @@ export class CloudTenantService extends BaseService<AppContext> {
     return this.tenantMemberService.findByUser(ctx, ctx.user.id);
   }
 
-  /** Creates a tenant with the caller as its root and signs them in to it. */
+  /**
+   * Creates a tenant with the caller as its root and signs them in to it. It
+   * starts with the platform's managed LLM connections and an agent on them.
+   */
   async create(ctx: AppContext, name: string): Promise<AuthResponse> {
-    const tenant = await this.transaction(ctx, async (ctx) => {
+    const { tenant, connections } = await this.transaction(ctx, async (ctx) => {
       const tenant = await this.repositoryOf(ctx, Tenant).save({ name });
-      await this.repositoryOf(ctx.withTenant(tenant.id), TenantMember).insert({
-        userId: ctx.user.id,
-        role: Role.Root,
-      });
-      return tenant;
+      const tenantCtx = ctx.withTenant(tenant.id);
+      await this.repositoryOf(tenantCtx, TenantMember).insert({ userId: ctx.user.id, role: Role.Root });
+      const connections = await this.llmConnectionService.provisionManaged(tenantCtx);
+      if (connections.length) {
+        const agentRepo = this.repositoryOf(tenantCtx, Agent);
+        await agentRepo.save(
+          agentRepo.create({
+            name: "Assistant",
+            description: "A general assistant, ready to use.",
+            systemPrompt: "You are a helpful assistant. Answer clearly and concisely.",
+            // provisionManaged keeps MANAGED_LLMS's order: each connection runs its entry's first model, the next as failover.
+            llms: connections.map((conn, order) => ({
+              connectionId: conn.id,
+              model: env.MANAGED_LLMS[order].models[0],
+              order,
+            })),
+          }),
+        );
+      }
+      return { tenant, connections };
     });
+    // After the commit: the sync runs outside the transaction and fills the models the agent needs.
+    for (const { id } of connections) void this.llmConnectionService.sync(ctx.withTenant(tenant.id), id);
     return this.authService.signIn(ctx, ctx.user.id, tenant.id);
   }
 
