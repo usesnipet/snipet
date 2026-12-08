@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import {
   BadRequestException,
@@ -30,6 +31,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     private readonly sessionService: AgentSessionService,
     private readonly runner: AgentRunner,
     private readonly runEvents: RunEvents,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager);
   }
@@ -72,6 +74,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
   async start(ctx: AppContext, { agentId, sessionId, input }: StartAgentRun): Promise<AgentRun> {
     const agent = await this.agents.findById(ctx, agentId);
     if (!agent.enabled) throw new BadRequestException("agent is disabled");
+    await this.quotaService.check(ctx, "runsPerMonth");
 
     if (sessionId) {
       const session = await this.sessionService.findById(ctx, sessionId);

@@ -83,6 +83,8 @@ describe("Cloud accounts (e2e)", () => {
     expect(aliceAuth.member).toMatchObject({ role: "root", tenant: { name: "Alice Co" } });
     tenantIds.push(aliceAuth.member!.tenantId);
     await http().get("/api/agents").set("Authorization", as(aliceAuth)).expect(200);
+    // The tests below invite more people than the free plan seats.
+    await app.get(DataSource).query(`UPDATE tenants SET plan = 'pro' WHERE id = $1`, [aliceAuth.member!.tenantId]);
   });
 
   it("an invite lets a new user sign up straight into the tenant", async () => {
@@ -294,5 +296,38 @@ describe("Cloud accounts (e2e)", () => {
     await http().delete(`/api/tenants/${tenantId}/membership`).set("Authorization", as(aliceAuth)).expect(204);
     const mine = await http().get("/api/tenants").set("Authorization", as(erinAuth)).expect(200);
     expect(mine.body).toMatchObject([{ tenantId, role: "root" }]);
+  });
+
+  it("holds a new tenant to the free plan's limits, and lifts them on another plan", async () => {
+    const signedIn = (await login(alice.username, alice.password).expect(200)).body as AuthResponse;
+    const res = await http().post("/api/tenants").set("Authorization", as(signedIn)).send({ name: "Quota Co" });
+    expect(res.status).toBe(201);
+    const owner = res.body as AuthResponse;
+    const tenantId = owner.member!.tenantId;
+    tenantIds.push(tenantId);
+    const auth = as(owner);
+
+    const quota = await http().get("/api/quota").set("Authorization", auth).expect(200);
+    expect(quota.body).toMatchObject({
+      plan: "free",
+      limits: { counts: { apps: 1, members: 3 } },
+      usage: { apps: 0, members: 1 },
+    });
+
+    await http().post("/api/apps").set("Authorization", auth).send({ name: "One" }).expect(201);
+    const refused = await http().post("/api/apps").set("Authorization", auth).send({ name: "Two" }).expect(403);
+    expect(refused.body).toMatchObject({ code: "quota_exceeded", resource: "apps", limit: 1 });
+
+    // The root and two pending invites fill the 3 seats; re-sending one replaces it.
+    const invite = (email: string) =>
+      http().post("/api/tenants/invites").set("Authorization", auth).send({ email, role: "user" });
+    await invite(`seat1-${run}@example.com`).expect(204);
+    await invite(`seat2-${run}@example.com`).expect(204);
+    await invite(`seat3-${run}@example.com`).expect(403);
+    await invite(`seat2-${run}@example.com`).expect(204);
+
+    await app.get(DataSource).query(`UPDATE tenants SET plan = 'pro' WHERE id = $1`, [tenantId]);
+    await http().post("/api/apps").set("Authorization", auth).send({ name: "Two" }).expect(201);
+    await invite(`seat3-${run}@example.com`).expect(204);
   });
 });

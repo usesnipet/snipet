@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { KNOWLEDGE_STORAGE_PREFIX } from "#src/drivers/knowledge-source/providers/upload/upload.source.js";
 import { Storage } from "#src/infra/storage/storage.js";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
@@ -27,6 +28,7 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
   constructor(
     manager: EntityManager,
     private readonly storage: Storage,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager);
   }
@@ -71,6 +73,8 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
    */
   async upload(ctx: AppContext, sourceId: string, file: UploadedKnowledgeFile): Promise<KnowledgeDocument> {
     const source = await this.uploadSourceOf(ctx, sourceId);
+    await this.quotaService.checkFileSize(ctx, file.buffer.length);
+    await this.quotaService.check(ctx, "knowledgeDocuments");
     const externalId = `kb_${source.knowledgeBaseId}/src_${source.id}/${randomUUID()}${extname(file.originalname)}`;
     const mimeType = file.mimetype && file.mimetype !== "application/octet-stream" ? file.mimetype : null;
     await this.storage.put(KNOWLEDGE_STORAGE_PREFIX, externalId, file.buffer, mimeType ?? "application/octet-stream");

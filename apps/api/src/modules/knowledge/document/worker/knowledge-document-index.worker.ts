@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { poll } from "#src/common/worker/poll.js";
 import { KnowledgeSourceDriverRegistry } from "#src/core/knowledge/source.registry.js";
@@ -55,6 +56,7 @@ export class KnowledgeDocumentIndexWorker
     private readonly knowledgeVectorStore: KnowledgeVectorStore,
     private readonly llmConnectionService: LlmConnectionService,
     private readonly knowledgeSourceDriverRegistry: KnowledgeSourceDriverRegistry,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager);
   }
@@ -249,8 +251,10 @@ export class KnowledgeDocumentIndexWorker
     const source = await this.repositoryOf(ctx, KnowledgeSource).findOneByOrFail({ id: document.sourceId });
     const driver = this.knowledgeSourceDriverRegistry.get("source", source.driver);
     const file = await driver.fetch(driver.validateOptions(source.config), document.externalId);
-    if (file.body.length > env.KNOWLEDGE_MAX_FILE_MB * 1024 * 1024) {
-      throw new UnreadableDocumentError(`file is larger than ${env.KNOWLEDGE_MAX_FILE_MB} MB`);
+    const { fileSizeMb } = await this.quotaService.limitsOf(ctx);
+    const maxMb = Math.min(env.KNOWLEDGE_MAX_FILE_MB, fileSizeMb ?? Infinity);
+    if (file.body.length > maxMb * 1024 * 1024) {
+      throw new UnreadableDocumentError(`file is larger than ${maxMb} MB`);
     }
     const mimeType = file.mimeType ?? document.mimeType;
     const chunks = await extractChunks(file.body, mimeType, document.externalId);

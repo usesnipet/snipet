@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { ConnectionService } from "#src/common/connection-sync/connection.service.js";
 import { authStatusOf, hasOAuth2Client, resolveResource } from "#src/core/manifest/oauth2.js";
 import { PluginDrivers } from "#src/core/plugin/driver.js";
@@ -31,11 +32,13 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
     drivers: PluginDriverRegistry,
     private readonly syncer: PluginConnectionSyncService,
     private readonly pluginConnectionTokenService: PluginConnectionTokenService,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, PluginConnection, plugins, drivers);
   }
 
   override async create(ctx: AppContext, dto: DeepPartial<PluginConnection>): Promise<PluginConnection> {
+    await this.quotaService.check(ctx, "pluginConnections");
     const { id } = await super.create(ctx, dto);
     void this.sync(ctx, id);
     return this.findById(ctx, id);

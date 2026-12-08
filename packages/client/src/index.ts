@@ -19,6 +19,8 @@ export * from "./plugin-connection/service";
 export * from "./plugin-connection/utils";
 export * from "./settings/hooks";
 export * from "./settings/service";
+export * from "./quota/hooks";
+export * from "./quota/service";
 export * from "./system/hooks";
 export * from "./system/service";
 export * from "./members/hooks";

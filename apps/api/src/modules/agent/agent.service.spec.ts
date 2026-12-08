@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
@@ -70,6 +72,7 @@ function setup(exists = true, avatar: string | null = null) {
     manager as EntityManager,
     storage as unknown as FilesStorage,
     plugins as unknown as PluginConnectionService,
+    new QuotaService({} as never, new QuotaPolicy()),
   );
   return {
     service,
@@ -213,7 +216,12 @@ describe("AgentService.mask", () => {
       );
       const repo = { find, count: jest.fn(() => Promise.resolve(7)) };
       const manager = { getRepository: () => repo } as unknown as EntityManager;
-      const service = new AgentService(manager, {} as FilesStorage, {} as PluginConnectionService);
+      const service = new AgentService(
+        manager,
+        {} as FilesStorage,
+        {} as PluginConnectionService,
+        new QuotaService({} as never, new QuotaPolicy()),
+      );
 
       const page = await service.findSummaries(ctx, { take: 1, skip: 0 });
 

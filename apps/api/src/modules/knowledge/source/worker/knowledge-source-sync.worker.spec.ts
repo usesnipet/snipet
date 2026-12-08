@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaExceededException, QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { KnowledgeSourceStatus } from "@snipet/shared";
@@ -18,15 +20,21 @@ function setup({
   isHealthy = true,
   canList = true,
   claimed = [] as { id: string }[],
+  quotaService = new QuotaService({} as never, new QuotaPolicy()),
+  knownIds = [] as string[],
 }: {
   pages?: (SourceList | Error)[];
   isHealthy?: boolean;
   canList?: boolean;
   claimed?: { id: string }[];
+  quotaService?: Pick<QuotaService, "remaining" | "check">;
+  knownIds?: string[];
 }) {
   const sourceRepo = {
     update: jest.fn(() => Promise.resolve({ affected: 1 })),
     findOneBy: jest.fn(() => Promise.resolve(source)),
+    // The source's documents already stored, for the quota.
+    find: jest.fn(() => Promise.resolve(knownIds.map((externalId) => ({ externalId })))),
   };
   const queries: { sql: string; params: unknown[] }[] = [];
   const manager = {
@@ -53,6 +61,7 @@ function setup({
     manager as unknown as EntityManager,
     driverRegistry as never,
     { get: () => ({}) } as never,
+    quotaService as QuotaService,
   );
   const upserts = () => queries.filter((q) => q.sql.includes("INSERT INTO knowledge_documents"));
   const deletes = () => queries.filter((q) => q.sql.startsWith("UPDATE knowledge_documents"));
@@ -81,6 +90,31 @@ describe("KnowledgeSourceSyncWorker", () => {
       status: KnowledgeSourceStatus.SYNCED,
       lastSyncedAt: anyDate,
       lastSyncedError: null,
+    });
+  });
+
+  it("past the plan's documents, keeps the known ones and what fits, then fails with the plan's error", async () => {
+    const message = "Your plan allows 2 knowledge documents. Upgrade to add more.";
+    const quotaService = {
+      remaining: () => Promise.resolve(1),
+      check: () => Promise.reject(new QuotaExceededException(message, "knowledgeDocuments", 2)),
+    };
+    const { worker, sourceRepo, upserts, deletes } = setup({
+      pages: [{ items: [item("a"), item("b"), item("c")], cursor: null }],
+      quotaService,
+      knownIds: ["a"],
+    });
+    await worker.sync(ctx, source);
+    const [upsert] = upserts();
+    expect((JSON.parse(upsert.params[3] as string) as { externalId: string }[]).map((i) => i.externalId)).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(deletes()).toHaveLength(0);
+    expect(sourceRepo.update).toHaveBeenCalledWith(whileSyncing, {
+      status: KnowledgeSourceStatus.FAILED,
+      lastSyncedAt: anyDate,
+      lastSyncedError: message,
     });
   });
 

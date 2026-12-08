@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { CoreError } from "#src/core/error.js";
 import { jest } from "@jest/globals";
@@ -32,6 +34,7 @@ function setup() {
     {} as never,
     {} as never,
     {} as never,
+    new QuotaService({} as never, new QuotaPolicy()),
   );
   return { service };
 }

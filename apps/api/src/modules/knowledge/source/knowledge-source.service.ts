@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { ConnectionService } from "#src/common/connection-sync/connection.service.js";
 import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
 import { KNOWLEDGE_STORAGE_PREFIX } from "#src/drivers/knowledge-source/providers/upload/upload.source.js";
@@ -13,7 +14,7 @@ import { KnowledgeSource } from "./knowledge-source.entity.js";
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { KnowledgeSourceDrivers } from "#src/core/knowledge/source.driver.js";
 import type { KnowledgeSourceManifest } from "@snipet/shared/core";
-import type { QueryDeepPartialEntity } from "typeorm";
+import type { DeepPartial, QueryDeepPartialEntity } from "typeorm";
 
 /**
  * Sources of a knowledge base. The config is checked against the driver's
@@ -37,8 +38,14 @@ export class KnowledgeSourceService extends ConnectionService<
     knowledgeSourceDriverRegistry: KnowledgeSourceDriverRegistry,
     private readonly knowledgeVectorStore: KnowledgeVectorStore,
     private readonly storage: Storage,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, KnowledgeSource, knowledgeSourceManifestRegistry, knowledgeSourceDriverRegistry);
+  }
+
+  override async create(ctx: AppContext, dto: DeepPartial<KnowledgeSource>): Promise<KnowledgeSource> {
+    await this.quotaService.check(ctx, "knowledgeSources");
+    return super.create(ctx, dto);
   }
 
   override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<KnowledgeSource>): Promise<void> {
@@ -48,6 +55,13 @@ export class KnowledgeSourceService extends ConnectionService<
       await this.requestSync(ctx, id);
       await super.updateById(ctx, id, dto);
     });
+  }
+
+  /** A sync asked by hand: refused within the plan's wait since the last one. */
+  async syncNow(ctx: AppContext, id: string): Promise<void> {
+    const { lastSyncedAt } = await this.findById(ctx, id);
+    await this.quotaService.checkManualSync(ctx, lastSyncedAt);
+    await this.requestSync(ctx, id);
   }
 
   /** Puts the source pending for the worker; 409 while it syncs. */

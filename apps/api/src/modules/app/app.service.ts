@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { LayeredCache } from "#src/infra/cache/layered-cache.service.js";
@@ -12,7 +13,7 @@ import { JwtService } from "@nestjs/jwt";
 import { CrudService } from "@snipet/server-common";
 import { anonymousHasOrigins } from "@snipet/shared";
 import { createHmac, randomUUID } from "node:crypto";
-import { EntityManager } from "typeorm";
+import { DeepPartial, EntityManager } from "typeorm";
 
 import { App } from "./app.entity.js";
 
@@ -50,8 +51,14 @@ export class AppService extends CrudService<App, AppContext> {
     manager: EntityManager,
     private readonly jwt: JwtService,
     private readonly cache: LayeredCache,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, App);
+  }
+
+  override async create(ctx: AppContext, dto: DeepPartial<App>): Promise<App> {
+    await this.quotaService.check(ctx, "apps");
+    return super.create(ctx, dto);
   }
 
   /** The app's allowedOrigins, cached: checked on every browser request with an app token. */

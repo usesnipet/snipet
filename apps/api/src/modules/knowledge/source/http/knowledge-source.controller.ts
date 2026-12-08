@@ -57,7 +57,7 @@ export class KnowledgeSourceController extends CrudController<KnowledgeSource, A
   @Post(":id/sync")
   @HttpCode(202)
   async sync(@Ctx() ctx: AppContext, @Param("id", ParseUUIDPipe) id: string) {
-    await this.service.requestSync(ctx, id);
+    await this.service.syncNow(ctx, id);
     return this.serialize(ctx, await this.service.findById(ctx, id));
   }
 

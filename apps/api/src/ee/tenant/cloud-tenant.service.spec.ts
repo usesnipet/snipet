@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { Agent } from "#src/modules/agent/agent.entity.js";
 import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
@@ -46,6 +48,7 @@ function setup(role: Role) {
     {} as never,
     storage as unknown as FilesStorage,
     knowledgeBases as unknown as KnowledgeBaseService,
+    new QuotaService({} as never, new QuotaPolicy()),
   );
   return { service, tenants: repos.get(Tenant)!, storage, knowledgeBases };
 }

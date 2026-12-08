@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { ConnectionService } from "#src/common/connection-sync/connection.service.js";
 import { CoreError, CoreErrorCode } from "#src/core/error.js";
 import { LLMDriverRegistry, LLMManifestRegistry } from "#src/core/llm/llm.registry.js";
@@ -25,11 +26,13 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
     drivers: LLMDriverRegistry,
     private readonly syncer: LlmConnectionSyncService,
     private readonly runner: LLMRunner,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, LlmConnection, llms, drivers);
   }
 
   override async create(ctx: AppContext, dto: DeepPartial<LlmConnection>): Promise<LlmConnection> {
+    await this.quotaService.check(ctx, "llmConnections");
     const { id } = await super.create(ctx, dto);
     void this.syncer.sync(ctx, id);
     return this.findById(ctx, id);

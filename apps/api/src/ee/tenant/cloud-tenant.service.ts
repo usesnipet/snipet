@@ -7,6 +7,7 @@ import { AuthService } from "#src/modules/auth/auth.service.js";
 import { FilesStorage } from "#src/modules/files/files.storage.js";
 import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
 import { KnowledgeBaseService } from "#src/modules/knowledge/base/knowledge-base.service.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { TenantMember } from "#src/modules/tenant/tenant-member.entity.js";
 import { TenantMemberService } from "#src/modules/tenant/tenant-member.service.js";
 import { Tenant } from "#src/modules/tenant/tenant.entity.js";
@@ -14,7 +15,7 @@ import { UserService } from "#src/modules/user/user.service.js";
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { hasRole, Role } from "@snipet/shared";
-import { EntityManager, MoreThan } from "typeorm";
+import { EntityManager, MoreThan, Not } from "typeorm";
 
 import { LinkTokens } from "../link-token/link-tokens.js";
 
@@ -39,6 +40,7 @@ export class CloudTenantService extends BaseService<AppContext> {
     private readonly mailService: MailService,
     private readonly filesStorage: FilesStorage,
     private readonly knowledgeBaseService: KnowledgeBaseService,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager);
   }
@@ -125,6 +127,12 @@ export class CloudTenantService extends BaseService<AppContext> {
    */
   async invite(ctx: AppContext, { email, role }: InviteMember): Promise<void> {
     const tenant = await this.repositoryOf(ctx, Tenant).findOneByOrFail({ id: ctx.tenantId });
+    // Other pending invites hold a seat; this email's own is replaced.
+    const pendingInvites = await this.repositoryOf(ctx, TenantInvite).countBy({
+      email: Not(email.toLowerCase()),
+      expiresAt: MoreThan(new Date()),
+    });
+    await this.quotaService.check(ctx, "members", pendingInvites);
     const invite = await this.transaction(ctx, async (ctx) => {
       const invites = this.repositoryOf(ctx, TenantInvite);
       await invites.delete({ email: email.toLowerCase() });
@@ -233,6 +241,8 @@ export class CloudTenantService extends BaseService<AppContext> {
     await invites.delete(invite.id);
 
     const members = this.repositoryOf(ctx, TenantMember);
-    if (!(await members.existsBy({ userId }))) await members.insert({ userId, role: invite.role });
+    if (await members.existsBy({ userId })) return;
+    await this.quotaService.check(ctx, "members");
+    await members.insert({ userId, role: invite.role });
   }
 }

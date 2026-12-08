@@ -9,6 +9,7 @@ import { FormInput } from "@/components/form/input";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { Link } from "@/components/ui/link";
+import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { AgentAvatarField } from "@/features/agent/components/agent-avatar";
 import { useCurrentMember } from "@/features/auth/hooks";
@@ -19,16 +20,16 @@ import { useDialog } from "@/lib/dialog";
 import { queryClient } from "@/lib/query-client";
 import { ROUTES } from "@/routes";
 
-import { useGetSystemInfo, applyPathParams } from "@snipet/client";
+import { useGetQuota, useGetSystemInfo, applyPathParams } from "@snipet/client";
 import { useDeleteTenant, useLeaveTenant, useMyTenants, useSwitchTenant, useUpdateTenant } from "@snipet/client/ee";
-import { hasRole, Role } from "@snipet/shared";
+import { hasRole, Plan, QUOTA_RESOURCES, Role } from "@snipet/shared";
 import { updateTenantSchema } from "@snipet/shared/ee";
 
 import { ReceivedInvites } from "./received-invites";
 import { useEnterSession } from "./use-enter-session";
 import { WorkspaceMark } from "./workspace-mark";
 
-import type { Tenant, TenantMember } from "@snipet/shared";
+import type { QuotaResource, Tenant, TenantMember } from "@snipet/shared";
 import type { UpdateTenant } from "@snipet/shared/ee";
 
 /** The workspaces area's frame: a way back to the app, then one left-aligned column. */
@@ -157,6 +158,7 @@ function WorkspaceRow({ membership }: { membership: TenantMember }) {
 /** One workspace: what the user is there, its name and picture for admins, and, kept apart at the bottom, leaving or deleting it. */
 export function WorkspacePage() {
   const { tenantId } = useParams<{ tenantId: string }>();
+  const member = useCurrentMember();
   const { data: memberships, isLoading } = useMyTenants();
   const membership = memberships?.find((m) => m.tenantId === tenantId);
   useDocumentTitle(() => `${membership?.tenant?.name ?? "Workspace"} · Snipet`, [membership?.tenant?.name]);
@@ -181,6 +183,7 @@ export function WorkspacePage() {
       </div>
 
       <WorkspaceProfileForm tenant={tenant} />
+      <PlanSection isCurrent={tenant.id === member?.tenantId} />
       <DangerZone membership={membership} tenant={tenant} />
     </WorkspacesShell>
   );
@@ -219,6 +222,76 @@ function WorkspaceProfileForm({ tenant }: { tenant: Tenant }) {
         </form>
       </Form>
     </section>
+  );
+}
+
+const PLAN_NAMES: Record<Plan, string> = { [Plan.SelfHost]: "Self-host", [Plan.Free]: "Free", [Plan.Pro]: "Pro" };
+
+const RESOURCE_NAMES: Record<QuotaResource, string> = {
+  members: "Members and pending invites",
+  agents: "Agents",
+  apps: "Apps",
+  llmConnections: "LLM connections",
+  pluginConnections: "Plugin connections",
+  apiKeys: "API keys",
+  knowledgeBases: "Knowledge bases",
+  knowledgeSources: "Knowledge sources",
+  knowledgeDocuments: "Knowledge documents",
+  runsPerMonth: "Runs this month",
+};
+
+/** The plan and how much of each limit is used; the quota route answers for the session's workspace only. */
+function PlanSection({ isCurrent }: { isCurrent: boolean }) {
+  const { data: quota, isLoading } = useGetQuota(isCurrent);
+
+  return (
+    <section aria-labelledby="workspace-plan" className="mt-12">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id="workspace-plan" className="text-lg font-semibold">
+          Plan
+        </h2>
+        {quota && <span className="text-sm font-medium">{PLAN_NAMES[quota.plan]}</span>}
+      </div>
+      {!isCurrent ? (
+        <p className="text-muted-foreground mt-1 text-sm">Switch to this workspace to see its plan and usage.</p>
+      ) : isLoading || !quota ? (
+        <SnipetLoader className="h-24" />
+      ) : (
+        <>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Files up to {quota.limits.fileSizeMb ?? "the server's limit in"} MB. Sources sync every{" "}
+            {quota.limits.resyncHours} hours
+            {quota.limits.manualSyncMinutes > 0 && `, and by hand once every ${quota.limits.manualSyncMinutes} minutes`}
+            .
+          </p>
+          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+            {QUOTA_RESOURCES.map((resource) => (
+              <UsageRow
+                key={resource}
+                label={RESOURCE_NAMES[resource]}
+                used={quota.usage[resource]}
+                limit={quota.limits.counts[resource]}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function UsageRow({ label, used, limit }: { label: string; used: number; limit: number | null }) {
+  const isFull = limit !== null && used >= limit;
+  return (
+    <li>
+      <div className="flex justify-between gap-2 text-sm">
+        <span>{label}</span>
+        <span className={isFull ? "text-destructive font-medium" : "text-muted-foreground"}>
+          {used.toLocaleString()} / {limit === null ? "unlimited" : limit.toLocaleString()}
+        </span>
+      </div>
+      {limit !== null && <Progress value={Math.min(100, (used / limit) * 100)} className="mt-1.5 h-1.5" />}
+    </li>
   );
 }
 

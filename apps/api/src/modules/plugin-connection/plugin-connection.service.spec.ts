@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { pluginManifestSchema } from "@snipet/shared/core";
@@ -43,6 +45,7 @@ const service = new PluginConnectionService(
   {} as PluginDriverRegistry,
   {} as PluginConnectionSyncService,
   {} as PluginConnectionTokenService,
+  new QuotaService({} as never, new QuotaPolicy()),
 );
 
 const ctx = AppContext.create("test");

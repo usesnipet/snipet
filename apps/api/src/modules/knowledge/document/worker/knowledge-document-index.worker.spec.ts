@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
@@ -70,6 +72,7 @@ function setup(
     vectorStore as unknown as KnowledgeVectorStore,
     llmConnectionService as never,
     registry as never,
+    new QuotaService({} as never, new QuotaPolicy()),
   );
   return { service, documentRepo, vectorStore, llmConnectionService, fetch, claimed };
 }
@@ -236,7 +239,13 @@ describe("KnowledgeDocumentIndexWorker.removeOrphans", () => {
       [KnowledgeSource, { find: () => Promise.resolve([{ id: "s1" }]) }],
     ]);
     const manager = { getRepository: (entity: unknown) => byEntity.get(entity) } as unknown as EntityManager;
-    const service = new KnowledgeDocumentIndexWorker(manager, vectorStore as never, {} as never, {} as never);
+    const service = new KnowledgeDocumentIndexWorker(
+      manager,
+      vectorStore as never,
+      {} as never,
+      {} as never,
+      new QuotaService({} as never, new QuotaPolicy()),
+    );
     await expect(service.removeOrphans(ctx)).resolves.toBe(2);
     expect(vectorStore.deleteKnowledgeBase).toHaveBeenCalledWith(ctx, { id: "kb-gone", dimensions: 2 });
     expect(vectorStore.deleteSource).toHaveBeenCalledWith(ctx, { id: "kb1", dimensions: 2 }, "s-gone");

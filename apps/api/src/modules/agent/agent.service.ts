@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { secretFields } from "#src/core/manifest/manifest.registry.js";
 import { storageKeyOf } from "#src/infra/storage/utils.js";
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
@@ -23,6 +24,7 @@ export class AgentService extends CrudService<Agent, AppContext> {
     manager: EntityManager,
     private readonly filesStorage: FilesStorage,
     private readonly pluginConnectionService: PluginConnectionService,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, Agent);
   }
@@ -98,6 +100,7 @@ export class AgentService extends CrudService<Agent, AppContext> {
   }
 
   override async create(ctx: AppContext, dto: CreateAgent): Promise<Agent> {
+    await this.quotaService.check(ctx, "agents");
     const pluginConnections = dto.pluginConnections && (await this.preparePlugins(ctx, dto.pluginConnections));
     const avatar = await this.storeAvatar(dto.avatar);
     // The position in llms is the order they run in.
