@@ -1,13 +1,15 @@
 import type { AgentRunStatus } from "@snipet/shared";
 import type { AgentRun as AgentRunContract } from "@snipet/shared";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
 import { AgentSession } from "../agent-session/agent-session.entity.js";
 
 @Entity("agent_runs")
 @Index(["sessionId"], { unique: true, where: `"status" = 'running'` })
-export class AgentRun extends BaseEntity implements AgentRunContract {
+// For counting a tenant's runs this month (QuotaService).
+@Index("IDX_agent_runs_tenant_created", ["tenantId", "createdAt"])
+export class AgentRun extends TenantEntity implements AgentRunContract {
   @Index()
   @Column({ type: "uuid" })
   sessionId: string;

@@ -11,7 +11,7 @@ import type { AppContext } from "#src/common/context/app-context.js";
 import type { FilterQuery } from "@snipet/server-common";
 import type { KnowledgeDocument } from "../knowledge-document.entity.js";
 
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("knowledge-documents")
 export class KnowledgeDocumentController {
   constructor(

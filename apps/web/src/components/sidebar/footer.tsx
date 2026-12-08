@@ -7,7 +7,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarFooter as SidebarFooterBase } from "@/components/ui/sidebar";
 import { ToggleTheme } from "@/components/ui/toggle-theme";
+import { AccountMenuItems } from "@/ee/account/account-menu-items";
 import { useCurrentUser, useLogout } from "@/features/auth/hooks";
+import { useGetSystemInfo } from "@snipet/client";
 import { LogOut } from "lucide-react";
 
 import { Version } from "../version";
@@ -20,14 +22,12 @@ function GithubIcon({ className }: { className?: string }) {
   );
 }
 
-type SidebarFooterProps = {
-  /** Shown first among the system actions, next to the theme toggle. */
-  systemAction?: React.ReactNode;
-};
-
-export function SidebarFooter({ systemAction }: SidebarFooterProps) {
+/** The bottom of every sidebar: the signed-in account, then version, theme and repository links. */
+export function SidebarFooter() {
   const user = useCurrentUser();
   const { mutate: logout, isPending } = useLogout();
+  const { data: systemInfo } = useGetSystemInfo();
+  const multiTenant = systemInfo?.multiTenant ?? false;
 
   if (!user) return null;
 
@@ -49,11 +49,12 @@ export function SidebarFooter({ systemAction }: SidebarFooterProps) {
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium leading-none">{user.name}</p>
-                <p className="text-sidebar-foreground/50 truncate text-xs capitalize">{user.role}</p>
+                <p className="text-sidebar-foreground/50 truncate text-xs">{user.email ?? user.username}</p>
               </div>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
+            {multiTenant && <AccountMenuItems />}
             <DropdownMenuItem disabled={isPending} onSelect={() => logout()}>
               <LogOut />
               Log out
@@ -64,7 +65,6 @@ export function SidebarFooter({ systemAction }: SidebarFooterProps) {
       <SidebarFooterBase className="flex-row items-center justify-between border-sidebar-border border-t group-data-[collapsible=icon]:hidden">
         <Version />
         <div className="flex items-center gap-0.5">
-          {systemAction}
           <ToggleTheme />
           <a
             href="https://github.com/usesnipet/snipet"

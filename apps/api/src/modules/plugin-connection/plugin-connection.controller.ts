@@ -18,7 +18,7 @@ import type { FilterQuery } from "@snipet/server-common";
 import type { AuthorizePluginConnection, CreatePluginConnection, UpdatePluginConnection } from "@snipet/shared";
 import type { QueryDeepPartialEntity } from "typeorm";
 
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("plugin-connections")
 export class PluginConnectionController {
   constructor(

@@ -1,8 +1,10 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { ConnectionService } from "#src/common/connection-sync/connection.service.js";
 import { CoreError, CoreErrorCode } from "#src/core/error.js";
 import { LLMDriverRegistry, LLMManifestRegistry } from "#src/core/llm/llm.registry.js";
 import { LLMRunner } from "#src/core/llm/llm.runner.js";
-import { Injectable } from "@nestjs/common";
+import { env } from "#src/env.js";
+import { ForbiddenException, Injectable } from "@nestjs/common";
 import { LLMManifest, LLMModel, LLMResponse, LLMStreamEvent, LLMTarget } from "@snipet/shared/core";
 import { DeepPartial, EntityManager, QueryDeepPartialEntity } from "typeorm";
 
@@ -25,19 +27,45 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
     drivers: LLMDriverRegistry,
     private readonly syncer: LlmConnectionSyncService,
     private readonly runner: LLMRunner,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, LlmConnection, llms, drivers);
   }
 
   override async create(ctx: AppContext, dto: DeepPartial<LlmConnection>): Promise<LlmConnection> {
+    await this.quotaService.check(ctx, "llmConnections");
     const { id } = await super.create(ctx, dto);
     void this.syncer.sync(ctx, id);
     return this.findById(ctx, id);
   }
 
   override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<LlmConnection>): Promise<void> {
+    await this.checkNotManaged(ctx, id);
     await super.updateById(ctx, id, dto);
     if (dto.llmKey !== undefined || dto.config !== undefined) void this.syncer.sync(ctx, id);
+  }
+
+  override async deleteById(ctx: AppContext, id: string): Promise<void> {
+    await this.checkNotManaged(ctx, id);
+    await super.deleteById(ctx, id);
+  }
+
+  /** A managed connection's config is the platform's: none of it goes out, placeholders included. */
+  override mask(ctx: AppContext, conn: LlmConnection): LlmConnection {
+    return conn.managed ? ({ ...conn, config: {} } as LlmConnection) : super.mask(ctx, conn);
+  }
+
+  /**
+   * Adds a managed connection for each MANAGED_LLMS entry, unsynced: sync
+   * each once the caller's transaction commits.
+   */
+  async provisionManaged(ctx: AppContext): Promise<LlmConnection[]> {
+    const repo = this.repository(ctx);
+    return repo.save(
+      env.MANAGED_LLMS.map(({ name, llmKey }) =>
+        repo.create({ name, llmKey, config: {}, enabled: true, managed: true }),
+      ),
+    );
   }
 
   sync(ctx: AppContext, id: string): Promise<void> {
@@ -83,6 +111,12 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
     yield* this.runner.stream({ ...dto, targets: await this.resolveTargets(ctx, dto.targets), signal });
   }
 
+  /** Throws for a managed connection: the platform owns it. */
+  private async checkNotManaged(ctx: AppContext, id: string): Promise<void> {
+    const conn = await this.repository(ctx).findOne({ select: { id: true, managed: true }, where: { id } });
+    if (conn?.managed) throw new ForbiddenException("This connection is provided by Snipet and can't be changed.");
+  }
+
   /**
    * Each target with its connection's llm and config. A target whose
    * connection is gone, or whose model isn't among the connection's synced
@@ -90,10 +124,12 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
    * than failing the whole run.
    */
   async resolveTargets(ctx: AppContext, targets: ExecuteLLMTarget[]): Promise<LLMTarget[]> {
+    // Asked once, and only when a managed target shows up.
+    let hasManagedCredits: Promise<boolean> | undefined;
     return Promise.all(
       targets.map(async ({ connectionId, model }): Promise<LLMTarget> => {
         const conn = await this.repository(ctx).findOne({
-          select: { id: true, llmKey: true, config: true, models: true },
+          select: { id: true, llmKey: true, config: true, models: true, managed: true },
           where: { id: connectionId },
         });
         if (!conn) {
@@ -101,6 +137,9 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
         }
         if (!conn.models.some((m) => m.key === model)) {
           return { status: "error", model, error: `model "${model}" not found` };
+        }
+        if (conn.managed && !(await (hasManagedCredits ??= this.quotaService.hasManagedCredits(ctx)))) {
+          return { status: "error", model, error: "this month's managed LLM credits are used up" };
         }
         return { status: "success", llm: conn.llmKey, model, connectionId, connection: conn.config };
       }),

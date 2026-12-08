@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { LayeredCache, InMemoryCacheStore } from "#src/infra/cache/index.js";
@@ -22,7 +24,7 @@ function setup() {
   const jwt = new JwtService({ secret: env.JWT_SECRET });
   // Stand-in for the repository write, which updateById reaches only when its checks pass.
   const repo = { update: () => Promise.resolve({ affected: 1 }) };
-  const service = new AppService(managerOf(repo), jwt, memoryCache());
+  const service = new AppService(managerOf(repo), jwt, memoryCache(), new QuotaService({} as never, new QuotaPolicy()));
   service.findById = (_ctx: AppContext, id: string) => Promise.resolve({ id, name: "Shop" } as App);
   return { jwt, service };
 }
@@ -85,7 +87,10 @@ describe("AppService.issueAnonymousToken", () => {
       findOneBy: ({ id, allowAnonymous }: Partial<App>) =>
         Promise.resolve(id === stored.id && allowAnonymous === stored.allowAnonymous ? stored : null),
     };
-    return { jwt, service: new AppService(managerOf(repo), jwt, memoryCache()) };
+    return {
+      jwt,
+      service: new AppService(managerOf(repo), jwt, memoryCache(), new QuotaService({} as never, new QuotaPolicy())),
+    };
   }
 
   const verifyAccess = (jwt: JwtService, token: string) =>

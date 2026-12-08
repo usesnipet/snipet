@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { poll } from "#src/common/worker/poll.js";
 import { KnowledgeSourceDriverRegistry } from "#src/core/knowledge/source.registry.js";
@@ -55,12 +56,14 @@ export class KnowledgeDocumentIndexWorker
     private readonly knowledgeVectorStore: KnowledgeVectorStore,
     private readonly llmConnectionService: LlmConnectionService,
     private readonly knowledgeSourceDriverRegistry: KnowledgeSourceDriverRegistry,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager);
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    const ctx = AppContext.create("worker:knowledge-index");
+    // Claims documents of every tenant, then indexes each in its own tenant.
+    const ctx = AppContext.create("worker:knowledge-index").unscoped();
     await this.resetInterrupted(ctx);
     this.logger.log(`indexing knowledge documents, ${env.KNOWLEDGE_CONCURRENCY} at a time`);
     const loop = (name: string, round: () => Promise<boolean>) =>
@@ -81,7 +84,7 @@ export class KnowledgeDocumentIndexWorker
   /** Daily: points whose base or source was deleted while Qdrant failed. */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async cleanOrphans(): Promise<void> {
-    await this.removeOrphans(AppContext.create("cron:knowledge-orphans")).catch((error: unknown) => {
+    await this.removeOrphans(AppContext.create("cron:knowledge-orphans").unscoped()).catch((error: unknown) => {
       this.logger.error(`knowledge orphan cleanup failed: ${String(error)}`);
     });
   }
@@ -100,7 +103,7 @@ export class KnowledgeDocumentIndexWorker
   async indexNext(ctx: AppContext): Promise<boolean> {
     const document = await this.claim(ctx);
     if (!document) return false;
-    await this.index(ctx, document);
+    await this.index(ctx.withTenant(document.tenantId), document);
     return true;
   }
 
@@ -248,8 +251,10 @@ export class KnowledgeDocumentIndexWorker
     const source = await this.repositoryOf(ctx, KnowledgeSource).findOneByOrFail({ id: document.sourceId });
     const driver = this.knowledgeSourceDriverRegistry.get("source", source.driver);
     const file = await driver.fetch(driver.validateOptions(source.config), document.externalId);
-    if (file.body.length > env.KNOWLEDGE_MAX_FILE_MB * 1024 * 1024) {
-      throw new UnreadableDocumentError(`file is larger than ${env.KNOWLEDGE_MAX_FILE_MB} MB`);
+    const { fileSizeMb } = await this.quotaService.limitsOf(ctx);
+    const maxMb = Math.min(env.KNOWLEDGE_MAX_FILE_MB, fileSizeMb ?? Infinity);
+    if (file.body.length > maxMb * 1024 * 1024) {
+      throw new UnreadableDocumentError(`file is larger than ${maxMb} MB`);
     }
     const mimeType = file.mimeType ?? document.mimeType;
     const chunks = await extractChunks(file.body, mimeType, document.externalId);

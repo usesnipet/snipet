@@ -2,12 +2,17 @@ import type { LLMMessagePart, LLMRole } from "@snipet/shared/core";
 import type { AgentMessage as AgentMessageContract } from "@snipet/shared";
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
 
+import { TenantColumn } from "#src/common/tenant/tenant-entity.js";
+
 import { AgentRun } from "../agent-run/agent-run.entity.js";
 
 import { AgentSession } from "./agent-session.entity.js";
 
 @Entity("agent_messages")
 export class AgentMessage implements AgentMessageContract {
+  @TenantColumn()
+  tenantId: string;
+
   @PrimaryGeneratedColumn()
   id: number;
 

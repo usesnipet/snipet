@@ -1,11 +1,11 @@
 import type { ApiKey as ApiKeyContract } from "@snipet/shared";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
 import { App } from "../app/app.entity.js";
 
 @Entity("api_keys")
-export class ApiKey extends BaseEntity implements ApiKeyContract {
+export class ApiKey extends TenantEntity implements ApiKeyContract {
   @Index()
   @Column({ type: "uuid" })
   appId: string;

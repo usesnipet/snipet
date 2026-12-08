@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { KNOWLEDGE_STORAGE_PREFIX } from "#src/drivers/knowledge-source/providers/upload/upload.source.js";
 import { Storage } from "#src/infra/storage/storage.js";
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
@@ -24,6 +25,7 @@ export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext>
     private readonly knowledgeVectorStore: KnowledgeVectorStore,
     private readonly llmConnectionService: LlmConnectionService,
     private readonly storage: Storage,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, KnowledgeBase);
   }
@@ -34,6 +36,7 @@ export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext>
    * its Qdrant collection ready.
    */
   override async create(ctx: AppContext, dto: CreateKnowledgeBase): Promise<KnowledgeBase> {
+    await this.quotaService.check(ctx, "knowledgeBases");
     const dimensions = await this.probeDimensions(ctx, dto);
     await this.knowledgeVectorStore.ensureCollection(ctx, dimensions);
     return super.create(ctx, { ...dto, embeddingDimensions: dto.embeddingDimensions ?? null, dimensions });

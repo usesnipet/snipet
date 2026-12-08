@@ -1,6 +1,9 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { CoreError } from "#src/core/error.js";
 import { jest } from "@jest/globals";
+import { ForbiddenException } from "@nestjs/common";
 
 import { LlmConnectionService } from "./llm-connection.service.js";
 
@@ -13,11 +16,18 @@ const byId: Record<string, Partial<LlmConnection>> = {
   c1: { id: "c1", llmKey: "openai", config: { apiKey: "sk-1" }, models: [model("gpt-4o")] },
   c2: { id: "c2", llmKey: "openai", config: { apiKey: "sk-2" }, models: [model("meta/llama")] },
   c3: { id: "c3", llmKey: "ollama", config: {}, models: [model("llama3")] },
+  managed: {
+    id: "managed",
+    llmKey: "openai",
+    config: { apiKey: "sk-platform" },
+    models: [model("gpt-4o-mini")],
+    managed: true,
+  },
 };
 
 const ctx = AppContext.create("test");
 
-function setup() {
+function setup(hasManagedCredits = true) {
   const repo = {
     findOne: jest.fn(({ where }: { where: { id: string; llmKey?: string } }) => {
       const conn = byId[where.id];
@@ -32,6 +42,9 @@ function setup() {
     {} as never,
     {} as never,
     {} as never,
+    Object.assign(new QuotaService({} as never, new QuotaPolicy()), {
+      hasManagedCredits: () => Promise.resolve(hasManagedCredits),
+    }),
   );
   return { service };
 }
@@ -60,6 +73,39 @@ describe("LlmConnectionService.resolveTargets", () => {
     ]);
     expect(missing).toEqual({ status: "error", model: "gpt-4o", error: 'connection "gone" not found' });
     expect(unsynced).toEqual({ status: "error", model: "gpt-5", error: 'model "gpt-5" not found' });
+  });
+});
+
+describe("LlmConnectionService managed connections", () => {
+  it("skips a managed target once the month's credits are spent, keeping the tenant's own", async () => {
+    const { service } = setup(false);
+    const [managed, own] = await service.resolveTargets(ctx, [
+      { connectionId: "managed", model: "gpt-4o-mini" },
+      { connectionId: "c1", model: "gpt-4o" },
+    ]);
+    expect(managed).toEqual({
+      status: "error",
+      model: "gpt-4o-mini",
+      error: "this month's managed LLM credits are used up",
+    });
+    expect(own).toMatchObject({ status: "success", connectionId: "c1" });
+  });
+
+  it("runs a managed target while credits remain", async () => {
+    const { service } = setup(true);
+    const [managed] = await service.resolveTargets(ctx, [{ connectionId: "managed", model: "gpt-4o-mini" }]);
+    expect(managed).toMatchObject({ status: "success", connection: { apiKey: "sk-platform" } });
+  });
+
+  it("refuses to change or delete a managed connection", async () => {
+    const { service } = setup();
+    await expect(service.updateById(ctx, "managed", { name: "Mine" })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.deleteById(ctx, "managed")).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("never sends a managed connection's config out", () => {
+    const { service } = setup();
+    expect(service.mask(ctx, byId.managed as LlmConnection).config).toEqual({});
   });
 });
 

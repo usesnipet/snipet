@@ -1,0 +1,40 @@
+DRAFT: PROVISIONAL TEXT, NOT YET REVIEWED BY COUNSEL. Replace before the first
+commercial release. Bracketed fields are placeholders.
+
+Snipet Enterprise Edition (EE) License
+
+Copyright (c) 2026 [Licensor name]
+
+This license covers every file under a directory named "ee" in this
+repository ("the Software"). Everything else in the repository is licensed
+under the Apache License, Version 2.0, as stated in the LICENSE file at the
+root of the repository.
+
+1. Development and testing. You may copy, modify and run the Software, free
+   of charge, to develop and test it, and to contribute changes back to the
+   Licensor.
+
+2. Production. You may run the Software in production, or offer it to third
+   parties as a hosted service, only under a valid subscription or license
+   key agreement with the Licensor ("a Subscription"), and only within the
+   scope of that Subscription.
+
+3. License keys. You may not remove, disable or circumvent the license key
+   check of the Software, nor change it so that features a Subscription
+   limits become available without one.
+
+4. Redistribution. You may not sell, sublicense or redistribute the
+   Software, modified or not, except as part of an unmodified copy of this
+   repository.
+
+5. Contributions. By contributing changes to the Software you assign to the
+   Licensor, or grant it a perpetual, irrevocable license to use, every
+   right in those changes, under [the Contributor License Agreement].
+
+6. Third-party components. Third-party components keep their own licenses.
+
+7. No warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+   KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE LICENSOR BE LIABLE FOR ANY
+   CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+8. Termination. Any breach of this license ends your rights under it.

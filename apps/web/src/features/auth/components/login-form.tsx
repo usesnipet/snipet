@@ -29,7 +29,7 @@ export function LoginForm({ login }: { login: ReturnType<typeof useLogin> }) {
     <Form {...form}>
       <form onSubmit={onSubmit}>
         <FieldGroup>
-          <FormInput name="username" label="Username" autoComplete="username" autoFocus />
+          <FormInput name="username" label="Username or email" autoComplete="username" autoFocus />
           <FormInput name="password" label="Password" type="password" autoComplete="current-password" />
         </FieldGroup>
         <Button type="submit" className="mt-6 h-10 w-full text-sm" disabled={login.isPending}>

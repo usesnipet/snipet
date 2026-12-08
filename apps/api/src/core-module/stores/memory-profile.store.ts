@@ -47,7 +47,7 @@ export class DatabaseMemoryProfileStore extends BaseService<AppContext> implemen
       await profiles
         .createQueryBuilder()
         .insert()
-        .values({ ...owner, content: "" })
+        .values({ ...owner, tenantId: ctx.tenantId, content: "" })
         .orIgnore()
         .execute();
       const row = await profiles.findOneOrFail({

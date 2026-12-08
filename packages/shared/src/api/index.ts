@@ -11,5 +11,7 @@ export * from "./pagination.js";
 export * from "./plugin.js";
 export * from "./settings.js";
 export * from "./system.js";
+export * from "./tenant.js";
 export * from "./user.js";
 export * from "./usage.js";
+export * from "./quota.js";

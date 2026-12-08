@@ -7,8 +7,8 @@ import type {
   AgentPluginConnection as AgentPluginConnectionContract,
 } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
-import { fromStorageUrl, toStorageUrl } from "#src/infra/storage/utils.js";
-import { BaseEntity } from "@snipet/server-common";
+import { storagePathTransformer } from "#src/infra/storage/utils.js";
+import { TenantColumn, TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import {
   AfterLoad,
   Column,
@@ -19,21 +19,14 @@ import {
   PrimaryColumn,
   PrimaryGeneratedColumn,
   Unique,
-  ValueTransformer,
 } from "typeorm";
 
 import { KnowledgeBase } from "../knowledge/base/knowledge-base.entity.js";
 import { LlmConnection } from "../llm-connection/llm-connection.entity.js";
 import { PluginConnection } from "../plugin-connection/plugin-connection.entity.js";
 
-/** Column holding a file path: reads as the public URL, writes back as the path. */
-export const storagePathTransformer: ValueTransformer = {
-  from: (path: string | null) => path && toStorageUrl(path),
-  to: (url: string | null | undefined) => url && fromStorageUrl(url),
-};
-
 @Entity("agents")
-export class Agent extends BaseEntity implements AgentContract {
+export class Agent extends TenantEntity implements AgentContract {
   @Column({ length: 255 })
   name: string;
 
@@ -76,6 +69,9 @@ export class Agent extends BaseEntity implements AgentContract {
 
 @Entity("agent_llms")
 export class AgentLLM implements AgentLLMContract {
+  @TenantColumn()
+  tenantId: string;
+
   @PrimaryGeneratedColumn("uuid")
   id: string;
 
@@ -104,7 +100,7 @@ export class AgentLLM implements AgentLLMContract {
 
 @Entity("agent_plugin_connections")
 @Unique(["agentId", "pluginConnectionId"])
-export class AgentPluginConnection extends BaseEntity implements AgentPluginConnectionContract {
+export class AgentPluginConnection extends TenantEntity implements AgentPluginConnectionContract {
   @Column({ type: "uuid" })
   agentId: string;
 
@@ -137,6 +133,9 @@ export class AgentPluginConnection extends BaseEntity implements AgentPluginConn
 /** Deleting the agent or the knowledge base removes the link. */
 @Entity("agent_knowledge_bases")
 export class AgentKnowledgeBase implements AgentKnowledgeBaseContract {
+  @TenantColumn()
+  tenantId: string;
+
   @PrimaryColumn({ type: "uuid" })
   agentId: string;
 

@@ -5,8 +5,11 @@ import { AUTH } from "../guards/strategies/auth-strategy.js";
 import type { Role } from "@snipet/shared";
 import type { AuthStrategy } from "../guards/strategies/auth-strategy.js";
 
-/** `Authorization: Bearer <access token>`, optionally limited to these roles. */
-export const UserAuth = (...roles: Role[]): AuthStrategy => ({ type: "user", roles });
+/** `Authorization: Bearer <access token>`, optionally with at least `minRole`: higher roles pass too. */
+export const UserAuth = (minRole?: Role): AuthStrategy => ({ type: "user", minRole });
+
+/** A signed-in user, in a tenant or not yet: for onboarding routes (create or join a tenant, pick one). */
+export const AccountAuth = (): AuthStrategy => ({ type: "user", anyTenant: true });
 
 /** `X-API-Key: <key>`. */
 export const ApiKeyAuth = (): AuthStrategy => ({ type: "apiKey" });

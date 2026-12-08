@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { LayeredCache } from "#src/infra/cache/layered-cache.service.js";
@@ -12,7 +13,7 @@ import { JwtService } from "@nestjs/jwt";
 import { CrudService } from "@snipet/server-common";
 import { anonymousHasOrigins } from "@snipet/shared";
 import { createHmac, randomUUID } from "node:crypto";
-import { EntityManager } from "typeorm";
+import { DeepPartial, EntityManager } from "typeorm";
 
 import { App } from "./app.entity.js";
 
@@ -50,8 +51,14 @@ export class AppService extends CrudService<App, AppContext> {
     manager: EntityManager,
     private readonly jwt: JwtService,
     private readonly cache: LayeredCache,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager, App);
+  }
+
+  override async create(ctx: AppContext, dto: DeepPartial<App>): Promise<App> {
+    await this.quotaService.check(ctx, "apps");
+    return super.create(ctx, dto);
   }
 
   /** The app's allowedOrigins, cached: checked on every browser request with an app token. */
@@ -95,7 +102,8 @@ export class AppService extends CrudService<App, AppContext> {
    * Any other app is a 404, so private apps can't be probed.
    */
   async findPublic(ctx: AppContext, id: string, origin: string | undefined): Promise<App> {
-    const app = await this.repository(ctx).findOneBy({ id, allowAnonymous: true });
+    // Unscoped: a public request has no tenant; the app is what tells it.
+    const app = await this.repository(ctx.unscoped()).findOneBy({ id, allowAnonymous: true });
     if (!app) throw new NotFoundException("App not found");
     if (!origin || !app.allowedOrigins.includes(origin)) throw new ForbiddenException("origin not allowed");
     return app;
@@ -141,7 +149,7 @@ export class AppService extends CrudService<App, AppContext> {
     { sub, user, app }: { sub: string; user: AppTokenPayload["user"]; app: App },
     expiresInSeconds: number,
   ): Promise<AppTokenResponse> {
-    const payload: AppTokenPayload = { sub, user, app: { id: app.id, name: app.name } };
+    const payload: AppTokenPayload = { sub, user, app: { id: app.id, name: app.name }, tid: app.tenantId };
     const token = await this.jwt.signAsync(payload, {
       secret: APP_TOKEN_SECRET,
       audience: APP_TOKEN_AUDIENCE,

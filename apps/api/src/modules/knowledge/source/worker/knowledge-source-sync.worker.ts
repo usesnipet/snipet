@@ -2,12 +2,14 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { poll } from "#src/common/worker/poll.js";
 import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
 import { env } from "#src/env.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { BaseService } from "@snipet/server-common";
-import { KnowledgeDocumentStatus, KnowledgeSourceStatus } from "@snipet/shared";
-import { EntityManager, In } from "typeorm";
+import { KnowledgeDocumentStatus, KnowledgeSourceStatus, PLAN_LIMITS } from "@snipet/shared";
+import { EntityManager, In, Not } from "typeorm";
 
+import { KnowledgeDocument } from "../../document/knowledge-document.entity.js";
 import { KnowledgeSource } from "../knowledge-source.entity.js";
 
 import type { SourceItem } from "#src/core/knowledge/source.driver.js";
@@ -16,9 +18,6 @@ import type { QueryDeepPartialEntity } from "typeorm";
 
 /** Longest sync error kept on a source. */
 const MAX_ERROR_LENGTH = 1000;
-
-/** How long after its last sync a source is synced again unasked. */
-const RESYNC_AFTER_MS = 6 * 60 * 60_000; // 6 hours
 
 /** Thrown between pages once the worker is stopping. */
 class SyncInterrupted extends Error {}
@@ -42,12 +41,14 @@ export class KnowledgeSourceSyncWorker
     manager: EntityManager,
     private readonly knowledgeSourceDriverRegistry: KnowledgeSourceDriverRegistry,
     private readonly knowledgeSourceManifestRegistry: KnowledgeSourceManifestRegistry,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager);
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    const ctx = AppContext.create("worker:knowledge-sync");
+    // Claims sources of every tenant, then syncs each in its own tenant.
+    const ctx = AppContext.create("worker:knowledge-sync").unscoped();
     await this.failInterrupted(ctx);
     this.loops = Array.from({ length: env.KNOWLEDGE_SYNC_CONCURRENCY }, () =>
       poll(
@@ -64,20 +65,35 @@ export class KnowledgeSourceSyncWorker
     await Promise.all(this.loops);
   }
 
-  /** Daily: synced and failed sources whose last sync is older than RESYNC_AFTER_MS go pending. */
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  /** Hourly: synced and failed sources whose last sync is older than their tenant plan's resyncHours go pending. */
+  @Cron(CronExpression.EVERY_HOUR)
   async scheduleDue(): Promise<void> {
-    await this.repositoryOf(undefined, KnowledgeSource)
+    await this.markDue().catch((error: unknown) =>
+      this.logger.error(`knowledge sync scheduling failed: ${String(error)}`),
+    );
+  }
+
+  // ponytail: a plan lookup and an update per tenant with due sources; group tenants by plan in one query when they are many.
+  private async markDue(): Promise<void> {
+    const ctx = AppContext.create("cron:knowledge-due").unscoped();
+    const soonestHours = Math.min(...Object.values(PLAN_LIMITS).map((limits) => limits.resyncHours));
+    const tenants = await this.due(ctx, soonestHours)
+      .select('DISTINCT "tenantId"', "tenantId")
+      .getRawMany<{ tenantId: string }>();
+    for (const { tenantId } of tenants) {
+      const tenantCtx = ctx.withTenant(tenantId);
+      const { resyncHours } = await this.quotaService.limitsOf(tenantCtx);
+      await this.due(tenantCtx, resyncHours).update().set({ status: KnowledgeSourceStatus.PENDING }).execute();
+    }
+  }
+
+  /** The enabled, synced or failed sources last synced more than `hours` ago, scoped by the context. */
+  private due(ctx: AppContext, hours: number) {
+    return this.repositoryOf(ctx, KnowledgeSource)
       .createQueryBuilder()
-      .update()
-      .set({ status: KnowledgeSourceStatus.PENDING })
       .where("enabled")
       .andWhere({ status: In([KnowledgeSourceStatus.SYNCED, KnowledgeSourceStatus.FAILED]) })
-      .andWhere(`("lastSyncedAt" IS NULL OR "lastSyncedAt" < now() - make_interval(secs => :seconds))`, {
-        seconds: RESYNC_AFTER_MS / 1000,
-      })
-      .execute()
-      .catch((error: unknown) => this.logger.error(`knowledge sync scheduling failed: ${String(error)}`));
+      .andWhere(`("lastSyncedAt" IS NULL OR "lastSyncedAt" < now() - make_interval(hours => :hours))`, { hours });
   }
 
   // ponytail: assumes one worker; with several, this fails syncs another one is running. Needs a heartbeat lease then.
@@ -94,7 +110,7 @@ export class KnowledgeSourceSyncWorker
   async syncNext(ctx: AppContext): Promise<boolean> {
     const source = await this.claim(ctx);
     if (!source) return false;
-    await this.sync(ctx, source);
+    await this.sync(ctx.withTenant(source.tenantId), source);
     return true;
   }
 
@@ -170,10 +186,33 @@ export class KnowledgeSourceSyncWorker
     do {
       if (this.stopping.signal.aborted) throw new SyncInterrupted();
       const page = await driver.list(options, cursor);
-      await this.transaction(ctx, (ctx) => this.apply(ctx, source, page.items, listedAt));
+      const items = await this.withinQuota(ctx, source, page.items);
+      await this.transaction(ctx, (ctx) => this.apply(ctx, source, items, listedAt));
+      if (items.length < page.items.length) await this.quotaService.check(ctx, "knowledgeDocuments");
       cursor = page.cursor;
     } while (cursor);
     await this.deleteUnlisted(ctx, source, listedAt);
+  }
+
+  /**
+   * The page's items the plan has room for: those the source already has, and
+   * as many new ones as fit. When some are left out, listAll then fails the
+   * sync with the plan's error, keeping what fit and deleting nothing.
+   */
+  private async withinQuota(ctx: AppContext, source: KnowledgeSource, items: SourceItem[]): Promise<SourceItem[]> {
+    const room = await this.quotaService.remaining(ctx, "knowledgeDocuments");
+    if (room === null || !items.length) return items;
+    const known = await this.repositoryOf(ctx, KnowledgeDocument).find({
+      select: { externalId: true },
+      where: {
+        sourceId: source.id,
+        externalId: In(items.map((item) => item.externalId)),
+        status: Not(KnowledgeDocumentStatus.DELETED),
+      },
+    });
+    const knownIds = new Set(known.map((document) => document.externalId));
+    let left = room;
+    return items.filter((item) => knownIds.has(item.externalId) || left-- > 0);
   }
 
   /**

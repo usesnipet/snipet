@@ -5,10 +5,10 @@ import { toast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/query-client";
 import { ROUTES } from "@/routes";
 
-import { authService } from "@snipet/client";
+import { ApiError, authService } from "@snipet/client";
 import { useAuthStore } from "./store";
 
-import type { AuthResponse, ChangeOwnPassword, Login, User } from "@snipet/shared";
+import type { AuthResponse, ChangeOwnPassword, Login, TenantMember, User } from "@snipet/shared";
 import type { ServicePutOptions } from "@snipet/client";
 import type { RoutePath } from "@/routes";
 import type { UseMutationResult } from "@tanstack/react-query";
@@ -20,19 +20,18 @@ export const useLogin = (): UseMutationResult<AuthResponse, Error, Login> => {
   return useMutation({
     mutationFn: (data) => authService.login(data),
     onSuccess: (result) => {
-      setSession({
-        accessToken: result.accessToken,
-        accessTokenExpiresAt: result.expiresAt.toISOString(),
-        refreshToken: result.refreshToken,
-        user: result.user,
-      });
+      setSession(result);
       const params = new URLSearchParams(window.location.search);
       const redirect = params.get("redirect");
       // Crossfades into the app where the browser supports view transitions; a plain cut elsewhere.
       navigate((redirect || ROUTES.chat) as RoutePath, { replace: true, viewTransition: true });
     },
-    onError: () => {
-      toast({ title: "Invalid username or password", variant: "destructive" });
+    onError: (error) => {
+      const unverified = ApiError.is(error) && error.message === "email not verified";
+      toast({
+        title: unverified ? "Verify your email first, with the link we sent you" : "Invalid username or password",
+        variant: "destructive",
+      });
     },
   });
 };
@@ -74,5 +73,8 @@ export const useChangePassword = (
 };
 
 export const useCurrentUser = (): User | null => useAuthStore((s) => s.user);
+
+/** The signed-in user's membership of the session's tenant, which holds their role. */
+export const useCurrentMember = (): TenantMember | null => useAuthStore((s) => s.member);
 
 export const useIsAuthenticated = (): boolean => useAuthStore((s) => !!s.accessToken);

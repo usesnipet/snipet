@@ -1,5 +1,5 @@
 import type { AgentSession as AgentSessionContract } from "@snipet/shared";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
 import { Agent } from "../agent/agent.entity.js";
@@ -10,7 +10,7 @@ import { User } from "../user/user.entity.js";
 @Index(["appId", "externalUserId"])
 @Check("CHK_agent_sessions_owner", `("userId" IS NULL) <> ("appId" IS NULL)`)
 @Check("CHK_agent_sessions_external_user", `"externalUserId" IS NULL OR "appId" IS NOT NULL`)
-export class AgentSession extends BaseEntity implements AgentSessionContract {
+export class AgentSession extends TenantEntity implements AgentSessionContract {
   @Index()
   @Column({ type: "uuid" })
   agentId: string;

@@ -9,7 +9,7 @@ import type { AppContext } from "#src/common/context/app-context.js";
 import type { UsageReportParams, UsageRunsParams } from "@snipet/shared";
 
 /** Usage of every agent, so admin only. */
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("usage")
 export class UsageController {
   constructor(private readonly usageService: UsageService) {}

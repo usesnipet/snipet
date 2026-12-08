@@ -1,3 +1,4 @@
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import {
   BadRequestException,
@@ -30,12 +31,14 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     private readonly sessionService: AgentSessionService,
     private readonly runner: AgentRunner,
     private readonly runEvents: RunEvents,
+    private readonly quotaService: QuotaService,
   ) {
     super(manager);
   }
 
   async onApplicationBootstrap() {
-    const ctx = AppContext.create("bootstrap:agent-runs");
+    // Every tenant's runs: a restart interrupted all of them.
+    const ctx = AppContext.create("bootstrap:agent-runs").unscoped();
     await this.repositoryOf(ctx, AgentRun).update(
       { status: AgentRunStatus.RUNNING },
       { status: AgentRunStatus.FAILED, error: "interrupted by a server restart", finishedAt: new Date() },
@@ -71,6 +74,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
   async start(ctx: AppContext, { agentId, sessionId, input }: StartAgentRun): Promise<AgentRun> {
     const agent = await this.agents.findById(ctx, agentId);
     if (!agent.enabled) throw new BadRequestException("agent is disabled");
+    await this.quotaService.check(ctx, "runsPerMonth");
 
     if (sessionId) {
       const session = await this.sessionService.findById(ctx, sessionId);

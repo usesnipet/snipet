@@ -12,24 +12,23 @@ import {
 import { Form } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useGetSystemInfo, useUpdateMember } from "@snipet/client";
+import { updateTenantMemberSchema } from "@snipet/shared";
 import { useId } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { useUpdateUser } from "@snipet/client";
-import { updateUserSchema } from "@snipet/shared";
-
 import { RoleSelect } from "./role-select";
 
-import type { UpdateUser, User } from "@snipet/shared";
+import type { AssignableRole, TenantMember, UpdateTenantMember } from "@snipet/shared";
 import type { DialogInstanceProps } from "@/lib/dialog";
 
 type UpdateUserDialogProps = DialogInstanceProps<{
-  user: User;
+  member: TenantMember;
 }>;
 
 /** Update form schema: a blank password keeps the current one, so it skips the min-length check. */
-const updateUserFormSchema = updateUserSchema.extend({
+const updateUserFormSchema = updateTenantMemberSchema.extend({
   password: z
     .string()
     .max(255)
@@ -38,24 +37,29 @@ const updateUserFormSchema = updateUserSchema.extend({
 });
 type UpdateUserForm = z.infer<typeof updateUserFormSchema>;
 
-export function UpdateUserDialog({ user, close }: UpdateUserDialogProps) {
+export function UpdateUserDialog({ member, close }: UpdateUserDialogProps) {
+  const user = member.user!;
   const formId = `update-user-${useId()}`;
   const form = useForm<UpdateUserForm>({
     resolver: zodResolver(updateUserFormSchema),
     defaultValues: {
       name: user.name,
       password: "",
-      role: user.role,
+      // The root's row has no edit action, so the member here never is the root.
+      role: member.role as AssignableRole,
     },
   });
 
-  const { mutateAsync, isPending } = useUpdateUser();
+  const { mutateAsync, isPending } = useUpdateMember();
+  // Multi-tenant, accounts are their owners': an admin changes only the role.
+  const info = useGetSystemInfo();
+  const rolesOnly = info.data?.multiTenant ?? false;
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const data: UpdateUser = { name: values.name, role: values.role };
-    if (values.password) data.password = values.password;
+    const data: UpdateTenantMember = rolesOnly ? { role: values.role } : { name: values.name, role: values.role };
+    if (values.password && !rolesOnly) data.password = values.password;
 
-    await mutateAsync({ id: user.id, data });
+    await mutateAsync({ id: member.id, data });
     close();
   });
 
@@ -70,14 +74,18 @@ export function UpdateUserDialog({ user, close }: UpdateUserDialogProps) {
       <DialogBody>
         <Form {...form}>
           <form id={formId} onSubmit={onSubmit} className="space-y-4">
-            <FormInput name="name" label="Name" />
-            <FormInput
-              name="password"
-              label="Password"
-              type="password"
-              placeholder="Leave blank to keep current password"
-              description="Leave blank to keep the current password."
-            />
+            {!rolesOnly && (
+              <>
+                <FormInput name="name" label="Name" />
+                <FormInput
+                  name="password"
+                  label="Password"
+                  type="password"
+                  placeholder="Leave blank to keep current password"
+                  description="Leave blank to keep the current password."
+                />
+              </>
+            )}
             <RoleSelect name="role" />
           </form>
         </Form>

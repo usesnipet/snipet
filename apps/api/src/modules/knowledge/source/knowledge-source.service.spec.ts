@@ -1,3 +1,5 @@
+import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
 import { S3SourceDriver } from "#src/drivers/knowledge-source/providers/s3/s3.source.js";
@@ -57,13 +59,20 @@ function setup(row: object | null = knowledgeBase) {
     vectorStore,
     llmConnectionService,
     storage,
-    knowledgeBaseService: new KnowledgeBaseService(manager, store, llmConnectionService as never, storage as never),
+    knowledgeBaseService: new KnowledgeBaseService(
+      manager,
+      store,
+      llmConnectionService as never,
+      storage as never,
+      new QuotaService({} as never, new QuotaPolicy()),
+    ),
     knowledgeSourceService: new KnowledgeSourceService(
       manager,
       manifestRegistry,
       driverRegistry,
       store,
       storage as never,
+      new QuotaService({} as never, new QuotaPolicy()),
     ),
   };
 }
@@ -296,6 +305,7 @@ describe("KnowledgeDocumentService.retryFailed", () => {
     const service = new KnowledgeDocumentService(
       { getRepository: () => repo, dataSource: { getMetadata: () => ({ name: "X" }) } } as unknown as EntityManager,
       {} as never,
+      new QuotaService({} as never, new QuotaPolicy()),
     );
     expect(await service.retryFailed(ctx, "kb1")).toBe(1);
     await service.retryFailed(ctx, "kb1", "d1");

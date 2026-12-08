@@ -11,7 +11,7 @@ import { AppService } from "./app.service.js";
 import type { z } from "zod";
 import type { AppContext } from "#src/common/context/app-context.js";
 
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("apps")
 export class AppController extends CrudController<App>({
   create: createAppSchema,

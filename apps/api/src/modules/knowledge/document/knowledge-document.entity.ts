@@ -1,5 +1,5 @@
 import type { KnowledgeDocument as KnowledgeDocumentContract } from "@snipet/shared";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
@@ -10,7 +10,7 @@ import { KnowledgeSource } from "../source/knowledge-source.entity.js";
 @Entity("knowledge_documents")
 @Index(["sourceId", "externalId"], { unique: true })
 @Index(["status", "updatedAt"])
-export class KnowledgeDocument extends BaseEntity implements KnowledgeDocumentContract {
+export class KnowledgeDocument extends TenantEntity implements KnowledgeDocumentContract {
   /** Copied from the source, so a base's documents are listed without a join. */
   @Index()
   @Column({ type: "uuid" })

@@ -5,7 +5,7 @@ import { JwtService } from "@nestjs/jwt";
 import { Role } from "@snipet/shared";
 
 import { AppContext } from "../context/app-context.js";
-import { ApiKeyAuth, AppTokenAuth, Private, Public, UserAuth } from "../decorators/auth.decorator.js";
+import { AccountAuth, ApiKeyAuth, AppTokenAuth, Private, Public, UserAuth } from "../decorators/auth.decorator.js";
 
 import { AuthGuard } from "./auth.guard.js";
 import { ApiKeyStrategy } from "./strategies/api-key.strategy.js";
@@ -50,7 +50,9 @@ function run(
   return guard.canActivate(ctx).then(() => request.ctx.auth);
 }
 
-const bearer = (role: Role) => ({ authorization: `Bearer ${jwt.sign({ sub: "u-1", role })}` });
+const bearer = (role: Role) => ({ authorization: `Bearer ${jwt.sign({ sub: "u-1", tid: "t-1", role })}` });
+/** A session outside any tenant, as before onboarding. */
+const tenantless = { authorization: `Bearer ${jwt.sign({ sub: "u-1" })}` };
 const appToken = {
   authorization: `Bearer ${jwt.sign(
     { sub: "end-user", user: {}, app: { id: "app-1", name: "Shop" } },
@@ -70,15 +72,27 @@ describe("AuthGuard", () => {
   it("accepts a user with an allowed role", async () => {
     await expect(run({ cls: Private(UserAuth(Role.Admin)) }, bearer(Role.Admin))).resolves.toEqual({
       type: "user",
-      user: { id: "u-1", role: Role.Admin, name: null },
+      user: { id: "u-1", tenantId: "t-1", role: Role.Admin, name: null },
     });
   });
 
-  it("rejects a user without an allowed role", async () => {
-    const roles = Object.values(Role).filter((r) => r !== Role.Admin);
-    await expect(run({ cls: Private(UserAuth(Role.Admin)) }, bearer(roles[0]))).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+  it("rejects a session outside any tenant on tenant routes", async () => {
+    await expect(run({ cls: Private(UserAuth()) }, tenantless)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("accepts a session outside any tenant on account routes", async () => {
+    await expect(run({ cls: Private(AccountAuth()) }, tenantless)).resolves.toEqual({
+      type: "user",
+      user: { id: "u-1", tenantId: null, role: null, name: null },
+    });
+  });
+
+  it("accepts roles above the minimum and rejects those below", async () => {
+    const route = { cls: Private(UserAuth(Role.Maintainer)) };
+    for (const role of [Role.Maintainer, Role.Admin, Role.Root]) {
+      await expect(run(route, bearer(role))).resolves.toMatchObject({ user: { role } });
+    }
+    await expect(run(route, bearer(Role.User))).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it("accepts an API key when the route allows it", async () => {

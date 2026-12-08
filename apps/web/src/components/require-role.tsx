@@ -1,12 +1,14 @@
-import { useCurrentUser } from "@/features/auth/hooks";
+import { useCurrentMember } from "@/features/auth/hooks";
 import { ROUTES } from "@/routes";
-import { hasRole, Role } from "@snipet/shared";
+import { hasRole } from "@snipet/shared";
 import { Navigate, Outlet } from "react-router";
 
-export function RequireRole({ role }: { role: Role | Role[] }) {
-  const user = useCurrentUser();
-  const roles = Array.isArray(role) ? role : [role];
+import type { Role } from "@snipet/shared";
 
-  if (!hasRole(user?.role, roles)) return <Navigate to={ROUTES.chat} replace />;
+/** Renders the nested routes for members with at least `role`; higher roles pass too. */
+export function RequireRole({ role }: { role: Role }) {
+  const member = useCurrentMember();
+
+  if (!hasRole(member?.role, role)) return <Navigate to={ROUTES.chat} replace />;
   return <Outlet />;
 }

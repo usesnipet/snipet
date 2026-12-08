@@ -34,7 +34,8 @@ export class AppTokenStrategy implements AuthStrategyHandler<"appToken"> {
     const origin = request.headers.origin;
     if (origin) {
       // Caught outside the cache, so a failed lookup (deleted app, DB down) is never cached.
-      const allowed = await this.apps.findAllowedOrigins(ctx, payload.app.id).catch(() => null);
+      // Unscoped: the request has no tenant until this strategy accepts the token.
+      const allowed = await this.apps.findAllowedOrigins(ctx.unscoped(), payload.app.id).catch(() => null);
       if (!allowed) throw new UnauthorizedException("app no longer exists");
       if (allowed.length && !allowed.includes(origin)) throw new ForbiddenException("origin not allowed");
     }

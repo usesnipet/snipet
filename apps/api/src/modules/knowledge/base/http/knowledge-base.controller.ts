@@ -15,7 +15,7 @@ import { KnowledgeSearchService } from "../knowledge-search.service.js";
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { SearchKnowledge } from "@snipet/shared";
 
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("knowledge-bases")
 export class KnowledgeBaseController extends CrudController<KnowledgeBase, AppContext>({
   create: createKnowledgeBaseSchema,

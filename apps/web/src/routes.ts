@@ -1,5 +1,13 @@
 export const ROUTES = {
   login: "/login",
+  signup: "/signup",
+  verifyEmail: "/verify-email",
+  invite: "/invite",
+  forgotPassword: "/forgot-password",
+  resetPassword: "/reset-password",
+  welcome: "/welcome",
+  workspaces: "/workspaces",
+  workspace: "/workspaces/{tenantId}",
   chat: "/",
   chatSession: "/{sessionId}",
   agents: "/admin/agents",

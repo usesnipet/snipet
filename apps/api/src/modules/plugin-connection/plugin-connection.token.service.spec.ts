@@ -1,3 +1,4 @@
+import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-entity.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { pluginManifestSchema } from "@snipet/shared/core";
 import { createServer } from "node:http";
@@ -36,7 +37,7 @@ beforeAll(async () => {
 
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 
-const ctx = AppContext.create("test");
+const ctx = AppContext.create("test").withTenant(DEFAULT_TENANT_ID);
 const stale = (extra: Partial<PluginConnectionCredentials> = {}): PluginConnectionCredentials => ({
   accessToken: "old",
   refreshToken: "rt",
@@ -65,7 +66,12 @@ function setup(credentials: PluginConnectionCredentials | null, pluginKey = "goo
   const row = { id: "c1", pluginKey, config: {}, credentials, lastSyncedError: null as string | null };
   const repository = {
     createQueryBuilder: () => {
-      const query = { setLock: () => query, where: () => query, getOne: () => Promise.resolve({ ...row }) };
+      const query = {
+        setLock: () => query,
+        where: () => query,
+        andWhere: () => query,
+        getOne: () => Promise.resolve({ ...row }),
+      };
       return query;
     },
     update: (_id: string, fields: Partial<typeof row>) => {

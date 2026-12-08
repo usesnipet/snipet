@@ -72,7 +72,9 @@ export class PluginConnectionOAuthService {
 
     if (callback.error !== undefined) return back({ oauth: "error", reason: errorCode(callback.error) });
     try {
-      const conn = await this.pluginConnectionService.findById(ctx, connectionId);
+      // Public: the sealed state names the connection, and the connection names the tenant.
+      const conn = await this.pluginConnectionService.findById(ctx.unscoped(), connectionId);
+      ctx = ctx.withTenant(conn.tenantId);
       // The client the code was issued to: the one registered on authorize, if any.
       const { provider, client } = discovered ?? (await this.oauthOf(ctx, conn));
       const tokens = await exchangeCode(provider, client, {

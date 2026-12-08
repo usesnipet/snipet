@@ -1,6 +1,8 @@
 import type { UsageRecord as UsageRecordContract } from "@snipet/shared";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 
+import { TenantColumn } from "#src/common/tenant/tenant-entity.js";
+
 import type { ValueTransformer } from "typeorm";
 
 /** pg returns numeric as a string, to keep its precision; prices fit a number. */
@@ -13,6 +15,9 @@ const numericTransformer: ValueTransformer = {
 @Entity("usage_records")
 @Index(["agentId", "createdAt"])
 export class UsageRecord implements UsageRecordContract {
+  @TenantColumn()
+  tenantId: string;
+
   @PrimaryGeneratedColumn()
   id: number;
 

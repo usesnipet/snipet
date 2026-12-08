@@ -1,13 +1,7 @@
 import http from "../http";
-import {
-  authResponseSchema,
-  changeOwnPasswordSchema,
-  loginSchema,
-  refreshTokenSchema,
-  userSchema,
-} from "@snipet/shared";
+import { authResponseSchema, changeOwnPasswordSchema, loginSchema, meSchema, refreshTokenSchema } from "@snipet/shared";
 
-import type { AuthResponse, ChangeOwnPassword, Login, RefreshToken, User } from "@snipet/shared";
+import type { AuthResponse, ChangeOwnPassword, Login, Me, RefreshToken } from "@snipet/shared";
 import type { ServiceGetOptions, ServicePostOptions, ServicePutOptions } from "../http";
 
 const AUTH_URL = "/api/auth";
@@ -39,10 +33,11 @@ const logout = async (body: RefreshToken, opts: ServicePostOptions<RefreshToken,
     ...opts,
   });
 
-const me = async (opts: ServiceGetOptions<User> = {}): Promise<User> =>
+/** The user and their membership of the session's tenant. */
+const me = async (opts: ServiceGetOptions<Me> = {}): Promise<Me> =>
   http.get({
     url: `${AUTH_URL}/me`,
-    schemas: { response: userSchema },
+    schemas: { response: meSchema },
     ...opts,
   });
 

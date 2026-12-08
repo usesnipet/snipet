@@ -1,10 +1,9 @@
 import { Module } from "@nestjs/common";
 
-import { UserController } from "./user.controller.js";
 import { UserService } from "./user.service.js";
 
+/** Users are global, so there are no routes here: admins manage them as tenant members, users themselves through /auth/me. */
 @Module({
-  controllers: [UserController],
   providers: [UserService],
   exports: [UserService],
 })

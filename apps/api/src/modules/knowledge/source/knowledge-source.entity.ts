@@ -1,13 +1,13 @@
 import type { JsonObject, KnowledgeSource as KnowledgeSourceContract } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { KnowledgeSourceStatus } from "@snipet/shared";
 import { Column, Entity, JoinColumn, ManyToOne } from "typeorm";
 
 import { KnowledgeBase } from "../base/knowledge-base.entity.js";
 
 @Entity("knowledge_sources")
-export class KnowledgeSource extends BaseEntity implements KnowledgeSourceContract {
+export class KnowledgeSource extends TenantEntity implements KnowledgeSourceContract {
   @Column({ type: "uuid" })
   knowledgeBaseId: string;
 

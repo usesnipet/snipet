@@ -1,4 +1,4 @@
-import { BaseEntity } from "@snipet/server-common";
+import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
 import { Agent } from "../agent/agent.entity.js";
@@ -19,7 +19,7 @@ import { User } from "../user/user.entity.js";
 @Index("UQ_memory_profiles_agent", ["agentId"], { unique: true, where: `"userId" IS NULL AND "appId" IS NULL` })
 @Index("UQ_memory_profiles_user", ["agentId", "userId"], { unique: true })
 @Index("UQ_memory_profiles_app_user", ["agentId", "appId", "externalUserId"], { unique: true })
-export class MemoryProfile extends BaseEntity {
+export class MemoryProfile extends TenantEntity {
   @Column({ type: "uuid" })
   agentId: string;
 

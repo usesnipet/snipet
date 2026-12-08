@@ -35,7 +35,7 @@ Snipet is one server plus a Postgres database. Pick how you want to run it.
 
 ## Sign in
 
-On first boot Snipet creates an admin from `ROOT_USERNAME` (`admin` by default) and `ROOT_PASSWORD`. Without a password set, a random one is generated and printed once in the server logs. Add more people in [**Users**](/docs/concepts/users/).
+On first boot Snipet creates an admin from `ROOT_USERNAME` and `ROOT_PASSWORD`. Both are required while there are no users: without them the server refuses to start. Add more people in [**Users**](/docs/concepts/users/).
 
 ## Configuration
 
@@ -47,8 +47,8 @@ Set these as environment variables, or in a `.env` file at the repo root when ru
 | `DATABASE_URL` | local Postgres | Postgres connection string. |
 | `JWT_SECRET` | insecure default | Signs sign-in and app tokens. At least 32 characters. |
 | `ENCRYPTION_KEY` | insecure default | Encrypts model and plugin credentials: 32 bytes, base64. Changing it makes stored credentials unreadable. |
-| `ROOT_USERNAME` | `admin` | First admin's username, created when there are no users. |
-| `ROOT_PASSWORD` | random | First admin's password. Unset, a random one is printed once in the logs. |
+| `ROOT_USERNAME` | required on first boot | First admin's username, created when there are no users. |
+| `ROOT_PASSWORD` | required on first boot | First admin's password. |
 | `CORS_ORIGINS` | unset | Sites allowed to call the API from a browser, comma-separated, or `*` for any. Needed for the [chat widget](/docs/widget/). |
 | `PUBLIC_URL` | `http://localhost:$PORT` | URL the server is reached at, used in links to uploaded files. |
 | `TRUST_PROXY` | unset | Behind a reverse proxy, set it (`true`, or the number of proxies) so rate limits see the visitor's IP instead of the proxy's. |
