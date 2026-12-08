@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { roleSchema } from "../api/tenant.js";
+import { roleSchema, tenantSchema } from "../api/tenant.js";
 import { avatarInputSchema } from "../schemas/data-url.js";
 
 export const createTenantSchema = z.object({ name: z.string().trim().min(1, "Name is required").max(255) });
@@ -24,6 +24,10 @@ export const tenantInviteSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type TenantInvite = z.infer<typeof tenantInviteSchema>;
+
+/** An invite sent to the signed-in user's email, with the tenant it's for. */
+export const receivedInviteSchema = tenantInviteSchema.extend({ tenant: tenantSchema });
+export type ReceivedInvite = z.infer<typeof receivedInviteSchema>;
 
 /** What an invite token carries; readable without the key, so the page can show it before accepting. */
 export interface InvitePayload {

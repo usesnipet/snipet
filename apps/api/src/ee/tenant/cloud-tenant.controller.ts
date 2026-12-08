@@ -75,6 +75,24 @@ export class CloudTenantController {
     return this.cloudTenantService.invite(ctx, dto);
   }
 
+  /** Invites to the caller's email: shown in the app, so joining doesn't need the emailed link. */
+  @Get("invites/received")
+  listReceivedInvites(@Ctx() ctx: AppContext) {
+    return this.cloudTenantService.listReceivedInvites(ctx);
+  }
+
+  @Post("invites/received/:id/accept")
+  @HttpCode(200)
+  acceptReceivedInvite(@Ctx() ctx: AppContext, @Param("id", ParseUUIDPipe) id: string) {
+    return this.cloudTenantService.acceptReceivedInvite(ctx, id);
+  }
+
+  @Delete("invites/received/:id")
+  @HttpCode(204)
+  declineReceivedInvite(@Ctx() ctx: AppContext, @Param("id", ParseUUIDPipe) id: string) {
+    return this.cloudTenantService.declineReceivedInvite(ctx, id);
+  }
+
   @Post("invites/accept")
   @HttpCode(200)
   accept(@Ctx() ctx: AppContext, @Body(new ZodPipe(linkTokenSchema)) dto: LinkToken) {

@@ -13,7 +13,7 @@ import { KnowledgeBaseService } from "#src/modules/knowledge/base/knowledge-base
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { Role } from "@snipet/shared";
-import { EntityManager } from "typeorm";
+import { EntityManager, MoreThan } from "typeorm";
 
 import { MailService } from "#src/infra/mail/mail.service.js";
 
@@ -178,6 +178,40 @@ export class CloudTenantService extends BaseService<AppContext> {
 
     await this.transaction(ctx.withTenant(payload.tid), (ctx) => this.useInvite(ctx, payload.iid, user.id));
     return this.authService.signIn(ctx, user.id, payload.tid);
+  }
+
+  /** Invites sent to the caller's email by any tenant, still valid, with their tenants; newest first. */
+  async listReceivedInvites(ctx: AppContext): Promise<TenantInvite[]> {
+    const user = await this.userService.findById(ctx, ctx.user.id);
+    if (!user.email) return [];
+    return this.repositoryOf(ctx.unscoped(), TenantInvite).find({
+      where: { email: user.email.toLowerCase(), expiresAt: MoreThan(new Date()) },
+      relations: { tenant: true },
+      order: { createdAt: "DESC" },
+    });
+  }
+
+  /** Joins the tenant of an invite sent to the caller's email, as `accept` does from the emailed link. */
+  async acceptReceivedInvite(ctx: AppContext, id: string): Promise<AuthResponse> {
+    const invite = await this.findReceivedInvite(ctx, id);
+    await this.transaction(ctx.withTenant(invite.tenantId), (ctx) => this.useInvite(ctx, invite.id, ctx.user.id));
+    return this.authService.signIn(ctx, ctx.user.id, invite.tenantId);
+  }
+
+  /** Turns down an invite sent to the caller's email; its link stops working. */
+  async declineReceivedInvite(ctx: AppContext, id: string): Promise<void> {
+    const invite = await this.findReceivedInvite(ctx, id);
+    await this.repositoryOf(ctx.unscoped(), TenantInvite).delete(invite.id);
+  }
+
+  /** An invite for someone else's email is not found, so ids can't be probed. */
+  private async findReceivedInvite(ctx: AppContext, id: string): Promise<TenantInvite> {
+    const user = await this.userService.findById(ctx, ctx.user.id);
+    const invite = await this.repositoryOf(ctx.unscoped(), TenantInvite).findOneBy({ id });
+    if (!invite || !user.email || invite.email !== user.email.toLowerCase()) {
+      throw new NotFoundException("Invite not found");
+    }
+    return invite;
   }
 
   /** Refuses unless the caller is an admin of `tenantId`; a tenant they're not in is not found. */

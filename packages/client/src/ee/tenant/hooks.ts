@@ -3,7 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tenantService } from "./service";
 
 import type { AuthResponse, Tenant, TenantMember } from "@snipet/shared";
-import type { CreateTenant, InviteMember, LinkToken, TenantInvite, UpdateTenant } from "@snipet/shared/ee";
+import type {
+  CreateTenant,
+  InviteMember,
+  LinkToken,
+  ReceivedInvite,
+  TenantInvite,
+  UpdateTenant,
+} from "@snipet/shared/ee";
 import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions, ServicePutOptions } from "../../http";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
@@ -90,3 +97,30 @@ export const useAcceptInvite = (
     mutationFn: (data) => tenantService.acceptInvite(data, opts),
     meta: { errorMessage: "Couldn't accept the invite" },
   });
+
+export const receivedInvitesQueryKey = () => [BASE_QUERY_KEY, "invites", "received"] as const;
+export const useReceivedInvites = (
+  opts?: ServiceGetOptions<ReceivedInvite[]>,
+): UseQueryResult<ReceivedInvite[], Error> =>
+  useQuery({
+    queryKey: receivedInvitesQueryKey(),
+    queryFn: () => tenantService.listReceivedInvites(opts),
+  });
+
+/** Leaves the cache alone: the session returned is in another tenant, and entering it clears the cache. */
+export const useAcceptReceivedInvite = (
+  opts?: ServicePostOptions<void, AuthResponse>,
+): UseMutationResult<AuthResponse, Error, string> =>
+  useMutation({
+    mutationFn: (id) => tenantService.acceptReceivedInvite(id, opts),
+    meta: { errorMessage: "Couldn't join the workspace" },
+  });
+
+export const useDeclineReceivedInvite = (opts?: ServiceDeleteOptions<void>): UseMutationResult<void, Error, string> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => tenantService.declineReceivedInvite(id, opts),
+    meta: { successMessage: "Invite declined", errorMessage: "Couldn't decline the invite" },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: receivedInvitesQueryKey() }),
+  });
+};

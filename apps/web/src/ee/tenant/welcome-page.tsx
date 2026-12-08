@@ -13,6 +13,7 @@ import { useCreateTenant } from "@snipet/client/ee";
 import { createTenantSchema } from "@snipet/shared/ee";
 
 import { AuthShell } from "../account/auth-shell";
+import { ReceivedInvites } from "./received-invites";
 import { useEnterSession } from "./use-enter-session";
 
 import type { CreateTenant } from "@snipet/shared/ee";
@@ -32,8 +33,9 @@ export function WelcomePage() {
   return (
     <AuthShell
       title={`Welcome, ${user?.name ?? ""}`}
-      description="Create a workspace for your team. To join an existing one, open the invite a member sent you."
+      description="Create a workspace for your team, or join one that invited you."
     >
+      <ReceivedInvites className="mb-8" />
       <Form {...form}>
         <form onSubmit={form.handleSubmit((values) => create.mutate(values, { onSuccess: enterSession }))}>
           <FormInput name="name" label="Workspace name" autoFocus />

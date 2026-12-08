@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus, Settings } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { Navigate, useParams } from "react-router";
@@ -24,6 +24,7 @@ import { useDeleteTenant, useLeaveTenant, useMyTenants, useSwitchTenant, useUpda
 import { Role } from "@snipet/shared";
 import { updateTenantSchema } from "@snipet/shared/ee";
 
+import { ReceivedInvites } from "./received-invites";
 import { useEnterSession } from "./use-enter-session";
 import { WorkspaceMark } from "./workspace-mark";
 
@@ -55,12 +56,9 @@ function WorkspacesShell({ back, children }: { back: { href: string; label: stri
 
 const workspacePath = (tenantId: string) => applyPathParams(ROUTES.workspace, { tenantId });
 
-/** Every workspace the user belongs to: open one, switch to it, or start a new one. */
+/** Every workspace the user belongs to, and the ones that invited them: open one, join one, or start a new one. */
 export function WorkspacesPage() {
-  const member = useCurrentMember();
   const { data: memberships, isLoading } = useMyTenants();
-  const enterSession = useEnterSession();
-  const switchTenant = useSwitchTenant();
   useDocumentTitle(() => "Workspaces · Snipet", []);
 
   return (
@@ -80,44 +78,79 @@ export function WorkspacesPage() {
         </Button>
       </div>
 
+      <ReceivedInvites className="mt-8" />
+
       {isLoading ? (
         <SnipetLoader className="h-40" />
       ) : (
-        <ul className="divide-border border-border mt-8 divide-y rounded-xl border">
-          {memberships?.map((membership) => {
-            const current = membership.tenantId === member?.tenantId;
-            const name = membership.tenant?.name ?? "";
-            const switching = switchTenant.isPending && switchTenant.variables === membership.tenantId;
-            return (
-              <li key={membership.id} className="flex items-center gap-4 px-4 py-3.5">
-                {membership.tenant && <WorkspaceMark tenant={membership.tenant} className="size-10" />}
-                <Link href={workspacePath(membership.tenantId)} className="min-w-0 flex-1 rounded-sm">
-                  <span className="block truncate font-medium hover:underline hover:underline-offset-4">{name}</span>
-                  <span className="text-muted-foreground block text-sm">
-                    <span className="capitalize">{membership.role}</span>
-                    {current && ", you're here now"}
-                  </span>
-                </Link>
-                {!current && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={switchTenant.isPending}
-                    onClick={() => switchTenant.mutate(membership.tenantId, { onSuccess: enterSession })}
-                  >
-                    {switching && <Spinner size="sm" />}
-                    Switch
-                  </Button>
-                )}
-                <Button asChild variant="ghost" size="sm">
-                  <Link href={workspacePath(membership.tenantId)}>Settings</Link>
-                </Button>
-              </li>
-            );
-          })}
+        <ul className="divide-border border-border mt-8 divide-y overflow-hidden rounded-xl border">
+          {memberships?.map((membership) => (
+            <WorkspaceRow key={membership.id} membership={membership} />
+          ))}
         </ul>
       )}
     </WorkspacesShell>
+  );
+}
+
+/**
+ * One workspace: the whole row opens it in the chat, switching to it first if needed.
+ * Admins get its settings; members, who have nothing to change there, a way to leave.
+ */
+function WorkspaceRow({ membership }: { membership: TenantMember }) {
+  const member = useCurrentMember();
+  const enterSession = useEnterSession();
+  const switchTenant = useSwitchTenant();
+  const navigate = useNavigate();
+  const openLeave = useOpenLeave(membership);
+  const current = membership.tenantId === member?.tenantId;
+  const isAdmin = membership.role === Role.Admin;
+  const name = membership.tenant?.name ?? "";
+
+  const open = () => {
+    if (current) navigate(ROUTES.chat);
+    else switchTenant.mutate(membership.tenantId, { onSuccess: enterSession });
+  };
+
+  return (
+    <li className="hover:bg-muted/50 has-[button[data-row]:focus-visible]:bg-muted/50 relative flex items-center gap-4 px-4 py-3.5 transition-colors">
+      {membership.tenant && <WorkspaceMark tenant={membership.tenant} className="size-10" />}
+      <div className="min-w-0 flex-1">
+        {/* Stretched over the row, so a click anywhere opens it; the actions sit above it. */}
+        <button
+          type="button"
+          data-row
+          disabled={switchTenant.isPending}
+          onClick={open}
+          aria-label={current ? `Open ${name}` : `Switch to ${name}`}
+          className="block max-w-full truncate text-left font-medium outline-none after:absolute after:inset-0 disabled:cursor-wait"
+        >
+          {name}
+        </button>
+        <span className="text-muted-foreground block text-sm">
+          <span className="capitalize">{membership.role}</span>
+          {current && ", you're here now"}
+        </span>
+      </div>
+      <div className="relative flex items-center gap-1">
+        {isAdmin ? (
+          <Button asChild variant="ghost" size="icon-sm" aria-label={`${name} settings`}>
+            <Link href={workspacePath(membership.tenantId)}>
+              <Settings />
+            </Link>
+          </Button>
+        ) : (
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={openLeave}>
+            Leave
+          </Button>
+        )}
+      </div>
+      {switchTenant.isPending ? (
+        <Spinner size="sm" className="text-muted-foreground" />
+      ) : (
+        <ChevronRight className="text-muted-foreground size-4" aria-hidden />
+      )}
+    </li>
   );
 }
 
@@ -129,10 +162,10 @@ export function WorkspacePage() {
   useDocumentTitle(() => `${membership?.tenant?.name ?? "Workspace"} · Snipet`, [membership?.tenant?.name]);
 
   if (isLoading) return <SnipetLoader className="min-h-svh" />;
-  if (!membership?.tenant) return <Navigate to={ROUTES.workspaces} replace />;
+  // Settings are for admins; members leave from the list.
+  if (!membership?.tenant || membership.role !== Role.Admin) return <Navigate to={ROUTES.workspaces} replace />;
 
   const { tenant } = membership;
-  const isAdmin = membership.role === Role.Admin;
 
   return (
     <WorkspacesShell back={{ href: ROUTES.workspaces, label: "All workspaces" }}>
@@ -147,7 +180,7 @@ export function WorkspacePage() {
         </div>
       </div>
 
-      {isAdmin && <WorkspaceProfileForm tenant={tenant} />}
+      <WorkspaceProfileForm tenant={tenant} />
       <DangerZone membership={membership} tenant={tenant} />
     </WorkspacesShell>
   );
@@ -189,22 +222,14 @@ function WorkspaceProfileForm({ tenant }: { tenant: Tenant }) {
   );
 }
 
-/**
- * Leaving and deleting, set apart from everything else and confirmed by typing the workspace's
- * name, so neither can happen from a stray click in a menu. Deleting is for admins only.
- */
-function DangerZone({ membership, tenant }: { membership: TenantMember; tenant: Tenant }) {
+/** Once the user is out of a workspace, by leaving or deleting it: out of the session's, they start over in the next one. */
+function useExitWorkspace() {
   const member = useCurrentMember();
   const myTenants = useMyTenants();
-  const leaveTenant = useLeaveTenant();
-  const deleteTenant = useDeleteTenant();
-  const { openDialog } = useDialog();
   const navigate = useNavigate();
-  const isAdmin = membership.role === Role.Admin;
 
-  /** Once the user is out of the workspace, by leaving or deleting it. */
-  const exitWorkspace = async () => {
-    if (membership.tenantId === member?.tenantId) {
+  return async (tenantId: string) => {
+    if (tenantId === member?.tenantId) {
       // The session's tenant is gone: a refresh signs in to the next one, or to none, which leads to onboarding.
       await handleRefreshToken();
       queryClient.clear();
@@ -214,23 +239,42 @@ function DangerZone({ membership, tenant }: { membership: TenantMember; tenant: 
     await myTenants.refetch();
     navigate(ROUTES.workspaces, { replace: true });
   };
+}
 
-  const openLeave = () =>
+/** Opens the confirmation to leave the workspace, typed out so a stray click can't do it. */
+function useOpenLeave(membership: TenantMember) {
+  const leaveTenant = useLeaveTenant();
+  const exitWorkspace = useExitWorkspace();
+  const { openDialog } = useDialog();
+  const name = membership.tenant?.name ?? "";
+
+  return () =>
     openDialog({
       component: ConfirmPromptDialog,
       props: {
-        title: `Leave ${tenant.name}?`,
+        title: `Leave ${name}?`,
         description:
           "You'll lose access to its agents and chats right away. Only an invite from a member can bring you back.",
-        confirmationText: tenant.name,
+        confirmationText: name,
         confirmLabel: "Leave workspace",
         destructive: true,
         onConfirm: async () => {
-          await leaveTenant.mutateAsync(tenant.id);
-          await exitWorkspace();
+          await leaveTenant.mutateAsync(membership.tenantId);
+          await exitWorkspace(membership.tenantId);
         },
       },
     });
+}
+
+/**
+ * Leaving and deleting, set apart from everything else and confirmed by typing the workspace's
+ * name, so neither can happen from a stray click in a menu. Only admins reach this page.
+ */
+function DangerZone({ membership, tenant }: { membership: TenantMember; tenant: Tenant }) {
+  const deleteTenant = useDeleteTenant();
+  const exitWorkspace = useExitWorkspace();
+  const openLeave = useOpenLeave(membership);
+  const { openDialog } = useDialog();
 
   const openDelete = () =>
     openDialog({
@@ -244,7 +288,7 @@ function DangerZone({ membership, tenant }: { membership: TenantMember; tenant: 
         destructive: true,
         onConfirm: async () => {
           await deleteTenant.mutateAsync(tenant.id);
-          await exitWorkspace();
+          await exitWorkspace(tenant.id);
         },
       },
     });
@@ -257,20 +301,16 @@ function DangerZone({ membership, tenant }: { membership: TenantMember; tenant: 
       <div className="divide-destructive/20 divide-y">
         <DangerAction
           title="Leave this workspace"
-          description={`Your account stays; only your access to ${tenant.name} ends.${
-            isAdmin ? " If you're its only admin, make someone else admin on the Users page first." : ""
-          }`}
+          description={`Your account stays; only your access to ${tenant.name} ends. If you're its only admin, make someone else admin on the Users page first.`}
           actionLabel="Leave workspace"
           onAction={openLeave}
         />
-        {isAdmin && (
-          <DangerAction
-            title="Delete this workspace"
-            description="Removes it and everything in it, for every member."
-            actionLabel="Delete workspace"
-            onAction={openDelete}
-          />
-        )}
+        <DangerAction
+          title="Delete this workspace"
+          description="Removes it and everything in it, for every member."
+          actionLabel="Delete workspace"
+          onAction={openDelete}
+        />
       </div>
     </section>
   );

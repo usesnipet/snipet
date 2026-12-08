@@ -4,13 +4,21 @@ import {
   createTenantSchema,
   inviteMemberSchema,
   linkTokenSchema,
+  receivedInviteSchema,
   tenantInviteSchema,
   updateTenantSchema,
 } from "@snipet/shared/ee";
 import { z } from "zod";
 
 import type { AuthResponse, Tenant, TenantMember } from "@snipet/shared";
-import type { CreateTenant, InviteMember, LinkToken, TenantInvite, UpdateTenant } from "@snipet/shared/ee";
+import type {
+  CreateTenant,
+  InviteMember,
+  LinkToken,
+  ReceivedInvite,
+  TenantInvite,
+  UpdateTenant,
+} from "@snipet/shared/ee";
 import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions, ServicePutOptions } from "../../http";
 
 const TENANTS_URL = "/api/tenants";
@@ -76,6 +84,25 @@ const acceptInvite = async (
     ...opts,
   });
 
+/** Invites sent to the signed-in user's email, from any tenant. */
+const listReceivedInvites = async (opts: ServiceGetOptions<ReceivedInvite[]> = {}): Promise<ReceivedInvite[]> =>
+  http.get({ url: `${TENANTS_URL}/invites/received`, schemas: { response: z.array(receivedInviteSchema) }, ...opts });
+
+/** Joins the invite's tenant; the session returned is in it. */
+const acceptReceivedInvite = async (
+  id: string,
+  opts: ServicePostOptions<void, AuthResponse> = {},
+): Promise<AuthResponse> =>
+  http.post({
+    url: `${TENANTS_URL}/invites/received/{id}/accept`,
+    params: { id },
+    schemas: { response: authResponseSchema },
+    ...opts,
+  });
+
+const declineReceivedInvite = async (id: string, opts: ServiceDeleteOptions<void> = {}): Promise<void> =>
+  http.delete({ url: `${TENANTS_URL}/invites/received/{id}`, params: { id }, ...opts });
+
 /** Enterprise tenant routes: the user's tenants and the session tenant's invites. */
 export const tenantService = {
   mine,
@@ -88,4 +115,7 @@ export const tenantService = {
   invite,
   revokeInvite,
   acceptInvite,
+  listReceivedInvites,
+  acceptReceivedInvite,
+  declineReceivedInvite,
 };
