@@ -10,7 +10,7 @@ import { createApiKeySchema, findApiKeysSchema, updateApiKeySchema } from "./api
 import { ApiKey } from "./api-key.entity.js";
 import { ApiKeyService } from "./api-key.service.js";
 
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("api-keys")
 export class ApiKeyController extends CrudController<ApiKey, AppContext>({
   create: createApiKeySchema,

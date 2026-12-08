@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { roleSchema, tenantSchema } from "../api/tenant.js";
+import { assignableRoleSchema, tenantSchema } from "../api/tenant.js";
 import { avatarInputSchema } from "../schemas/data-url.js";
 
 export const createTenantSchema = z.object({ name: z.string().trim().min(1, "Name is required").max(255) });
@@ -10,7 +10,7 @@ export type CreateTenant = z.infer<typeof createTenantSchema>;
 export const updateTenantSchema = createTenantSchema.extend({ avatar: avatarInputSchema });
 export type UpdateTenant = z.infer<typeof updateTenantSchema>;
 
-export const inviteMemberSchema = z.object({ email: z.email().max(255), role: roleSchema });
+export const inviteMemberSchema = z.object({ email: z.email().max(255), role: assignableRoleSchema });
 export type InviteMember = z.infer<typeof inviteMemberSchema>;
 
 /** A pending invite to the tenant; accepting or revoking it removes it. */
@@ -18,7 +18,7 @@ export const tenantInviteSchema = z.object({
   id: z.uuid(),
   tenantId: z.uuid(),
   email: z.string(),
-  role: roleSchema,
+  role: assignableRoleSchema,
   expiresAt: z.coerce.date(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -36,5 +36,5 @@ export interface InvitePayload {
   tid: string;
   tenantName: string;
   email: string;
-  role: z.infer<typeof roleSchema>;
+  role: z.infer<typeof assignableRoleSchema>;
 }

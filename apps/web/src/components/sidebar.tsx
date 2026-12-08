@@ -9,24 +9,27 @@ import { AppWindow, BarChart3, BookOpen, Bot, Plug, Server, Users } from "lucide
 import { SidebarFooter } from "./sidebar/footer";
 
 import type { NavEntry } from "@/components/sidebar/types";
-const isAdmin = () => hasRole(useAuthStore.getState().member?.role, [Role.Admin]);
+/** Whether the signed-in member has at least `role`, read when the nav renders. */
+const atLeast = (role: Role) => () => hasRole(useAuthStore.getState().member?.role, role);
+const isMaintainer = atLeast(Role.Maintainer);
+const isAdmin = atLeast(Role.Admin);
 
 const navItems: NavEntry[] = [
   {
     label: "Build",
     items: [
-      { title: "Agents", href: ROUTES.agents, icon: Bot, visible: isAdmin },
-      { title: "LLMs", href: ROUTES.llmConnections, icon: Server, visible: isAdmin },
-      { title: "Plugins", href: ROUTES.plugins, icon: Plug, visible: isAdmin },
-      { title: "Knowledge", href: ROUTES.knowledgeBases, icon: BookOpen, visible: isAdmin },
-      { title: "Apps", href: ROUTES.apps, icon: AppWindow, visible: isAdmin },
+      { title: "Agents", href: ROUTES.agents, icon: Bot, visible: isMaintainer },
+      { title: "LLMs", href: ROUTES.llmConnections, icon: Server, visible: isMaintainer },
+      { title: "Plugins", href: ROUTES.plugins, icon: Plug, visible: isMaintainer },
+      { title: "Knowledge", href: ROUTES.knowledgeBases, icon: BookOpen, visible: isMaintainer },
+      { title: "Apps", href: ROUTES.apps, icon: AppWindow, visible: isMaintainer },
     ],
   },
   {
     label: "Workspace",
     items: [
       { title: "Users", href: ROUTES.users, icon: Users, visible: isAdmin },
-      { title: "Usage", href: ROUTES.usage, icon: BarChart3, visible: isAdmin },
+      { title: "Usage", href: ROUTES.usage, icon: BarChart3, visible: isMaintainer },
     ],
   },
 ];

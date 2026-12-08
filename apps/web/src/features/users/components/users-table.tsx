@@ -1,11 +1,14 @@
-import { DeleteDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog, DeleteDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DateFormat } from "@/components/ui/date";
+import { useCurrentMember } from "@/features/auth/hooks";
+import { handleRefreshToken } from "@/lib/configure-http";
 import { useDialog } from "@/lib/dialog";
-import { useDeleteMember, useGetSystemInfo, useListMembers } from "@snipet/client";
-import { PencilIcon, Trash2Icon } from "lucide-react";
+import { useDeleteMember, useGetSystemInfo, useListMembers, useTransferRoot } from "@snipet/client";
+import { Role } from "@snipet/shared";
+import { CrownIcon, PencilIcon, Trash2Icon } from "lucide-react";
 
 import { UpdateUserDialog } from "./dialogs";
 
@@ -16,9 +19,16 @@ function useUsersListQuery(pagination: DataTablePagination) {
   return useListMembers({ searchParams: pagination });
 }
 
+/**
+ * Edit and remove, for anyone but the root, whom nobody else changes. The root also
+ * gets a way to hand the workspace to an admin.
+ */
 function RowActions({ member }: { member: TenantMember }) {
   const { openDialog } = useDialog();
   const { mutateAsync: deleteMember } = useDeleteMember();
+  const { mutateAsync: transferRoot } = useTransferRoot();
+  const currentMember = useCurrentMember();
+  const isCallerRoot = currentMember?.role === Role.Root;
   // Multi-tenant, deleting removes the membership; the account stays its owner's.
   const info = useGetSystemInfo();
   const multiTenant = info.data?.multiTenant ?? false;
@@ -43,8 +53,35 @@ function RowActions({ member }: { member: TenantMember }) {
       },
     });
 
+  const openTransfer = () =>
+    openDialog({
+      component: ConfirmDialog,
+      props: {
+        title: "Transfer the workspace?",
+        description: (
+          <>
+            <span className="font-medium text-foreground">{member.user!.name}</span> becomes its root, the only one who
+            can delete it, and you become an admin.
+          </>
+        ),
+        confirmLabel: "Transfer",
+        onConfirm: async () => {
+          await transferRoot(member.id);
+          // The session still says root: a refresh brings the new role.
+          await handleRefreshToken();
+        },
+      },
+    });
+
+  if (member.role === Role.Root) return null;
+
   return (
     <div className="flex items-center justify-end gap-1">
+      {isCallerRoot && member.role === Role.Admin && (
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Make root" onClick={openTransfer}>
+          <CrownIcon />
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"
@@ -68,7 +105,10 @@ const columns: DataTableColumn<TenantMember>[] = [
     id: "role",
     header: "Role",
     cell: (member) => (
-      <Badge variant={member.role === "admin" ? "default" : "secondary"} className="capitalize">
+      <Badge
+        variant={member.role === Role.Root || member.role === Role.Admin ? "default" : "secondary"}
+        className="capitalize"
+      >
         {member.role}
       </Badge>
     ),

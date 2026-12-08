@@ -29,7 +29,7 @@ import type { AppContext } from "#src/common/context/app-context.js";
 import type { UploadedKnowledgeFile } from "../../document/knowledge-document.service.js";
 
 /** Admin only, and never returns credentials: secret config fields come back as placeholders. */
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("knowledge-sources")
 export class KnowledgeSourceController extends CrudController<KnowledgeSource, AppContext>({
   create: createKnowledgeSourceSchema,

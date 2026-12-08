@@ -8,11 +8,11 @@ export const AUTH = "auth";
 
 /**
  * One way a route accepts being called. A user must be signed in to a tenant
- * and hold one of `roles` there (none = any role), unless `anyTenant`: then a
+ * with at least `minRole` there (none = any role), unless `anyTenant`: then a
  * session outside any tenant, as before onboarding, is accepted too.
  */
 export type AuthStrategy =
-  { type: "user"; roles: Role[]; anyTenant?: boolean } | { type: "apiKey" } | { type: "appToken" };
+  { type: "user"; minRole?: Role; anyTenant?: boolean } | { type: "apiKey" } | { type: "appToken" };
 
 /** Who made the request, set by AuthGuard from the access token. */
 export interface AuthUser {
@@ -31,7 +31,7 @@ export type RequestAuth =
   | { type: "apiKey"; apiKey: ApiKey; externalUserId: string | null }
   | { type: "appToken"; token: AppTokenPayload };
 
-/** The route's config for one strategy type, e.g. the roles of `UserAuth(...)`. */
+/** The route's config for one strategy type, e.g. the minimum role of `UserAuth(...)`. */
 export type StrategyOptions<T extends AuthStrategy["type"]> = Extract<AuthStrategy, { type: T }>;
 
 /**

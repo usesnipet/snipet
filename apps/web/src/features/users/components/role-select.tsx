@@ -1,8 +1,12 @@
 import { FormSelect } from "@/components/form/select";
 
+import { Role } from "@snipet/shared";
+
+/** The roles a member can be given, highest first; the root only changes hands by transfer. */
 const OPTIONS = [
-  { label: "Admin", value: "admin" },
-  { label: "User", value: "user" },
+  { label: "Admin", value: Role.Admin },
+  { label: "Maintainer", value: Role.Maintainer },
+  { label: "User", value: Role.User },
 ];
 
 type RoleSelectProps = {

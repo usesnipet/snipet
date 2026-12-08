@@ -20,7 +20,7 @@ import { z } from "zod";
 
 import { RoleSelect } from "./role-select";
 
-import type { TenantMember, UpdateTenantMember } from "@snipet/shared";
+import type { AssignableRole, TenantMember, UpdateTenantMember } from "@snipet/shared";
 import type { DialogInstanceProps } from "@/lib/dialog";
 
 type UpdateUserDialogProps = DialogInstanceProps<{
@@ -45,7 +45,8 @@ export function UpdateUserDialog({ member, close }: UpdateUserDialogProps) {
     defaultValues: {
       name: user.name,
       password: "",
-      role: member.role,
+      // The root's row has no edit action, so the member here never is the root.
+      role: member.role as AssignableRole,
     },
   });
 

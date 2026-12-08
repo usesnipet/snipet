@@ -45,7 +45,7 @@ describe("App (e2e)", () => {
 
     const auth = `Bearer ${body.accessToken}`;
     const me = await http().get("/api/auth/me").set("Authorization", auth).expect(200);
-    expect(me.body).toMatchObject({ user: { id: body.user.id }, member: { role: "admin" } });
+    expect(me.body).toMatchObject({ user: { id: body.user.id }, member: { role: "root" } });
     expect((me.body as { user: object }).user).not.toHaveProperty("password");
   });
 

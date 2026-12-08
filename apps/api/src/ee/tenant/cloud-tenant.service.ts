@@ -1,21 +1,20 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
+import { MailService } from "#src/infra/mail/mail.service.js";
+import { storageKeyOf } from "#src/infra/storage/utils.js";
+import { Agent } from "#src/modules/agent/agent.entity.js";
 import { AuthService } from "#src/modules/auth/auth.service.js";
+import { FilesStorage } from "#src/modules/files/files.storage.js";
+import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
+import { KnowledgeBaseService } from "#src/modules/knowledge/base/knowledge-base.service.js";
 import { TenantMember } from "#src/modules/tenant/tenant-member.entity.js";
 import { TenantMemberService } from "#src/modules/tenant/tenant-member.service.js";
 import { Tenant } from "#src/modules/tenant/tenant.entity.js";
 import { UserService } from "#src/modules/user/user.service.js";
-import { storageKeyOf } from "#src/infra/storage/utils.js";
-import { Agent } from "#src/modules/agent/agent.entity.js";
-import { FilesStorage } from "#src/modules/files/files.storage.js";
-import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
-import { KnowledgeBaseService } from "#src/modules/knowledge/base/knowledge-base.service.js";
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
-import { Role } from "@snipet/shared";
+import { hasRole, Role } from "@snipet/shared";
 import { EntityManager, MoreThan } from "typeorm";
-
-import { MailService } from "#src/infra/mail/mail.service.js";
 
 import { LinkTokens } from "../link-token/link-tokens.js";
 
@@ -25,9 +24,6 @@ import type { AuthResponse } from "@snipet/shared";
 import type { InviteMember, InvitePayload, UpdateTenant } from "@snipet/shared/ee";
 
 const INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
-
-/** Keeps one person from creating workspaces without end. ponytail: fixed for every account; per plan once billing exists. */
-const MAX_ADMIN_TENANTS_PER_USER = 5;
 
 /** A user's tenants: creating, renaming and deleting one, switching between them, leaving, and the invites that let others in. */
 @Injectable()
@@ -52,19 +48,13 @@ export class CloudTenantService extends BaseService<AppContext> {
     return this.tenantMemberService.findByUser(ctx, ctx.user.id);
   }
 
-  /** Creates a tenant with the caller as its admin and signs them in to it. */
+  /** Creates a tenant with the caller as its root and signs them in to it. */
   async create(ctx: AppContext, name: string): Promise<AuthResponse> {
-    const adminOf = (await this.tenantMemberService.findByUser(ctx, ctx.user.id)).filter(
-      (member) => member.role === Role.Admin,
-    );
-    if (adminOf.length >= MAX_ADMIN_TENANTS_PER_USER) {
-      throw new ForbiddenException(`you can be the admin of at most ${MAX_ADMIN_TENANTS_PER_USER} workspaces`);
-    }
     const tenant = await this.transaction(ctx, async (ctx) => {
       const tenant = await this.repositoryOf(ctx, Tenant).save({ name });
       await this.repositoryOf(ctx.withTenant(tenant.id), TenantMember).insert({
         userId: ctx.user.id,
-        role: Role.Admin,
+        role: Role.Root,
       });
       return tenant;
     });
@@ -77,10 +67,10 @@ export class CloudTenantService extends BaseService<AppContext> {
 
   /**
    * Renames `tenantId` and sets its picture: a data URL is uploaded, null removes it, and
-   * anything else (the current URL) keeps it. Only its admins may.
+   * anything else (the current URL) keeps it. Its admins and root only.
    */
   async update(ctx: AppContext, tenantId: string, { name, avatar: avatarInput }: UpdateTenant): Promise<Tenant> {
-    await this.checkAdmin(ctx, tenantId);
+    await this.checkRole(ctx, tenantId, Role.Admin);
     const tenantsRepo = this.repositoryOf(ctx, Tenant);
     const previous = await tenantsRepo.findOneByOrFail({ id: tenantId });
     const avatar = avatarInput?.startsWith("data:")
@@ -99,12 +89,12 @@ export class CloudTenantService extends BaseService<AppContext> {
   }
 
   /**
-   * Deletes `tenantId` and everything in it; only its admins may. The database cascades
+   * Deletes `tenantId` and everything in it; its root only. The database cascades
    * from the tenant row; what lives outside it (knowledge vectors and files, pictures) is
    * removed here. Members' sessions there move to their next tenant on refresh.
    */
   async remove(ctx: AppContext, tenantId: string): Promise<void> {
-    await this.checkAdmin(ctx, tenantId);
+    await this.checkRole(ctx, tenantId, Role.Root);
     const tenantCtx = ctx.withTenant(tenantId);
     const tenant = await this.repositoryOf(ctx, Tenant).findOneByOrFail({ id: tenantId });
     // Bases go first, through their service: it clears their vectors and files, and their
@@ -214,12 +204,15 @@ export class CloudTenantService extends BaseService<AppContext> {
     return invite;
   }
 
-  /** Refuses unless the caller is an admin of `tenantId`; a tenant they're not in is not found. */
-  private async checkAdmin(ctx: AppContext, tenantId: string): Promise<void> {
+  /**
+   * Refuses unless the caller has at least `minRole` in `tenantId`, read from the database rather than
+   * the token, which names one tenant and can be minutes old. A tenant they're not in is not found.
+   */
+  private async checkRole(ctx: AppContext, tenantId: string, minRole: Role): Promise<void> {
     const memberships = await this.tenantMemberService.findByUser(ctx, ctx.user.id);
     const member = memberships.find((membership) => membership.tenantId === tenantId);
     if (!member) throw new NotFoundException("Tenant not found");
-    if (member.role !== Role.Admin) throw new ForbiddenException("only an admin can change the workspace");
+    if (!hasRole(member.role, minRole)) throw new ForbiddenException(`only the workspace's ${minRole} can do this`);
   }
 
   /** An orphaned file is harmless; a failed cleanup must not fail the request. */

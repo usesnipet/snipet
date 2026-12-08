@@ -51,12 +51,15 @@ function setup(role: Role) {
 }
 
 describe("CloudTenantService", () => {
-  it("refuses to rename or delete for a member who isn't admin", async () => {
-    const { service, tenants } = setup(Role.User);
+  it("refuses to rename below admin, and to delete below root", async () => {
+    const { service, tenants } = setup(Role.Maintainer);
     await expect(service.update(ctx, "t1", { name: "New" })).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.remove(ctx, "t1")).rejects.toBeInstanceOf(ForbiddenException);
     expect(tenants.update).not.toHaveBeenCalled();
-    expect(tenants.delete).not.toHaveBeenCalled();
+
+    const { service: adminService, tenants: adminTenants } = setup(Role.Admin);
+    await adminService.update(ctx, "t1", { name: "New" });
+    await expect(adminService.remove(ctx, "t1")).rejects.toBeInstanceOf(ForbiddenException);
+    expect(adminTenants.delete).not.toHaveBeenCalled();
   });
 
   it("doesn't find a tenant the caller isn't in", async () => {
@@ -72,7 +75,7 @@ describe("CloudTenantService", () => {
   });
 
   it("deletes the knowledge bases before the tenant, then the pictures", async () => {
-    const { service, tenants, storage, knowledgeBases } = setup(Role.Admin);
+    const { service, tenants, storage, knowledgeBases } = setup(Role.Root);
     await service.remove(ctx, "t1");
     expect(knowledgeBases.deleteById).toHaveBeenCalledWith(expect.anything(), "kb1");
     expect(knowledgeBases.deleteById.mock.invocationCallOrder[0]).toBeLessThan(

@@ -70,5 +70,13 @@ const remove = async (id: string, opts: ServiceDeleteOptions<void> = {}): Promis
     ...opts,
   });
 
+/** The root only: the member, an admin, becomes the root and the caller an admin. */
+const transferRoot = async (id: string, opts: ServicePostOptions<void, void> = {}): Promise<void> =>
+  http.post({
+    url: `${MEMBERS_URL}/{id}/transfer-root`,
+    params: { id },
+    ...opts,
+  });
+
 /** The members of the signed-in user's tenant, each with their user. */
-export const membersService = { list, findById, create, update, delete: remove };
+export const membersService = { list, findById, create, update, delete: remove, transferRoot };

@@ -28,7 +28,7 @@ export class UserStrategy implements AuthStrategyHandler<"user"> {
   async authenticate(
     _ctx: AppContext,
     request: Request,
-    { roles, anyTenant }: StrategyOptions<"user">,
+    { minRole, anyTenant }: StrategyOptions<"user">,
   ): Promise<RequestAuth | null> {
     const token = bearerToken(request);
     if (!token) return null;
@@ -36,7 +36,7 @@ export class UserStrategy implements AuthStrategyHandler<"user"> {
     if (!payload) return null;
     if (!anyTenant) {
       if (!payload.tid) throw new ForbiddenException("not signed in to a tenant");
-      if (!hasRole(payload.role, roles)) throw new ForbiddenException("insufficient role");
+      if (!hasRole(payload.role, minRole)) throw new ForbiddenException("insufficient role");
     }
     return {
       type: "user",

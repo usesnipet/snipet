@@ -16,7 +16,7 @@ const MANAGE_PREFIX = "/admin";
 export function SidebarModeSwitch() {
   const member = useCurrentMember();
   const { pathname } = useLocation();
-  if (!hasRole(member?.role, [Role.Admin])) return null;
+  if (!hasRole(member?.role, Role.Maintainer)) return null;
 
   const managing = pathname.startsWith(MANAGE_PREFIX);
   const modes = [

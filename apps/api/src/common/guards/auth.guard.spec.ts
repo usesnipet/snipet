@@ -87,11 +87,12 @@ describe("AuthGuard", () => {
     });
   });
 
-  it("rejects a user without an allowed role", async () => {
-    const roles = Object.values(Role).filter((r) => r !== Role.Admin);
-    await expect(run({ cls: Private(UserAuth(Role.Admin)) }, bearer(roles[0]))).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+  it("accepts roles above the minimum and rejects those below", async () => {
+    const route = { cls: Private(UserAuth(Role.Maintainer)) };
+    for (const role of [Role.Maintainer, Role.Admin, Role.Root]) {
+      await expect(run(route, bearer(role))).resolves.toMatchObject({ user: { role } });
+    }
+    await expect(run(route, bearer(Role.User))).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it("accepts an API key when the route allows it", async () => {

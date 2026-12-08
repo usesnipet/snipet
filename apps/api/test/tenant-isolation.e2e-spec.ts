@@ -13,7 +13,8 @@ process.env.ROOT_USERNAME ||= "admin";
 process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
 const { AppContext } = await import("../src/common/context/app-context.js");
-const { TenantMemberService } = await import("../src/modules/tenant/tenant-member.service.js");
+const { UserService } = await import("../src/modules/user/user.service.js");
+const { TenantMember } = await import("../src/modules/tenant/tenant-member.entity.js");
 const { App } = await import("../src/modules/app/app.entity.js");
 const { Tenant } = await import("../src/modules/tenant/tenant.entity.js");
 
@@ -47,9 +48,11 @@ describe("Tenant isolation (e2e)", () => {
 
     await dataSource.getRepository(Tenant).insert({ id: tenantB, name: "Tenant B" });
     const ctxB = AppContext.create("e2e:tenant-b").withTenant(tenantB);
-    await app
-      .get(TenantMemberService)
-      .create(ctxB, { username: userB, name: "Tenant B", password: "tenant-b-password", role: Role.Admin });
+    // Past the members service, which refuses to create users when a license in the env makes the API multi-tenant.
+    const user = await app
+      .get(UserService)
+      .create(ctxB, { username: userB, name: "Tenant B", password: "tenant-b-password" });
+    await dataSource.getRepository(TenantMember).insert({ tenantId: tenantB, userId: user.id, role: Role.Admin });
 
     authA = await login(process.env.ROOT_USERNAME!, process.env.ROOT_PASSWORD!);
     authB = await login(userB, "tenant-b-password");

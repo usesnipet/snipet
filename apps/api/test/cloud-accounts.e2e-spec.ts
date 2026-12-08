@@ -45,6 +45,8 @@ describe("Cloud accounts (e2e)", () => {
     await dataSource.query(`DELETE FROM users WHERE username LIKE $1`, [`%-${run}`]);
     if (tenantIds.length) await dataSource.query(`DELETE FROM tenants WHERE id = ANY($1)`, [tenantIds]);
     await app.close();
+    // Suites can share a worker: the next one must start without the license.
+    delete process.env.EE_LICENSE_KEY;
   });
 
   let aliceAuth: AuthResponse;
@@ -74,11 +76,11 @@ describe("Cloud accounts (e2e)", () => {
     await http().get("/api/tenants").set("Authorization", as(aliceAuth)).expect(200, []);
   });
 
-  it("creates a tenant and works in it as its admin", async () => {
+  it("creates a tenant and works in it as its root", async () => {
     const res = await http().post("/api/tenants").set("Authorization", as(aliceAuth)).send({ name: "Alice Co" });
     aliceAuth = res.body as AuthResponse;
     expect(res.status).toBe(201);
-    expect(aliceAuth.member).toMatchObject({ role: "admin", tenant: { name: "Alice Co" } });
+    expect(aliceAuth.member).toMatchObject({ role: "root", tenant: { name: "Alice Co" } });
     tenantIds.push(aliceAuth.member!.tenantId);
     await http().get("/api/agents").set("Authorization", as(aliceAuth)).expect(200);
   });
@@ -137,7 +139,7 @@ describe("Cloud accounts (e2e)", () => {
     await http().post(`/api/tenants/${randomUUID()}/session`).set("Authorization", as(bobAuth)).expect(403);
   });
 
-  it("admins manage memberships, not accounts, and keep one admin", async () => {
+  it("admins manage memberships, not accounts, and nobody removes the root", async () => {
     const auth = as(aliceAuth);
     const list = await http().get("/api/members").set("Authorization", auth).expect(200);
     const members = (list.body as { data: TenantMember[] }).data;
@@ -238,18 +240,59 @@ describe("Cloud accounts (e2e)", () => {
     await http().post("/api/auth/verify-email").send({ token }).expect(400);
   });
 
-  it("caps the workspaces one user can be the admin of", async () => {
-    let auth = aliceAuth;
-    // Alice is the admin of one already; four more reach the cap.
-    for (let i = 0; i < 4; i++) {
-      const res = await http()
-        .post("/api/tenants")
-        .set("Authorization", as(auth))
-        .send({ name: `Extra ${i}` })
-        .expect(201);
-      auth = res.body as AuthResponse;
-      tenantIds.push(auth.member!.tenantId);
-    }
-    await http().post("/api/tenants").set("Authorization", as(auth)).send({ name: "One too many" }).expect(403);
+  it("ranks roles: maintainers build, admins manage members, the root owns the workspace", async () => {
+    const tenantId = aliceAuth.member!.tenantId;
+
+    const erin = { name: "Erin", username: `erin-${run}`, email: `erin-${run}@example.com`, password: "erin-pass-1" };
+    await http()
+      .post("/api/tenants/invites")
+      .set("Authorization", as(aliceAuth))
+      .send({ email: erin.email, role: "maintainer" })
+      .expect(204);
+    await http()
+      .post("/api/tenants/invites")
+      .set("Authorization", as(aliceAuth))
+      .send({ email: erin.email, role: "root" })
+      .expect(400);
+    await http()
+      .post("/api/auth/signup")
+      .send({ ...erin, inviteToken: tokenSentTo(erin.email) })
+      .expect(204);
+    let erinAuth = (await login(erin.username, erin.password).expect(200)).body as AuthResponse;
+    await http().get("/api/agents").set("Authorization", as(erinAuth)).expect(200);
+    await http().get("/api/members").set("Authorization", as(erinAuth)).expect(403);
+
+    const list = await http().get("/api/members").set("Authorization", as(aliceAuth)).expect(200);
+    const members = (list.body as { data: TenantMember[] }).data;
+    const erinMember = members.find((member) => member.userId === erinAuth.user.id)!;
+    const aliceMember = members.find((member) => member.userId === aliceAuth.user.id)!;
+    await http()
+      .put(`/api/members/${erinMember.id}`)
+      .set("Authorization", as(aliceAuth))
+      .send({ role: "admin" })
+      .expect(204);
+    erinAuth = (await login(erin.username, erin.password).expect(200)).body as AuthResponse;
+
+    // An admin renames the workspace, but neither deletes it nor touches the root.
+    await http()
+      .put(`/api/tenants/${tenantId}`)
+      .set("Authorization", as(erinAuth))
+      .send({ name: "Alice Co" })
+      .expect(200);
+    await http().delete(`/api/tenants/${tenantId}`).set("Authorization", as(erinAuth)).expect(403);
+    await http()
+      .put(`/api/members/${aliceMember.id}`)
+      .set("Authorization", as(erinAuth))
+      .send({ role: "user" })
+      .expect(403);
+    await http().post(`/api/members/${aliceMember.id}/transfer-root`).set("Authorization", as(erinAuth)).expect(403);
+
+    // The root can't leave; once Alice hands the workspace to Erin, she's an admin and can.
+    await http().delete(`/api/tenants/${tenantId}/membership`).set("Authorization", as(aliceAuth)).expect(403);
+    await http().post(`/api/members/${erinMember.id}/transfer-root`).set("Authorization", as(aliceAuth)).expect(204);
+    await http().delete(`/api/tenants/${tenantId}`).set("Authorization", as(aliceAuth)).expect(403);
+    await http().delete(`/api/tenants/${tenantId}/membership`).set("Authorization", as(aliceAuth)).expect(204);
+    const mine = await http().get("/api/tenants").set("Authorization", as(erinAuth)).expect(200);
+    expect(mine.body).toMatchObject([{ tenantId, role: "root" }]);
   });
 });

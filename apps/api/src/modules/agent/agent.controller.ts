@@ -12,7 +12,7 @@ import type { AppContext } from "#src/common/context/app-context.js";
 import type { FilterQuery } from "@snipet/server-common";
 
 /** Admin only: agents run actions, which act on the host. */
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("agents")
 export class AgentController extends CrudController<Agent, AppContext>({
   create: createAgentSchema,

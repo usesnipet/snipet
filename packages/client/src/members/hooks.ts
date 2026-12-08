@@ -64,3 +64,12 @@ export const useDeleteMember = (opts?: ServiceDeleteOptions<void>): UseMutationR
     onSuccess: () => queryClient.invalidateQueries({ queryKey: listMembersQueryKey() }),
   });
 };
+
+export const useTransferRoot = (opts?: ServicePostOptions<void, void>): UseMutationResult<void, Error, string> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => membersService.transferRoot(id, opts),
+    meta: { successMessage: "Workspace transferred", errorMessage: "Failed to transfer the workspace" },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: listMembersQueryKey() }),
+  });
+};

@@ -1,5 +1,5 @@
-import { Controller } from "@nestjs/common";
-import { CrudController } from "@snipet/server-common";
+import { Controller, HttpCode, Param, ParseUUIDPipe, Post } from "@nestjs/common";
+import { Ctx, CrudController } from "@snipet/server-common";
 import { Role } from "@snipet/shared";
 
 import { AppContext } from "#src/common/context/app-context.js";
@@ -17,7 +17,14 @@ export class TenantMemberController extends CrudController<TenantMember, AppCont
   update: updateTenantMemberSchema,
   filter: findTenantMembersSchema,
 }) {
-  constructor(service: TenantMemberService) {
+  constructor(override readonly service: TenantMemberService) {
     super(service);
+  }
+
+  /** The root only, checked by the service: the member, an admin, becomes the root and the caller an admin. */
+  @Post(":id/transfer-root")
+  @HttpCode(204)
+  transferRoot(@Ctx() ctx: AppContext, @Param("id", ParseUUIDPipe) id: string) {
+    return this.service.transferRoot(ctx, id);
   }
 }

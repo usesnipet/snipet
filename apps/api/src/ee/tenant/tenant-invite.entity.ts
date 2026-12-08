@@ -3,7 +3,7 @@ import { Column, Entity, JoinColumn, ManyToOne, Unique } from "typeorm";
 import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
 import { Tenant } from "#src/modules/tenant/tenant.entity.js";
 
-import type { Role } from "@snipet/shared";
+import type { AssignableRole } from "@snipet/shared";
 import type { TenantInvite as TenantInviteContract } from "@snipet/shared/ee";
 
 /**
@@ -23,7 +23,7 @@ export class TenantInvite extends TenantEntity implements TenantInviteContract {
   email: string;
 
   @Column({ type: "varchar", length: 32 })
-  role: Role;
+  role: AssignableRole;
 
   @Column({ type: "timestamptz" })
   expiresAt: Date;

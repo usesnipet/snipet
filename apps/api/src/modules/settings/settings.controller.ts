@@ -20,7 +20,7 @@ export class SettingsController {
 
   @Put()
   @HttpCode(204)
-  @Private(UserAuth(Role.Admin))
+  @Private(UserAuth(Role.Maintainer))
   update(@Ctx() ctx: AppContext, @Body(new ZodPipe(updateSettingsSchema)) dto: UpdateSettings): Promise<void> {
     return this.service.update(ctx, dto);
   }

@@ -80,7 +80,7 @@ const router = createBrowserRouter(
           <Route element={<Layout />}>
             {/* Catches errors below the layout, so the sidebar stays usable around the error. */}
             <Route errorElement={<RouteError />}>
-              <Route element={<RequireRole role={Role.Admin} />}>
+              <Route element={<RequireRole role={Role.Maintainer} />}>
                 <Route path={toReactRouterPath(ROUTES.llmConnections)} element={<LlmConnectionsPage />} />
                 <Route path={toReactRouterPath(ROUTES.agents)} element={<AgentsPage />} />
                 <Route path={toReactRouterPath(ROUTES.agentNew)} element={<AgentEditorPage />} />
@@ -89,8 +89,10 @@ const router = createBrowserRouter(
                 <Route path={toReactRouterPath(ROUTES.knowledgeBases)} element={<KnowledgeBasesPage />} />
                 <Route path={toReactRouterPath(ROUTES.knowledgeBase)} element={<KnowledgeBasePage />} />
                 <Route path={toReactRouterPath(ROUTES.apps)} element={<AppsPage />} />
-                <Route path={toReactRouterPath(ROUTES.users)} element={<UsersPage />} />
                 <Route path={toReactRouterPath(ROUTES.usage)} element={<UsagePage />} />
+              </Route>
+              <Route element={<RequireRole role={Role.Admin} />}>
+                <Route path={toReactRouterPath(ROUTES.users)} element={<UsersPage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
             </Route>

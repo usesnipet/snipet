@@ -22,7 +22,7 @@ import type { Response } from "express";
  * CRUD is admin only and never returns credentials: secret config fields
  * come back as placeholders. Running models is open to any user and API keys.
  */
-@Private(UserAuth(Role.Admin))
+@Private(UserAuth(Role.Maintainer))
 @Controller("llm-connections")
 export class LlmConnectionController extends CrudController<LlmConnection, AppContext>({
   create: createLlmConnectionSchema,
@@ -56,7 +56,7 @@ export class LlmConnectionController extends CrudController<LlmConnection, AppCo
     return this.service.listManifests(ctx);
   }
 
-  @Private(UserAuth(Role.Admin), ApiKeyAuth())
+  @Private(UserAuth(Role.Maintainer), ApiKeyAuth())
   @Get("llms/:key/models")
   listLLMModels(
     @Ctx() ctx: AppContext,
@@ -66,7 +66,7 @@ export class LlmConnectionController extends CrudController<LlmConnection, AppCo
     return this.service.listLLMModels(ctx, key, query.connectionId);
   }
 
-  @Private(UserAuth(Role.Admin), ApiKeyAuth())
+  @Private(UserAuth(Role.Maintainer), ApiKeyAuth())
   @Post("execute")
   @HttpCode(200)
   execute(@Ctx() ctx: AppContext, @Body(new ZodPipe(executeLLMSchema)) dto: ExecuteLLM) {
@@ -77,7 +77,7 @@ export class LlmConnectionController extends CrudController<LlmConnection, AppCo
    * Server-Sent Events. Errors before the first event (bad input, unknown
    * model...) are plain HTTP errors; after that they arrive as an "error" event.
    */
-  @Private(UserAuth(Role.Admin), ApiKeyAuth())
+  @Private(UserAuth(Role.Maintainer), ApiKeyAuth())
   @Post("execute/stream")
   async executeStream(
     @Ctx() ctx: AppContext,

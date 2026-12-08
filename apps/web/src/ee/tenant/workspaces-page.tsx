@@ -21,7 +21,7 @@ import { ROUTES } from "@/routes";
 
 import { useGetSystemInfo, applyPathParams } from "@snipet/client";
 import { useDeleteTenant, useLeaveTenant, useMyTenants, useSwitchTenant, useUpdateTenant } from "@snipet/client/ee";
-import { Role } from "@snipet/shared";
+import { hasRole, Role } from "@snipet/shared";
 import { updateTenantSchema } from "@snipet/shared/ee";
 
 import { ReceivedInvites } from "./received-invites";
@@ -95,7 +95,7 @@ export function WorkspacesPage() {
 
 /**
  * One workspace: the whole row opens it in the chat, switching to it first if needed.
- * Admins get its settings; members, who have nothing to change there, a way to leave.
+ * Admins and the root get its settings; members, who have nothing to change there, a way to leave.
  */
 function WorkspaceRow({ membership }: { membership: TenantMember }) {
   const member = useCurrentMember();
@@ -104,7 +104,7 @@ function WorkspaceRow({ membership }: { membership: TenantMember }) {
   const navigate = useNavigate();
   const openLeave = useOpenLeave(membership);
   const current = membership.tenantId === member?.tenantId;
-  const isAdmin = membership.role === Role.Admin;
+  const isAdmin = hasRole(membership.role, Role.Admin);
   const name = membership.tenant?.name ?? "";
 
   const open = () => {
@@ -162,8 +162,8 @@ export function WorkspacePage() {
   useDocumentTitle(() => `${membership?.tenant?.name ?? "Workspace"} · Snipet`, [membership?.tenant?.name]);
 
   if (isLoading) return <SnipetLoader className="min-h-svh" />;
-  // Settings are for admins; members leave from the list.
-  if (!membership?.tenant || membership.role !== Role.Admin) return <Navigate to={ROUTES.workspaces} replace />;
+  // Settings are for admins and the root; members leave from the list.
+  if (!membership?.tenant || !hasRole(membership.role, Role.Admin)) return <Navigate to={ROUTES.workspaces} replace />;
 
   const { tenant } = membership;
 
@@ -268,13 +268,15 @@ function useOpenLeave(membership: TenantMember) {
 
 /**
  * Leaving and deleting, set apart from everything else and confirmed by typing the workspace's
- * name, so neither can happen from a stray click in a menu. Only admins reach this page.
+ * name, so neither can happen from a stray click in a menu. Only admins and the root reach this
+ * page; only the root deletes.
  */
 function DangerZone({ membership, tenant }: { membership: TenantMember; tenant: Tenant }) {
   const deleteTenant = useDeleteTenant();
   const exitWorkspace = useExitWorkspace();
   const openLeave = useOpenLeave(membership);
   const { openDialog } = useDialog();
+  const isRoot = membership.role === Role.Root;
 
   const openDelete = () =>
     openDialog({
@@ -301,30 +303,43 @@ function DangerZone({ membership, tenant }: { membership: TenantMember; tenant: 
       <div className="divide-destructive/20 divide-y">
         <DangerAction
           title="Leave this workspace"
-          description={`Your account stays; only your access to ${tenant.name} ends. If you're its only admin, make someone else admin on the Users page first.`}
+          description={
+            isRoot
+              ? `You own ${tenant.name}: make an admin its root on the Users page first, and you can leave as an admin.`
+              : `Your account stays; only your access to ${tenant.name} ends.`
+          }
           actionLabel="Leave workspace"
+          disabled={isRoot}
           onAction={openLeave}
         />
-        <DangerAction
-          title="Delete this workspace"
-          description="Removes it and everything in it, for every member."
-          actionLabel="Delete workspace"
-          onAction={openDelete}
-        />
+        {isRoot && (
+          <DangerAction
+            title="Delete this workspace"
+            description="Removes it and everything in it, for every member."
+            actionLabel="Delete workspace"
+            onAction={openDelete}
+          />
+        )}
       </div>
     </section>
   );
 }
 
 /** One row of the danger zone: what happens on the left, the button that does it on the right. */
-function DangerAction(props: { title: string; description: string; actionLabel: string; onAction: () => void }) {
+function DangerAction(props: {
+  title: string;
+  description: string;
+  actionLabel: string;
+  disabled?: boolean;
+  onAction: () => void;
+}) {
   return (
     <div className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
       <div className="max-w-md">
         <p className="font-medium">{props.title}</p>
         <p className="text-muted-foreground mt-1 text-sm text-pretty">{props.description}</p>
       </div>
-      <Button variant="destructive" className="shrink-0" onClick={props.onAction}>
+      <Button variant="destructive" className="shrink-0" disabled={props.disabled} onClick={props.onAction}>
         {props.actionLabel}
       </Button>
     </div>
