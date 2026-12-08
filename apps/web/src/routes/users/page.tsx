@@ -1,11 +1,13 @@
 import { Page, PageActions } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InviteMemberDialog } from "@/ee/tenant/dialogs";
 import { InvitesTable } from "@/ee/tenant/invites-table";
 import { CreateUserDialog } from "@/features/users/components/dialogs";
 import { UsersTable } from "@/features/users/components/users-table";
 import { useDialog } from "@/lib/dialog";
 import { useGetSystemInfo } from "@snipet/client";
+import { useListInvites } from "@snipet/client/ee";
 import { Mail, Plus } from "lucide-react";
 
 export const UsersPage = () => {
@@ -31,8 +33,31 @@ export const UsersPage = () => {
           </Button>
         )}
       </PageActions>
-      <UsersTable />
-      {multiTenant && <InvitesTable />}
+      {multiTenant ? (
+        <Tabs defaultValue="members" className="flex flex-col gap-4">
+          <TabsList className="w-fit">
+            <TabsTrigger value="members">Members</TabsTrigger>
+            <TabsTrigger value="invites" className="gap-1.5">
+              Pending invites
+              <InviteCount />
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="members" className="mt-0">
+            <UsersTable />
+          </TabsContent>
+          <TabsContent value="invites" className="mt-0">
+            <InvitesTable />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <UsersTable />
+      )}
     </Page>
   );
 };
+
+/** Pending invite count for the tab label; mounted only in multi-tenant mode, where the invites API exists. */
+function InviteCount() {
+  const { data: invites = [] } = useListInvites();
+  return invites.length ? <span className="text-muted-foreground tabular-nums">{invites.length}</span> : null;
+}
