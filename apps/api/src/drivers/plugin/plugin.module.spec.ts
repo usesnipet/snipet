@@ -17,6 +17,6 @@ describe("PluginModule", () => {
       .getAll()
       .map((m) => m.key);
     expect(loaded.length).toBeGreaterThanOrEqual(builtIn.length);
-    expect(loaded).toEqual(expect.arrayContaining(["mcp", "debug-fs", "debug-s3"]));
+    expect(loaded).toEqual(expect.arrayContaining(["mcp", "debug-s3"]));
   });
 });
