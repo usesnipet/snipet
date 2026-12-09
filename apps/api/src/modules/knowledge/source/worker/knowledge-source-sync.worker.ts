@@ -226,8 +226,8 @@ export class KnowledgeSourceSyncWorker
     const byExternalId = [...new Map(items.map((item) => [item.externalId, item])).values()];
     const changed = `(d.version <> EXCLUDED.version OR d.status = '${KnowledgeDocumentStatus.DELETED}')`;
     await (ctx.tx ?? this.manager).query(
-      `INSERT INTO knowledge_documents AS d ("knowledgeBaseId", "sourceId", "externalId", version, title, url, "mimeType", "seenAt")
-       SELECT $1, $2, i."externalId", i.version, i.title, i.url, i."mimeType", $3::timestamptz
+      `INSERT INTO knowledge_documents AS d ("tenantId", "knowledgeBaseId", "sourceId", "externalId", version, title, url, "mimeType", "seenAt")
+       SELECT $5, $1, $2, i."externalId", i.version, i.title, i.url, i."mimeType", $3::timestamptz
        FROM jsonb_to_recordset($4::jsonb) AS i("externalId" text, version text, title text, url text, "mimeType" text)
        ON CONFLICT ("sourceId", "externalId") DO UPDATE SET
          title = EXCLUDED.title,
@@ -252,6 +252,7 @@ export class KnowledgeSourceSyncWorker
             mimeType,
           })),
         ),
+        source.tenantId,
       ],
     );
   }

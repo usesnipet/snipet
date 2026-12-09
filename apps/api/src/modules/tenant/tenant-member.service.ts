@@ -129,14 +129,16 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
 
   /** On an empty install, creates the root user from the env as admin of the single tenant. */
   async onApplicationBootstrap(): Promise<void> {
+    // Multi-tenant, the first users sign up; single-tenant, nobody could.
+    if (this.tenantPolicy.multiTenant) return;
+
+    if (!env.ROOT_USERNAME || !env.ROOT_PASSWORD) {
+      throw new Error("ROOT_USERNAME and ROOT_PASSWORD are required to create the first user");
+    }
+
     const ctx = AppContext.create("bootstrap:root-user").withTenant(DEFAULT_TENANT_ID);
     if ((await this.repositoryOf(ctx, User).count()) > 0) return;
 
-    if (!env.ROOT_USERNAME || !env.ROOT_PASSWORD) {
-      // Multi-tenant, the first users sign up; single-tenant, nobody could.
-      if (this.tenantPolicy.multiTenant) return;
-      throw new Error("ROOT_USERNAME and ROOT_PASSWORD are required to create the first user");
-    }
     await this.add(ctx, {
       username: env.ROOT_USERNAME,
       name: env.ROOT_USERNAME,

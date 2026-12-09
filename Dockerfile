@@ -27,7 +27,8 @@ FROM node:22-slim
 WORKDIR /app
 ARG APP_VERSION=dev
 ENV NODE_ENV=production PORT=8852 APP_VERSION=$APP_VERSION WEB_DIR=/app/public
-COPY --from=build /out/api .
+# Owned by node: the API rewrites data/model_prices.json at runtime.
+COPY --from=build --chown=node:node /out/api .
 COPY --from=build /app/apps/web/dist public
 USER node
 EXPOSE 8852
