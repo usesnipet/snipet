@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>Snipet</title>
+    <style>
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
+      @media (prefers-color-scheme: dark) {
+        .page { background-color: #15171B !important; }
+        .card { background-color: #262A2D !important; border-color: #3A3F43 !important; }
+        .text { color: #ECEDE7 !important; }
+        .soft { color: #AFB3A9 !important; }
+      }
+      [data-ogsb] .page { background-color: #15171B !important; }
+      [data-ogsb] .card { background-color: #262A2D !important; }
+      [data-ogsc] .text { color: #ECEDE7 !important; }
+      [data-ogsc] .soft { color: #AFB3A9 !important; }
+    </style>
+    <!--[if mso]><style>h1, p, td, a { font-family: Arial, sans-serif !important; }</style><![endif]-->
+  </head>
+  <body class="page" style="margin:0;padding:0;background-color:#F1F2ED;">
+    {{!-- What inboxes show next to the subject. --}}
+    <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">{{preheader}}</div>
+    <table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F1F2ED;">
+      <tr>
+        <td align="center" style="padding:40px 16px;">
+          {{!-- Classic Outlook ignores max-width, so it gets a fixed-width table around the fluid one. --}}
+          <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;text-align:left;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;">
+            <tr>
+              <td class="text" style="padding:0 0 20px;font-size:20px;font-weight:700;color:#15181C;">Snipet</td>
+            </tr>
+            <tr>
+              <td class="card text" style="padding:32px;background-color:#FFFFFF;border:1px solid #D3D4CB;border-radius:10px;color:#15181C;">
+                {{> @partial-block}}
+              </td>
+            </tr>
+          </table>
+          <!--[if mso]></td></tr></table><![endif]-->
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

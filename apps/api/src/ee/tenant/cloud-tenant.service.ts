@@ -174,10 +174,10 @@ export class CloudTenantService extends BaseService<AppContext> {
     };
     const token = await this.linkTokens.sign("invite", payload, INVITE_TTL_SECONDS);
     const link = `${env.WEB_URL}/invite?token=${encodeURIComponent(token)}`;
-    await this.mailService.send({
-      to: invite.email,
-      subject: `You're invited to ${tenant.name} on Snipet`,
-      text: `${ctx.user.name ?? "Someone"} invited you to join ${tenant.name} on Snipet.\n\nOpen this link to accept:\n${link}\n\nIt expires in 7 days.`,
+    await this.mailService.send(ctx, invite.email, "invite", {
+      inviterName: ctx.user.name ?? "Someone",
+      tenantName: tenant.name,
+      link,
     });
   }
 

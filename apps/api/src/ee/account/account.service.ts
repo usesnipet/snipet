@@ -69,7 +69,7 @@ export class AccountService extends BaseService<AppContext> {
       if (invite) await this.cloudTenantService.useInvite(ctx.withTenant(invite.tid), invite.iid, user.id);
       return user;
     });
-    if (!invite) await this.sendVerification(user, email);
+    if (!invite) await this.sendVerification(ctx, user, email);
   }
 
   /** Marks the email verified, or applies the email change the link confirms. */
@@ -91,7 +91,7 @@ export class AccountService extends BaseService<AppContext> {
   /** Emails a new link when `login` names an account with an unverified email; says nothing either way. */
   async resendVerification(ctx: AppContext, login: string): Promise<void> {
     const user = await this.userService.findByLoginWithPassword(ctx, login);
-    if (user?.email && !user.emailVerifiedAt) await this.sendVerification(user, user.email.toLowerCase());
+    if (user?.email && !user.emailVerifiedAt) await this.sendVerification(ctx, user, user.email.toLowerCase());
   }
 
   /**
@@ -106,7 +106,7 @@ export class AccountService extends BaseService<AppContext> {
     const newEmail = email.toLowerCase();
     const taken = await this.userService.findByLoginWithPassword(ctx, newEmail);
     if (taken && taken.id !== user.id) throw new ConflictException("already exists");
-    await this.sendVerification(user, newEmail, user.email?.toLowerCase() ?? null);
+    await this.sendVerification(ctx, user, newEmail, user.email?.toLowerCase() ?? null);
   }
 
   /** Emails a reset link when `login` names an account with an email; says nothing either way. */
@@ -116,11 +116,7 @@ export class AccountService extends BaseService<AppContext> {
     const payload: ResetPasswordPayload = { sub: user.id, pwd: fingerprintOf(user.password) };
     const token = await this.linkTokens.sign("reset-password", payload, RESET_PASSWORD_TTL_SECONDS);
     const link = `${env.WEB_URL}/reset-password?token=${encodeURIComponent(token)}`;
-    await this.mailService.send({
-      to: user.email,
-      subject: "Reset your Snipet password",
-      text: `Hi ${user.name},\n\nOpen this link to choose a new password:\n${link}\n\nIt expires in 1 hour. If you didn't ask for it, ignore this email.`,
-    });
+    await this.mailService.send(ctx, user.email, "reset-password", { name: user.name, link });
   }
 
   /**
@@ -137,16 +133,16 @@ export class AccountService extends BaseService<AppContext> {
   }
 
   /** Emails `user` a link confirming `email`: theirs to verify, or with `from`, the one replacing it. */
-  private async sendVerification(user: UserEntity, email: string, from?: string | null): Promise<void> {
+  private async sendVerification(
+    ctx: AppContext,
+    user: UserEntity,
+    email: string,
+    from?: string | null,
+  ): Promise<void> {
     const payload: VerifyEmailPayload = { sub: user.id, email, ...(from !== undefined && { from }) };
     const token = await this.linkTokens.sign("verify-email", payload, VERIFY_EMAIL_TTL_SECONDS);
     const link = `${env.WEB_URL}/verify-email?token=${encodeURIComponent(token)}`;
-    const reason =
-      from === undefined ? "verify your email and activate your account" : "confirm this as your new email";
-    await this.mailService.send({
-      to: email,
-      subject: from === undefined ? "Verify your Snipet email" : "Confirm your new Snipet email",
-      text: `Hi ${user.name},\n\nOpen this link to ${reason}:\n${link}\n\nIt expires in 24 hours.`,
-    });
+    const template = from === undefined ? "verify-email" : "change-email";
+    await this.mailService.send(ctx, email, template, { name: user.name, link });
   }
 }

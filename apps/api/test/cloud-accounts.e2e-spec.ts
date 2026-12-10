@@ -39,8 +39,8 @@ describe("Cloud accounts (e2e)", () => {
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix("api");
     await app.init();
-    jest.spyOn(app.get(MailService), "send").mockImplementation((mail: { to: string; text: string }) => {
-      links.set(mail.to, /https?:\/\/\S+/.exec(mail.text)![0]);
+    jest.spyOn(app.get(MailService), "send").mockImplementation((_ctx, to, _template, { link }) => {
+      links.set(to, link);
       return Promise.resolve();
     });
   });
