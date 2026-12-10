@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { Navigate } from "react-router";
 
 import { FormInput } from "@/components/form/input";
@@ -9,7 +9,6 @@ import { Form } from "@/components/ui/form";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
 import { AuthShell } from "@/features/auth/components/auth-shell";
-import { filledShare } from "@/features/auth/filled-share";
 import { useIsAuthenticated, useLogin } from "@/features/auth/hooks";
 import { ROUTES } from "@/routes";
 
@@ -24,7 +23,6 @@ export function LoginPage() {
   const info = useGetSystemInfo();
   const isMultiTenant = info.data?.multiTenant ?? false;
   const form = useForm<Login>({ resolver: zodResolver(loginSchema), defaultValues: { username: "", password: "" } });
-  const fieldValues = useWatch({ control: form.control, name: ["username", "password"] });
 
   // Only for someone who lands here already signed in; a fresh sign-in navigates itself, with its fade.
   if (isAuthenticated && login.isIdle) return <Navigate to={ROUTES.chat} replace />;
@@ -33,7 +31,6 @@ export function LoginPage() {
     <AuthShell
       title="Sign in to Snipet"
       description={isMultiTenant ? undefined : "Use the account an admin created for you."}
-      hub={filledShare(fieldValues)}
     >
       <Form {...form}>
         <form onSubmit={form.handleSubmit((values) => login.mutate(values))}>

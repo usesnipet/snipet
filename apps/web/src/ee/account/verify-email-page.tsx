@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useSearchParams } from "react-router";
 
 import { FormInput } from "@/components/form/input";
@@ -28,7 +28,7 @@ export function VerifyEmailPage() {
   if (isError) return <DeadLink />;
   if (!isSuccess) return <SnipetLoader className="min-h-svh" />;
   return (
-    <AuthShell title="Email verified" description="You can sign in with it now." hub={1}>
+    <AuthShell title="Email verified" description="You can sign in with it now.">
       <Button asChild className="h-10 w-full text-sm">
         <Link href={ROUTES.login}>Sign in</Link>
       </Button>
@@ -43,14 +43,12 @@ function DeadLink() {
     resolver: zodResolver(resendVerificationSchema),
     defaultValues: { login: "" },
   });
-  const login = useWatch({ control: form.control, name: "login" });
 
   if (resend.isSuccess) {
     return (
       <AuthShell
         title="Check your email"
-        description={`If ${login} still needs verifying, we sent it a new link. It works for 24 hours.`}
-        hub="waiting"
+        description={`If ${resend.variables.login} still needs verifying, we sent it a new link. It works for 24 hours.`}
       >
         <Button asChild variant="outline" className="h-10 w-full text-sm">
           <Link href={ROUTES.login}>Back to sign in</Link>
@@ -63,7 +61,6 @@ function DeadLink() {
     <AuthShell
       title="This link doesn't work"
       description="It may have expired. Get a new one to activate your account. If you were changing your email, sign in and change it again."
-      hub="broken"
     >
       <Form {...form}>
         <form onSubmit={form.handleSubmit((values) => resend.mutate(values))}>

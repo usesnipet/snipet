@@ -1,42 +1,32 @@
-import { HubGraph } from "@/components/hub-graph";
+import authCover from "@/assets/auth-cover.webp";
 
-import { AuthHub } from "./auth-hub";
+import { LoginHub } from "./login-hub";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-/** In light mode the panel is gold, so what the hub draws in gold elsewhere turns to paper. `--ring` is the same gold as `--primary`. */
-const PANEL_COLORS = {
-  backgroundColor: "light-dark(var(--chart-1), var(--sidebar))",
-  "--primary": "light-dark(var(--background), var(--ring))",
-} as CSSProperties;
-
-const HUB_CLASS = "size-72 lg:size-[min(42vw,78svh)]";
+/**
+ * Each release gets its own photo of a network found in the real world. To change it, replace
+ * assets/auth-cover.webp and this credit. The photo is under the Unsplash License, not the repo's.
+ */
+const COVER = {
+  release: "0.8",
+  photographer: "Gatis Vilaks",
+  url: "https://unsplash.com/photos/o0FqWbqzX3w",
+};
 
 type AuthShellProps = {
   title: string;
   description?: ReactNode;
-  /** What the hub shows: the share of the form filled (0 to 1), an email on its way, or a link that doesn't work. */
-  hub?: number | "waiting" | "broken";
   children?: ReactNode;
 };
 
-/** The frame of every signed-out page: the form on one side, the Snipet hub following along on the other. */
-export function AuthShell({ title, description, hub = 0, children }: AuthShellProps) {
+/** The frame of every account page: the form on one side, the release's photo on the other (on top, on small screens). */
+export function AuthShell({ title, description, children }: AuthShellProps) {
   return (
-    <div className="flex min-h-svh flex-col lg:flex-row-reverse">
-      <div
-        aria-hidden
-        style={PANEL_COLORS}
-        className="flex h-36 shrink-0 items-center justify-center overflow-hidden lg:sticky lg:top-0 lg:h-svh lg:w-[54%]"
-      >
-        {typeof hub === "number" ? (
-          <AuthHub progress={hub} className={HUB_CLASS} />
-        ) : (
-          <HubGraph variant={hub === "waiting" ? "missing" : "broken"} className={HUB_CLASS} />
-        )}
-      </div>
-      <main className="flex flex-1 justify-center px-6 py-10 lg:items-center lg:py-12">
+    <div className="flex min-h-svh flex-col lg:flex-row">
+      <main className="order-last flex flex-1 justify-center px-6 py-10 lg:order-first lg:items-center lg:py-12">
         <div className="w-full max-w-sm">
+          <LoginHub className="mb-8 size-12" />
           <h1 className="text-3xl font-semibold tracking-tight text-balance lg:text-4xl">{title}</h1>
           {description && (
             <p className="text-muted-foreground mt-3 text-base text-pretty wrap-break-word">{description}</p>
@@ -44,6 +34,16 @@ export function AuthShell({ title, description, hub = 0, children }: AuthShellPr
           <div className="mt-8">{children}</div>
         </div>
       </main>
+      {/* The dark fill stands in for the photo while it loads. */}
+      <div className="relative h-40 shrink-0 bg-neutral-900 lg:sticky lg:top-0 lg:h-svh lg:w-[54%]">
+        <img src={authCover} alt="" className="absolute inset-0 size-full object-cover object-[50%_42%]" />
+        <p className="absolute right-3 bottom-3 rounded-md bg-black/60 px-2 py-1 text-xs text-white lg:right-5 lg:bottom-5">
+          Snipet {COVER.release}, photo by{" "}
+          <a href={COVER.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+            {COVER.photographer}
+          </a>
+        </p>
+      </div>
     </div>
   );
 }

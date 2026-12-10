@@ -22,7 +22,7 @@ export function InvitePage() {
   const enterSession = useEnterSession();
   const accept = useAcceptInvite();
 
-  if (!invite) return <AuthShell title="This invite link is broken" description="Ask for a new invite." hub="broken" />;
+  if (!invite) return <AuthShell title="This invite link is broken" description="Ask for a new invite." />;
 
   const here = encodeURIComponent(`${ROUTES.invite}?token=${token}`);
   const description = `Join ${invite.tenantName} as ${invite.role}. The invite is for ${invite.email}.`;
