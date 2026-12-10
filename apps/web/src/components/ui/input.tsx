@@ -15,7 +15,7 @@ const Input = React.forwardRef<HTMLInputElement, Props>(({ className, containerc
       <input
         type={realType}
         className={cn(
-          "flex h-10 w-full border border-input bg-background rounded-md px-3 py-2 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+          "flex h-10 w-full border border-input bg-background rounded-md px-3 py-2 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
           className,
         )}
         ref={ref}
@@ -26,11 +26,12 @@ const Input = React.forwardRef<HTMLInputElement, Props>(({ className, containerc
           type="button"
           variant="ghost"
           size="icon"
+          aria-label={realType === "password" ? "Show password" : "Hide password"}
           className="absolute right-2 top-1/2 -translate-y-1/2 hover:bg-transparent"
           onClick={() => setRealType(realType === "password" ? "text" : "password")}
         >
-          {realType === "password" && <Eye className="w-4 h-4 text-input" />}
-          {realType === "text" && <EyeOff className="w-4 h-4 text-input" />}
+          {realType === "password" && <Eye className="w-4 h-4 text-muted-foreground" />}
+          {realType === "text" && <EyeOff className="w-4 h-4 text-muted-foreground" />}
         </Button>
       )}
     </div>

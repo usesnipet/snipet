@@ -6,13 +6,13 @@ import { FormInput } from "@/components/form/input";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
+import { AuthShell } from "@/features/auth/components/auth-shell";
 import { useCurrentMember, useCurrentUser, useLogout } from "@/features/auth/hooks";
 import { ROUTES } from "@/routes";
 
 import { useCreateTenant } from "@snipet/client/ee";
 import { createTenantSchema } from "@snipet/shared/ee";
 
-import { AuthShell } from "../account/auth-shell";
 import { ReceivedInvites } from "./received-invites";
 import { useEnterSession } from "./use-enter-session";
 
