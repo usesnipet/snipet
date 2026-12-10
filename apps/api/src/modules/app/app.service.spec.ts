@@ -10,7 +10,7 @@ import { ANONYMOUS_REFRESH_AUDIENCE, APP_TOKEN_AUDIENCE, APP_TOKEN_SECRET, AppSe
 
 import type { AppTokenPayload } from "@snipet/shared";
 import type { EntityManager } from "typeorm";
-import type { App } from "./app.entity.js";
+import type { AppEntity } from "./app.entity.js";
 /** A real in-memory cache, fresh per service so tests don't share entries. */
 const memoryCache = () => new LayeredCache([new InMemoryCacheStore({ sweepMs: 0 })]);
 
@@ -25,7 +25,7 @@ function setup() {
   // Stand-in for the repository write, which updateById reaches only when its checks pass.
   const repo = { update: () => Promise.resolve({ affected: 1 }) };
   const service = new AppService(managerOf(repo), jwt, memoryCache(), new QuotaService({} as never, new QuotaPolicy()));
-  service.findById = (_ctx: AppContext, id: string) => Promise.resolve({ id, name: "Shop" } as App);
+  service.findById = (_ctx: AppContext, id: string) => Promise.resolve({ id, name: "Shop" } as AppEntity);
   return { jwt, service };
 }
 
@@ -80,11 +80,11 @@ describe("AppService.issueToken", () => {
 describe("AppService.issueAnonymousToken", () => {
   const origin = "https://shop.com";
 
-  function setupPublic(app: Partial<App> = {}) {
+  function setupPublic(app: Partial<AppEntity> = {}) {
     const jwt = new JwtService({ secret: env.JWT_SECRET });
-    const stored = { id: appId, name: "Shop", allowAnonymous: true, allowedOrigins: [origin], ...app } as App;
+    const stored = { id: appId, name: "Shop", allowAnonymous: true, allowedOrigins: [origin], ...app } as AppEntity;
     const repo = {
-      findOneBy: ({ id, allowAnonymous }: Partial<App>) =>
+      findOneBy: ({ id, allowAnonymous }: Partial<AppEntity>) =>
         Promise.resolve(id === stored.id && allowAnonymous === stored.allowAnonymous ? stored : null),
     };
     return {
@@ -162,7 +162,7 @@ describe("AppService allowAnonymous rule", () => {
     const { service } = setup();
     const stored = { allowedOrigins: [] as string[] };
     service.findById = (_ctx: AppContext, id: string) =>
-      Promise.resolve({ id, name: "Shop", ...stored } as unknown as App);
+      Promise.resolve({ id, name: "Shop", ...stored } as unknown as AppEntity);
 
     await expect(service.updateById(ctx, appId, { allowAnonymous: true })).rejects.toThrow(
       "allowedOrigins is required",
@@ -179,7 +179,7 @@ describe("AppService.findAllowedOrigins", () => {
     let reads = 0;
     service.findById = (_ctx: AppContext, id: string) => {
       reads++;
-      return Promise.resolve({ id, name: "Shop", allowedOrigins: origins } as App);
+      return Promise.resolve({ id, name: "Shop", allowedOrigins: origins } as AppEntity);
     };
 
     expect(await service.findAllowedOrigins(ctx, appId)).toEqual(["https://shop.com"]);
@@ -197,7 +197,7 @@ describe("AppService.findAllowedOrigins", () => {
     service.findById = (_ctx: AppContext, id: string) =>
       fail
         ? Promise.reject(new Error("db down"))
-        : Promise.resolve({ id, allowedOrigins: ["https://shop.com"] } as App);
+        : Promise.resolve({ id, allowedOrigins: ["https://shop.com"] } as AppEntity);
 
     await expect(service.findAllowedOrigins(ctx, appId)).rejects.toThrow("db down");
     fail = false;

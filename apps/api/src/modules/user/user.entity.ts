@@ -1,15 +1,15 @@
-import type { User as UserContract } from "@snipet/shared";
+import type { User } from "@snipet/shared";
 import { Column, Entity, OneToMany } from "typeorm";
 
 import type { Relation } from "typeorm";
 
 import { BaseEntity } from "@snipet/server-common";
 
-import { TenantMember } from "../tenant/tenant-member.entity.js";
+import { TenantMemberEntity } from "../tenant/tenant-member.entity.js";
 
-/** A person, global across tenants: what they can do in each one is in their TenantMember row. */
+/** A person, global across tenants: what they can do in each one is in their TenantMemberEntity row. */
 @Entity("users")
-export class User extends BaseEntity implements UserContract {
+export class UserEntity extends BaseEntity implements User {
   /** Login handle, case-sensitive. */
   @Column({ unique: true })
   username: string;
@@ -28,6 +28,6 @@ export class User extends BaseEntity implements UserContract {
   @Column({ select: false })
   password: string;
 
-  @OneToMany(() => TenantMember, (member) => member.user)
-  memberships?: Relation<TenantMember[]>;
+  @OneToMany(() => TenantMemberEntity, (member) => member.user)
+  memberships?: Relation<TenantMemberEntity[]>;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-entity.js";
+import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-owned-entity.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { jest } from "@jest/globals";
@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 
 import { PluginConnectionOAuthService } from "./plugin-connection.oauth.service.js";
 
-import type { PluginConnection } from "./plugin-connection.entity.js";
+import type { PluginConnectionEntity } from "./plugin-connection.entity.js";
 import type { PluginConnectionService } from "./plugin-connection.service.js";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -84,7 +84,7 @@ function setup(pluginKey = "google") {
     pluginKey,
     config,
     credentials: null,
-  } as unknown as PluginConnection;
+  } as unknown as PluginConnectionEntity;
   const pluginConnectionService = {
     findById: jest.fn<Fn>().mockResolvedValue(conn),
     getManifest: jest.fn((_ctx: unknown, key: string) => manifests[key as keyof typeof manifests]),
@@ -141,7 +141,7 @@ describe("PluginConnectionOAuthService", () => {
     const [, , saved] = pluginConnectionService.saveCredentials.mock.calls[0] as [
       unknown,
       unknown,
-      PluginConnection["credentials"],
+      PluginConnectionEntity["credentials"],
     ];
     expect(saved).toMatchObject({
       accessToken: "at",

@@ -9,7 +9,7 @@ import {
   findPluginConnectionsSchema,
   updatePluginConnectionSchema,
 } from "./plugin-connection.dto.js";
-import { PluginConnection } from "./plugin-connection.entity.js";
+import { PluginConnectionEntity } from "./plugin-connection.entity.js";
 import { PluginConnectionOAuthService } from "./plugin-connection.oauth.service.js";
 import { PluginConnectionService } from "./plugin-connection.service.js";
 
@@ -39,7 +39,7 @@ export class PluginConnectionController {
   @Get()
   async filter(
     @Ctx() ctx: AppContext,
-    @Query(new ZodPipe(findPluginConnectionsSchema)) query: FilterQuery<PluginConnection>,
+    @Query(new ZodPipe(findPluginConnectionsSchema)) query: FilterQuery<PluginConnectionEntity>,
   ) {
     const page = await this.pluginConnectionService.filter(ctx, query);
     return { ...page, data: page.data.map((c) => this.pluginConnectionService.mask(ctx, c)) };
@@ -67,7 +67,7 @@ export class PluginConnectionController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body(new ZodPipe(updatePluginConnectionSchema)) dto: UpdatePluginConnection,
   ) {
-    return this.pluginConnectionService.updateById(ctx, id, dto as QueryDeepPartialEntity<PluginConnection>);
+    return this.pluginConnectionService.updateById(ctx, id, dto as QueryDeepPartialEntity<PluginConnectionEntity>);
   }
 
   @Delete(":id")

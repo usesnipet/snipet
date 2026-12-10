@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 
-import type { User } from "../user/user.entity.js";
+import type { UserEntity } from "../user/user.entity.js";
 
 /**
  * What the edition allows around tenants. This one is self-host's: a single
@@ -16,5 +16,5 @@ export class TenantPolicy {
   readonly multiTenant: boolean = false;
 
   /** Throws when `user` may not sign in, e.g. with an email not verified yet. */
-  checkSignIn(_user: User): void {}
+  checkSignIn(_user: UserEntity): void {}
 }

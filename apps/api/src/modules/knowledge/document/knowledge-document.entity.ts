@@ -1,31 +1,31 @@
-import type { KnowledgeDocument as KnowledgeDocumentContract } from "@snipet/shared";
-import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
+import type { KnowledgeDocument } from "@snipet/shared";
+import { TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
-import { KnowledgeBase } from "../base/knowledge-base.entity.js";
-import { KnowledgeSource } from "../source/knowledge-source.entity.js";
+import { KnowledgeBaseEntity } from "../base/knowledge-base.entity.js";
+import { KnowledgeSourceEntity } from "../source/knowledge-source.entity.js";
 
 /** A document of a source; its chunks and vectors are points in the base's Qdrant collection. */
 @Entity("knowledge_documents")
 @Index(["sourceId", "externalId"], { unique: true })
 @Index(["status", "updatedAt"])
-export class KnowledgeDocument extends TenantEntity implements KnowledgeDocumentContract {
+export class KnowledgeDocumentEntity extends TenantOwnedEntity implements KnowledgeDocument {
   /** Copied from the source, so a base's documents are listed without a join. */
   @Index()
   @Column({ type: "uuid" })
   knowledgeBaseId: string;
 
-  @ManyToOne(() => KnowledgeBase, { onDelete: "CASCADE" })
+  @ManyToOne(() => KnowledgeBaseEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "knowledgeBaseId" })
-  knowledgeBase?: KnowledgeBase;
+  knowledgeBase?: KnowledgeBaseEntity;
 
   @Column({ type: "uuid" })
   sourceId: string;
 
-  @ManyToOne(() => KnowledgeSource, { onDelete: "CASCADE" })
+  @ManyToOne(() => KnowledgeSourceEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "sourceId" })
-  source?: KnowledgeSource;
+  source?: KnowledgeSourceEntity;
 
   @Column({ type: "text" })
   externalId: string;

@@ -8,7 +8,7 @@ import {
   findKnowledgeBasesSchema,
   updateKnowledgeBaseSchema,
 } from "../knowledge-base.dto.js";
-import { KnowledgeBase } from "../knowledge-base.entity.js";
+import { KnowledgeBaseEntity } from "../knowledge-base.entity.js";
 import { KnowledgeBaseService } from "../knowledge-base.service.js";
 import { KnowledgeSearchService } from "../knowledge-search.service.js";
 
@@ -17,7 +17,7 @@ import type { SearchKnowledge } from "@snipet/shared";
 
 @Private(UserAuth(Role.Maintainer))
 @Controller("knowledge-bases")
-export class KnowledgeBaseController extends CrudController<KnowledgeBase, AppContext>({
+export class KnowledgeBaseController extends CrudController<KnowledgeBaseEntity, AppContext>({
   create: createKnowledgeBaseSchema,
   update: updateKnowledgeBaseSchema,
   filter: findKnowledgeBasesSchema,

@@ -5,12 +5,12 @@ import { createHash } from "node:crypto";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { KnowledgeSearchHit } from "@snipet/shared";
-import type { KnowledgeBase } from "../base/knowledge-base.entity.js";
-import type { KnowledgeDocument } from "../document/knowledge-document.entity.js";
+import type { KnowledgeBaseEntity } from "../base/knowledge-base.entity.js";
+import type { KnowledgeDocumentEntity } from "../document/knowledge-document.entity.js";
 import type { DocumentChunk } from "../document/ingestion/document.extractor.js";
 
 /** What the store needs of a base: its id is the tenant, its size picks the collection. */
-type VectorTenant = Pick<KnowledgeBase, "id" | "dimensions">;
+type VectorTenant = Pick<KnowledgeBaseEntity, "id" | "dimensions">;
 
 /** A chunk ready to store: its text to show, the text that was embedded, and its vector. */
 export interface EmbeddedChunk extends DocumentChunk {
@@ -118,7 +118,7 @@ export class KnowledgeVectorStore {
   async upsertDocument(
     _ctx: AppContext,
     knowledgeBase: VectorTenant,
-    document: Pick<KnowledgeDocument, "id" | "sourceId" | "title" | "url">,
+    document: Pick<KnowledgeDocumentEntity, "id" | "sourceId" | "title" | "url">,
     chunks: EmbeddedChunk[],
   ): Promise<void> {
     const collection = this.collectionOf(knowledgeBase.dimensions);

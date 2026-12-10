@@ -1,6 +1,6 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { ModelPricesService } from "#src/modules/usage/model-prices.service.js";
-import { UsageRecord } from "#src/modules/usage/usage-record.entity.js";
+import { UsageRecordEntity } from "#src/modules/usage/usage-record.entity.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager } from "typeorm";
@@ -24,7 +24,7 @@ export class DatabaseUsageStore extends BaseService<AppContext> implements Usage
   async record(ctx: AppContext, agent: Agent, run: AgentRun, { connectionId, model, usage }: LLMCall): Promise<void> {
     const { userId, appId, externalUserId } = ctx.owner;
     const price = this.modelPricesService.find(model);
-    await this.repositoryOf(ctx, UsageRecord).insert({
+    await this.repositoryOf(ctx, UsageRecordEntity).insert({
       agentId: agent.id,
       sessionId: run.sessionId,
       runId: run.id,

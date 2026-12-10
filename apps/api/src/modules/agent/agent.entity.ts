@@ -1,14 +1,9 @@
 import type { JsonObject } from "@snipet/shared";
 import type { HookName } from "@snipet/shared/core";
-import type {
-  Agent as AgentContract,
-  AgentLLM as AgentLLMContract,
-  AgentKnowledgeBase as AgentKnowledgeBaseContract,
-  AgentPluginConnection as AgentPluginConnectionContract,
-} from "@snipet/shared";
+import type { Agent, AgentLLM, AgentKnowledgeBase, AgentPluginConnection } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
 import { storagePathTransformer } from "#src/infra/storage/utils.js";
-import { TenantColumn, TenantEntity } from "#src/common/tenant/tenant-entity.js";
+import { TenantColumn, TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
 import {
   AfterLoad,
   Column,
@@ -21,12 +16,12 @@ import {
   Unique,
 } from "typeorm";
 
-import { KnowledgeBase } from "../knowledge/base/knowledge-base.entity.js";
-import { LlmConnection } from "../llm-connection/llm-connection.entity.js";
-import { PluginConnection } from "../plugin-connection/plugin-connection.entity.js";
+import { KnowledgeBaseEntity } from "../knowledge/base/knowledge-base.entity.js";
+import { LlmConnectionEntity } from "../llm-connection/llm-connection.entity.js";
+import { PluginConnectionEntity } from "../plugin-connection/plugin-connection.entity.js";
 
 @Entity("agents")
-export class Agent extends TenantEntity implements AgentContract {
+export class AgentEntity extends TenantOwnedEntity implements Agent {
   @Column({ length: 255 })
   name: string;
 
@@ -50,14 +45,14 @@ export class Agent extends TenantEntity implements AgentContract {
   @Column({ default: true })
   enabled: boolean;
 
-  @OneToMany(() => AgentLLM, (llm) => llm.agent, { eager: true, cascade: ["insert"] })
-  llms: AgentLLM[];
+  @OneToMany(() => AgentLLMEntity, (llm) => llm.agent, { eager: true, cascade: ["insert"] })
+  llms: AgentLLMEntity[];
 
-  @OneToMany(() => AgentPluginConnection, (grant) => grant.agent, { eager: true, cascade: ["insert"] })
-  pluginConnections: AgentPluginConnection[];
+  @OneToMany(() => AgentPluginConnectionEntity, (grant) => grant.agent, { eager: true, cascade: ["insert"] })
+  pluginConnections: AgentPluginConnectionEntity[];
 
-  @OneToMany(() => AgentKnowledgeBase, (link) => link.agent, { eager: true, cascade: ["insert"] })
-  knowledgeBases: AgentKnowledgeBase[];
+  @OneToMany(() => AgentKnowledgeBaseEntity, (link) => link.agent, { eager: true, cascade: ["insert"] })
+  knowledgeBases: AgentKnowledgeBaseEntity[];
 
   /** Puts llms in the order they run and plugins by position; eager relations load unordered. */
   @AfterLoad()
@@ -68,7 +63,7 @@ export class Agent extends TenantEntity implements AgentContract {
 }
 
 @Entity("agent_llms")
-export class AgentLLM implements AgentLLMContract {
+export class AgentLLMEntity implements AgentLLM {
   @TenantColumn()
   tenantId: string;
 
@@ -78,9 +73,9 @@ export class AgentLLM implements AgentLLMContract {
   @Column({ type: "uuid" })
   agentId: string;
 
-  @ManyToOne(() => Agent, (agent) => agent.llms, { onDelete: "CASCADE" })
+  @ManyToOne(() => AgentEntity, (agent) => agent.llms, { onDelete: "CASCADE" })
   @JoinColumn({ name: "agentId" })
-  agent?: Agent;
+  agent?: AgentEntity;
 
   @Column({ type: "int" })
   order: number;
@@ -93,27 +88,27 @@ export class AgentLLM implements AgentLLMContract {
   @Column({ type: "uuid" })
   connectionId: string;
 
-  @ManyToOne(() => LlmConnection, { onDelete: "CASCADE" })
+  @ManyToOne(() => LlmConnectionEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "connectionId" })
-  connection?: LlmConnection;
+  connection?: LlmConnectionEntity;
 }
 
 @Entity("agent_plugin_connections")
 @Unique(["agentId", "pluginConnectionId"])
-export class AgentPluginConnection extends TenantEntity implements AgentPluginConnectionContract {
+export class AgentPluginConnectionEntity extends TenantOwnedEntity implements AgentPluginConnection {
   @Column({ type: "uuid" })
   agentId: string;
 
-  @ManyToOne(() => Agent, (agent) => agent.pluginConnections, { onDelete: "CASCADE" })
+  @ManyToOne(() => AgentEntity, (agent) => agent.pluginConnections, { onDelete: "CASCADE" })
   @JoinColumn({ name: "agentId" })
-  agent?: Agent;
+  agent?: AgentEntity;
 
   @Column({ type: "uuid" })
   pluginConnectionId: string;
 
-  @ManyToOne(() => PluginConnection, { onDelete: "CASCADE" })
+  @ManyToOne(() => PluginConnectionEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "pluginConnectionId" })
-  pluginConnection?: PluginConnection;
+  pluginConnection?: PluginConnectionEntity;
 
   /** Names of the tools the agent can call; a tool added by a later sync stays off until selected. */
   @Column({ type: "text", array: true, default: [] })
@@ -132,21 +127,21 @@ export class AgentPluginConnection extends TenantEntity implements AgentPluginCo
 
 /** Deleting the agent or the knowledge base removes the link. */
 @Entity("agent_knowledge_bases")
-export class AgentKnowledgeBase implements AgentKnowledgeBaseContract {
+export class AgentKnowledgeBaseEntity implements AgentKnowledgeBase {
   @TenantColumn()
   tenantId: string;
 
   @PrimaryColumn({ type: "uuid" })
   agentId: string;
 
-  @ManyToOne(() => Agent, (agent) => agent.knowledgeBases, { onDelete: "CASCADE" })
+  @ManyToOne(() => AgentEntity, (agent) => agent.knowledgeBases, { onDelete: "CASCADE" })
   @JoinColumn({ name: "agentId" })
-  agent?: Agent;
+  agent?: AgentEntity;
 
   @PrimaryColumn({ type: "uuid" })
   knowledgeBaseId: string;
 
-  @ManyToOne(() => KnowledgeBase, { onDelete: "CASCADE" })
+  @ManyToOne(() => KnowledgeBaseEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "knowledgeBaseId" })
-  knowledgeBase?: KnowledgeBase;
+  knowledgeBase?: KnowledgeBaseEntity;
 }

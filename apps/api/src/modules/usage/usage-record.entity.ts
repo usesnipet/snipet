@@ -1,7 +1,7 @@
-import type { UsageRecord as UsageRecordContract } from "@snipet/shared";
+import type { UsageRecord } from "@snipet/shared";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 
-import { TenantColumn } from "#src/common/tenant/tenant-entity.js";
+import { TenantColumn } from "#src/common/tenant/tenant-owned-entity.js";
 
 import type { ValueTransformer } from "typeorm";
 
@@ -15,7 +15,7 @@ const numericTransformer: ValueTransformer = {
 @Entity("usage_records")
 @Index(["agentId", "createdAt"])
 @Index("IDX_usage_records_tenant_created", ["tenantId", "createdAt"])
-export class UsageRecord implements UsageRecordContract {
+export class UsageRecordEntity implements UsageRecord {
   @TenantColumn()
   tenantId: string;
 

@@ -1,9 +1,9 @@
 import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
 import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
-import { Agent } from "#src/modules/agent/agent.entity.js";
-import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
-import { Tenant } from "#src/modules/tenant/tenant.entity.js";
+import { AgentEntity } from "#src/modules/agent/agent.entity.js";
+import { KnowledgeBaseEntity } from "#src/modules/knowledge/base/knowledge-base.entity.js";
+import { TenantEntity } from "#src/modules/tenant/tenant.entity.js";
 import { jest } from "@jest/globals";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { Role } from "@snipet/shared";
@@ -28,9 +28,9 @@ function setup(role: Role) {
     delete: jest.fn(() => Promise.resolve()),
   });
   const repos = new Map<unknown, ReturnType<typeof repoMock>>([
-    [Tenant, repoMock([])],
-    [KnowledgeBase, repoMock([{ id: "kb1" }])],
-    [Agent, repoMock([{ id: "a1", avatar: "agents/a1.webp" }])],
+    [TenantEntity, repoMock([])],
+    [KnowledgeBaseEntity, repoMock([{ id: "kb1" }])],
+    [AgentEntity, repoMock([{ id: "a1", avatar: "agents/a1.webp" }])],
   ]);
   const manager = { getRepository: (target: unknown) => repos.get(target) };
   const members = { findByUser: jest.fn(() => Promise.resolve([{ tenantId: "t1", role }])) };
@@ -51,7 +51,7 @@ function setup(role: Role) {
     new QuotaService({} as never, new QuotaPolicy()),
     {} as never,
   );
-  return { service, tenants: repos.get(Tenant)!, storage, knowledgeBases };
+  return { service, tenants: repos.get(TenantEntity)!, storage, knowledgeBases };
 }
 
 describe("CloudTenantService", () => {

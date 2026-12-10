@@ -8,9 +8,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { extname } from "node:path";
 import { EntityManager } from "typeorm";
 
-import { KnowledgeSource } from "../source/knowledge-source.entity.js";
+import { KnowledgeSourceEntity } from "../source/knowledge-source.entity.js";
 
-import { KnowledgeDocument } from "./knowledge-document.entity.js";
+import { KnowledgeDocumentEntity } from "./knowledge-document.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { FilterQuery } from "@snipet/server-common";
@@ -37,9 +37,9 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
   async filter(
     ctx: AppContext,
     knowledgeBaseId: string,
-    { where, order, take, skip }: FilterQuery<KnowledgeDocument>,
-  ): Promise<Paginated<KnowledgeDocument>> {
-    const [data, total] = await this.repositoryOf(ctx, KnowledgeDocument).findAndCount({
+    { where, order, take, skip }: FilterQuery<KnowledgeDocumentEntity>,
+  ): Promise<Paginated<KnowledgeDocumentEntity>> {
+    const [data, total] = await this.repositoryOf(ctx, KnowledgeDocumentEntity).findAndCount({
       where: { ...where, knowledgeBaseId },
       order,
       take,
@@ -50,7 +50,7 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
 
   /** Every base's documents per status, in one query. */
   async countByStatus(ctx: AppContext): Promise<KnowledgeDocumentCounts> {
-    const query = this.repositoryOf(ctx, KnowledgeDocument)
+    const query = this.repositoryOf(ctx, KnowledgeDocumentEntity)
       .createQueryBuilder("document")
       .select(`document."knowledgeBaseId"`, "knowledgeBaseId")
       .addSelect("document.status", "status")
@@ -71,14 +71,14 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
    * Stores the file and adds it to an upload source as a pending document.
    * The key is fresh, never the client's name, which only becomes the title.
    */
-  async upload(ctx: AppContext, sourceId: string, file: UploadedKnowledgeFile): Promise<KnowledgeDocument> {
+  async upload(ctx: AppContext, sourceId: string, file: UploadedKnowledgeFile): Promise<KnowledgeDocumentEntity> {
     const source = await this.uploadSourceOf(ctx, sourceId);
     await this.quotaService.checkFileSize(ctx, file.buffer.length);
     await this.quotaService.check(ctx, "knowledgeDocuments");
     const externalId = `kb_${source.knowledgeBaseId}/src_${source.id}/${randomUUID()}${extname(file.originalname)}`;
     const mimeType = file.mimetype && file.mimetype !== "application/octet-stream" ? file.mimetype : null;
     await this.storage.put(KNOWLEDGE_STORAGE_PREFIX, externalId, file.buffer, mimeType ?? "application/octet-stream");
-    return this.repositoryOf(ctx, KnowledgeDocument).save({
+    return this.repositoryOf(ctx, KnowledgeDocumentEntity).save({
       knowledgeBaseId: source.knowledgeBaseId,
       sourceId: source.id,
       externalId,
@@ -93,7 +93,7 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
   /** Marks an uploaded document deleted, for the worker to remove its points, and removes its file. */
   async remove(ctx: AppContext, sourceId: string, documentId: string): Promise<void> {
     await this.uploadSourceOf(ctx, sourceId);
-    const documentRepo = this.repositoryOf(ctx, KnowledgeDocument);
+    const documentRepo = this.repositoryOf(ctx, KnowledgeDocumentEntity);
     const document = await documentRepo.findOneBy({ id: documentId, sourceId });
     if (!document) throw new NotFoundException("KnowledgeDocument not found");
     await documentRepo.update(document.id, { status: KnowledgeDocumentStatus.DELETED });
@@ -106,7 +106,7 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
    * embedding provider being down. Returns how many were queued.
    */
   async retryFailed(ctx: AppContext, knowledgeBaseId: string, documentId?: string): Promise<number> {
-    const { affected } = await this.repositoryOf(ctx, KnowledgeDocument).update(
+    const { affected } = await this.repositoryOf(ctx, KnowledgeDocumentEntity).update(
       { knowledgeBaseId, status: KnowledgeDocumentStatus.FAILED, ...(documentId && { id: documentId }) },
       { status: KnowledgeDocumentStatus.PENDING, attempts: 0, error: null },
     );
@@ -114,8 +114,8 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
   }
 
   /** The source, refused unless it takes uploads: other sources' documents come and go with the source. */
-  private async uploadSourceOf(ctx: AppContext, sourceId: string): Promise<KnowledgeSource> {
-    const source = await this.repositoryOf(ctx, KnowledgeSource).findOneBy({ id: sourceId });
+  private async uploadSourceOf(ctx: AppContext, sourceId: string): Promise<KnowledgeSourceEntity> {
+    const source = await this.repositoryOf(ctx, KnowledgeSourceEntity).findOneBy({ id: sourceId });
     if (!source) throw new NotFoundException("KnowledgeSource not found");
     if (source.driver !== "upload") throw new BadRequestException("Only upload sources take files");
     return source;

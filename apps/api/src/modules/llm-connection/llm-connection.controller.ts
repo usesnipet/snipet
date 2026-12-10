@@ -10,7 +10,7 @@ import {
   findLlmConnectionsSchema,
   updateLlmConnectionSchema,
 } from "./llm-connection.dto.js";
-import { LlmConnection } from "./llm-connection.entity.js";
+import { LlmConnectionEntity } from "./llm-connection.entity.js";
 import { LlmConnectionService } from "./llm-connection.service.js";
 
 import type { LLMStreamEvent } from "@snipet/shared/core";
@@ -24,7 +24,7 @@ import type { Response } from "express";
  */
 @Private(UserAuth(Role.Maintainer))
 @Controller("llm-connections")
-export class LlmConnectionController extends CrudController<LlmConnection, AppContext>({
+export class LlmConnectionController extends CrudController<LlmConnectionEntity, AppContext>({
   create: createLlmConnectionSchema,
   update: updateLlmConnectionSchema,
   filter: findLlmConnectionsSchema,
@@ -35,7 +35,7 @@ export class LlmConnectionController extends CrudController<LlmConnection, AppCo
     super(service);
   }
 
-  override serialize(ctx: AppContext, conn: LlmConnection) {
+  override serialize(ctx: AppContext, conn: LlmConnectionEntity) {
     return this.service.mask(ctx, conn);
   }
 

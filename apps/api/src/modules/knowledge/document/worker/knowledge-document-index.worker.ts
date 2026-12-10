@@ -10,11 +10,11 @@ import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { EntityManager, In } from "typeorm";
 
 import { LlmConnectionService } from "../../../llm-connection/llm-connection.service.js";
-import { KnowledgeBase } from "../../base/knowledge-base.entity.js";
-import { KnowledgeSource } from "../../source/knowledge-source.entity.js";
+import { KnowledgeBaseEntity } from "../../base/knowledge-base.entity.js";
+import { KnowledgeSourceEntity } from "../../source/knowledge-source.entity.js";
 import { KnowledgeVectorStore } from "../../vector/knowledge-vector.store.js";
 import { extractChunks, UnreadableDocumentError } from "../ingestion/document.extractor.js";
-import { KnowledgeDocument } from "../knowledge-document.entity.js";
+import { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 
 import type { OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
 
@@ -92,7 +92,7 @@ export class KnowledgeDocumentIndexWorker
   // ponytail: assumes one worker; with several, this redoes documents another one is indexing. Needs a heartbeat lease then.
   /** Documents left processing by a worker that died go back to pending; the reindex is idempotent. */
   async resetInterrupted(ctx: AppContext): Promise<void> {
-    const { affected } = await this.repositoryOf(ctx, KnowledgeDocument).update(
+    const { affected } = await this.repositoryOf(ctx, KnowledgeDocumentEntity).update(
       { status: KnowledgeDocumentStatus.PROCESSING },
       { status: KnowledgeDocumentStatus.PENDING },
     );
@@ -111,7 +111,7 @@ export class KnowledgeDocumentIndexWorker
    * Marks the oldest pending document of a base that isn't paused as
    * processing and returns it; other workers skip it.
    */
-  async claim(ctx: AppContext): Promise<KnowledgeDocument | null> {
+  async claim(ctx: AppContext): Promise<KnowledgeDocumentEntity | null> {
     const result: unknown = await (ctx.tx ?? this.manager).query(
       `WITH picked AS (
          SELECT d.id FROM knowledge_documents d
@@ -124,7 +124,7 @@ export class KnowledgeDocumentIndexWorker
     );
     // TypeORM returns [rows, affected] for an UPDATE ... RETURNING on postgres.
     const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as object[];
-    return rows.length ? this.repositoryOf(ctx, KnowledgeDocument).create(rows[0]) : null;
+    return rows.length ? this.repositoryOf(ctx, KnowledgeDocumentEntity).create(rows[0]) : null;
   }
 
   /**
@@ -133,7 +133,7 @@ export class KnowledgeDocumentIndexWorker
    */
   async purgeDeleted(ctx: AppContext, limit: number): Promise<number> {
     return this.transaction(ctx, async (ctx) => {
-      const documents = await this.repositoryOf(ctx, KnowledgeDocument)
+      const documents = await this.repositoryOf(ctx, KnowledgeDocumentEntity)
         .createQueryBuilder("document")
         .innerJoinAndSelect("document.knowledgeBase", "knowledgeBase")
         .where("document.status = :status", { status: KnowledgeDocumentStatus.DELETED })
@@ -145,7 +145,7 @@ export class KnowledgeDocumentIndexWorker
       for (const document of documents) {
         await this.knowledgeVectorStore.deleteDocument(ctx, document.knowledgeBase!, document.id);
       }
-      if (documents.length) await this.repositoryOf(ctx, KnowledgeDocument).delete(documents.map((d) => d.id));
+      if (documents.length) await this.repositoryOf(ctx, KnowledgeDocumentEntity).delete(documents.map((d) => d.id));
       return documents.length;
     });
   }
@@ -160,7 +160,7 @@ export class KnowledgeDocumentIndexWorker
     for (const dimensions of await this.knowledgeVectorStore.collectionSizes(ctx)) {
       const ids = await this.knowledgeVectorStore.knowledgeBaseIdsIn(ctx, dimensions);
       if (!ids.length) continue;
-      const knowledgeBases = await this.repositoryOf(ctx, KnowledgeBase).find({
+      const knowledgeBases = await this.repositoryOf(ctx, KnowledgeBaseEntity).find({
         select: { id: true, dimensions: true },
         where: { id: In(ids), dimensions },
       });
@@ -171,7 +171,7 @@ export class KnowledgeDocumentIndexWorker
       }
       for (const knowledgeBase of knowledgeBases) {
         const sourceIds = await this.knowledgeVectorStore.sourceIdsOf(ctx, knowledgeBase);
-        const sources = await this.repositoryOf(ctx, KnowledgeSource).find({
+        const sources = await this.repositoryOf(ctx, KnowledgeSourceEntity).find({
           select: { id: true },
           where: { id: In(sourceIds), knowledgeBaseId: knowledgeBase.id },
         });
@@ -191,8 +191,8 @@ export class KnowledgeDocumentIndexWorker
    * points. Never throws: a failure goes back to pending until MAX_ATTEMPTS,
    * or straight to failed when retrying can't help.
    */
-  async index(ctx: AppContext, document: KnowledgeDocument): Promise<void> {
-    const repo = this.repositoryOf(ctx, KnowledgeDocument);
+  async index(ctx: AppContext, document: KnowledgeDocumentEntity): Promise<void> {
+    const repo = this.repositoryOf(ctx, KnowledgeDocumentEntity);
     const processing = { id: document.id, status: KnowledgeDocumentStatus.PROCESSING };
     try {
       const mimeType = await this.indexPoints(ctx, document);
@@ -224,11 +224,11 @@ export class KnowledgeDocumentIndexWorker
    */
   private async embedWithProgress(
     ctx: AppContext,
-    knowledgeBase: KnowledgeBase,
-    document: KnowledgeDocument,
+    knowledgeBase: KnowledgeBaseEntity,
+    document: KnowledgeDocumentEntity,
     texts: string[],
   ): Promise<number[][]> {
-    const repo = this.repositoryOf(ctx, KnowledgeDocument);
+    const repo = this.repositoryOf(ctx, KnowledgeDocumentEntity);
     const processing = { id: document.id, status: KnowledgeDocumentStatus.PROCESSING };
     await repo.update(processing, { chunksTotal: texts.length, chunksEmbedded: 0 });
     const vectors: number[][] = [];
@@ -246,9 +246,11 @@ export class KnowledgeDocumentIndexWorker
   }
 
   /** The document's points, replaced; returns the MIME type the source gave. */
-  private async indexPoints(ctx: AppContext, document: KnowledgeDocument): Promise<string | null> {
-    const knowledgeBase = await this.repositoryOf(ctx, KnowledgeBase).findOneByOrFail({ id: document.knowledgeBaseId });
-    const source = await this.repositoryOf(ctx, KnowledgeSource).findOneByOrFail({ id: document.sourceId });
+  private async indexPoints(ctx: AppContext, document: KnowledgeDocumentEntity): Promise<string | null> {
+    const knowledgeBase = await this.repositoryOf(ctx, KnowledgeBaseEntity).findOneByOrFail({
+      id: document.knowledgeBaseId,
+    });
+    const source = await this.repositoryOf(ctx, KnowledgeSourceEntity).findOneByOrFail({ id: document.sourceId });
     const driver = this.knowledgeSourceDriverRegistry.get("source", source.driver);
     const file = await driver.fetch(driver.validateOptions(source.config), document.externalId);
     const { fileSizeMb } = await this.quotaService.limitsOf(ctx);

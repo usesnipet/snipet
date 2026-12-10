@@ -2,7 +2,7 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { MailService } from "#src/infra/mail/mail.service.js";
 import { AuthService } from "#src/modules/auth/auth.service.js";
-import { User } from "#src/modules/user/user.entity.js";
+import { UserEntity } from "#src/modules/user/user.entity.js";
 import { UserService } from "#src/modules/user/user.service.js";
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
@@ -75,7 +75,7 @@ export class AccountService extends BaseService<AppContext> {
   /** Marks the email verified, or applies the email change the link confirms. */
   async verifyEmail(ctx: AppContext, token: string): Promise<void> {
     const { sub, email, from } = await this.linkTokens.verify<VerifyEmailPayload>("verify-email", token);
-    const user = await this.repositoryOf(ctx, User).findOneBy({ id: sub });
+    const user = await this.repositoryOf(ctx, UserEntity).findOneBy({ id: sub });
     const current = user?.email?.toLowerCase() ?? null;
     if (!user) throw new BadRequestException("invalid or expired link");
 
@@ -137,7 +137,7 @@ export class AccountService extends BaseService<AppContext> {
   }
 
   /** Emails `user` a link confirming `email`: theirs to verify, or with `from`, the one replacing it. */
-  private async sendVerification(user: User, email: string, from?: string | null): Promise<void> {
+  private async sendVerification(user: UserEntity, email: string, from?: string | null): Promise<void> {
     const payload: VerifyEmailPayload = { sub: user.id, email, ...(from !== undefined && { from }) };
     const token = await this.linkTokens.sign("verify-email", payload, VERIFY_EMAIL_TTL_SECONDS);
     const link = `${env.WEB_URL}/verify-email?token=${encodeURIComponent(token)}`;

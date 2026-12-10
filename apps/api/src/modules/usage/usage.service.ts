@@ -1,13 +1,13 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { Agent } from "#src/modules/agent/agent.entity.js";
-import { LlmConnection } from "#src/modules/llm-connection/llm-connection.entity.js";
+import { AgentEntity } from "#src/modules/agent/agent.entity.js";
+import { LlmConnectionEntity } from "#src/modules/llm-connection/llm-connection.entity.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { UsageGroupBy } from "@snipet/shared";
 import moment from "moment";
 import { EntityManager } from "typeorm";
 
-import { UsageRecord } from "./usage-record.entity.js";
+import { UsageRecordEntity } from "./usage-record.entity.js";
 
 import type { UsageCall, UsageReportParams, UsageReportRow, UsageRun, UsageRunsParams } from "@snipet/shared";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -48,7 +48,7 @@ export class UsageService extends BaseService<AppContext> {
     const isByAgent = groupBy === UsageGroupBy.AGENT;
 
     // float8: sums of int and numeric come back from pg as strings.
-    const query = this.repositoryOf(ctx, UsageRecord)
+    const query = this.repositoryOf(ctx, UsageRecordEntity)
       .createQueryBuilder("u")
       .select(key, "key")
       .addSelect(isByAgent ? "a.name" : "NULL", "label")
@@ -61,7 +61,7 @@ export class UsageService extends BaseService<AppContext> {
       .where(`u."createdAt" >= :start AND u."createdAt" < :end`, { start, end })
       .groupBy(key);
     if (agentId) query.andWhere(`u."agentId" = :agentId`, { agentId });
-    if (isByAgent) query.leftJoin(Agent, "a", `a.id = u."agentId"`).addGroupBy("a.name");
+    if (isByAgent) query.leftJoin(AgentEntity, "a", `a.id = u."agentId"`).addGroupBy("a.name");
     if (groupBy === UsageGroupBy.DAY) query.orderBy("key", "ASC");
     else query.orderBy(`SUM(u."inputTokens" + u."outputTokens")`, "DESC");
 
@@ -79,7 +79,7 @@ export class UsageService extends BaseService<AppContext> {
   async runs(ctx: AppContext, { from, to, agentId }: UsageRunsParams): Promise<UsageRun[]> {
     const { start, end } = this.getStartAndEnd(from, to);
 
-    const runsQuery = this.repositoryOf(ctx, UsageRecord)
+    const runsQuery = this.repositoryOf(ctx, UsageRecordEntity)
       .createQueryBuilder("u")
       .select(`u."runId"`, "runId")
       .addSelect(`u."sessionId"`, "sessionId")
@@ -99,10 +99,10 @@ export class UsageService extends BaseService<AppContext> {
     const runs = await ctx.scopeQuery(runsQuery).getRawMany<Omit<UsageRun, "calls">>();
     if (runs.length === 0) return [];
 
-    const callsQuery = this.repositoryOf(ctx, UsageRecord)
+    const callsQuery = this.repositoryOf(ctx, UsageRecordEntity)
       .createQueryBuilder("u")
-      .leftJoin(Agent, "a", `a.id = u."agentId"`)
-      .leftJoin(LlmConnection, "c", `c.id = u."connectionId"`)
+      .leftJoin(AgentEntity, "a", `a.id = u."agentId"`)
+      .leftJoin(LlmConnectionEntity, "c", `c.id = u."connectionId"`)
       .select("u.id", "id")
       .addSelect(`u."runId"`, "runId")
       .addSelect(`u."createdAt"`, "createdAt")

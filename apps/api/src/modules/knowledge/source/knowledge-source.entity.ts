@@ -1,19 +1,19 @@
-import type { JsonObject, KnowledgeSource as KnowledgeSourceContract } from "@snipet/shared";
+import type { JsonObject, KnowledgeSource } from "@snipet/shared";
 import { sealConfig } from "#src/infra/database/seal-config.js";
-import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
+import { TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
 import { KnowledgeSourceStatus } from "@snipet/shared";
 import { Column, Entity, JoinColumn, ManyToOne } from "typeorm";
 
-import { KnowledgeBase } from "../base/knowledge-base.entity.js";
+import { KnowledgeBaseEntity } from "../base/knowledge-base.entity.js";
 
 @Entity("knowledge_sources")
-export class KnowledgeSource extends TenantEntity implements KnowledgeSourceContract {
+export class KnowledgeSourceEntity extends TenantOwnedEntity implements KnowledgeSource {
   @Column({ type: "uuid" })
   knowledgeBaseId: string;
 
-  @ManyToOne(() => KnowledgeBase, { onDelete: "CASCADE" })
+  @ManyToOne(() => KnowledgeBaseEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "knowledgeBaseId" })
-  knowledgeBase?: KnowledgeBase;
+  knowledgeBase?: KnowledgeBaseEntity;
 
   @Column({ length: 255 })
   name: string;

@@ -15,7 +15,7 @@ import { anonymousHasOrigins } from "@snipet/shared";
 import { createHmac, randomUUID } from "node:crypto";
 import { DeepPartial, EntityManager } from "typeorm";
 
-import { App } from "./app.entity.js";
+import { AppEntity } from "./app.entity.js";
 
 import type {
   AnonymousTokenResponse,
@@ -46,17 +46,17 @@ const originsKey = (id: string) => `app:${id}:origins`;
 type AnonymousRefreshPayload = { sub: string; app: { id: string } };
 
 @Injectable()
-export class AppService extends CrudService<App, AppContext> {
+export class AppService extends CrudService<AppEntity, AppContext> {
   constructor(
     manager: EntityManager,
     private readonly jwt: JwtService,
     private readonly cache: LayeredCache,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, App);
+    super(manager, AppEntity);
   }
 
-  override async create(ctx: AppContext, dto: DeepPartial<App>): Promise<App> {
+  override async create(ctx: AppContext, dto: DeepPartial<AppEntity>): Promise<AppEntity> {
     await this.quotaService.check(ctx, "apps");
     return super.create(ctx, dto);
   }
@@ -101,7 +101,7 @@ export class AppService extends CrudService<App, AppContext> {
    * An app with allowAnonymous on, called from one of its allowed origins.
    * Any other app is a 404, so private apps can't be probed.
    */
-  async findPublic(ctx: AppContext, id: string, origin: string | undefined): Promise<App> {
+  async findPublic(ctx: AppContext, id: string, origin: string | undefined): Promise<AppEntity> {
     // Unscoped: a public request has no tenant; the app is what tells it.
     const app = await this.repository(ctx.unscoped()).findOneBy({ id, allowAnonymous: true });
     if (!app) throw new NotFoundException("App not found");
@@ -146,7 +146,7 @@ export class AppService extends CrudService<App, AppContext> {
   }
 
   private async signAppToken(
-    { sub, user, app }: { sub: string; user: AppTokenPayload["user"]; app: App },
+    { sub, user, app }: { sub: string; user: AppTokenPayload["user"]; app: AppEntity },
     expiresInSeconds: number,
   ): Promise<AppTokenResponse> {
     const payload: AppTokenPayload = { sub, user, app: { id: app.id, name: app.name }, tid: app.tenantId };

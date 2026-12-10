@@ -1,15 +1,15 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-entity.js";
+import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-owned-entity.js";
 import { env } from "#src/env.js";
 import { ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
 import { CrudService, FilterQuery } from "@snipet/server-common";
 import { Role } from "@snipet/shared";
 import { EntityManager } from "typeorm";
 
-import { User } from "../user/user.entity.js";
+import { UserEntity } from "../user/user.entity.js";
 import { UserService } from "../user/user.service.js";
 
-import { TenantMember } from "./tenant-member.entity.js";
+import { TenantMemberEntity } from "./tenant-member.entity.js";
 import { TenantPolicy } from "./tenant.policy.js";
 
 import type { CreateTenantMember, Paginated, UpdateTenantMember } from "@snipet/shared";
@@ -24,7 +24,7 @@ import type { CreateTenantMember, Paginated, UpdateTenantMember } from "@snipet/
  * transfers the tenant to an admin first, and leaves as an admin.
  */
 @Injectable()
-export class TenantMemberService extends CrudService<TenantMember, AppContext> implements OnApplicationBootstrap {
+export class TenantMemberService extends CrudService<TenantMemberEntity, AppContext> implements OnApplicationBootstrap {
   private readonly logger = new Logger(TenantMemberService.name);
 
   constructor(
@@ -32,17 +32,17 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
     private readonly userService: UserService,
     private readonly tenantPolicy: TenantPolicy,
   ) {
-    super(manager, TenantMember);
+    super(manager, TenantMemberEntity);
   }
 
-  override filter(ctx: AppContext, query: FilterQuery<TenantMember>): Promise<Paginated<TenantMember>> {
+  override filter(ctx: AppContext, query: FilterQuery<TenantMemberEntity>): Promise<Paginated<TenantMemberEntity>> {
     return super.filter(ctx, {
       ...query,
       relations: { user: true },
     });
   }
 
-  override async findById(ctx: AppContext, id: string): Promise<TenantMember> {
+  override async findById(ctx: AppContext, id: string): Promise<TenantMemberEntity> {
     const member = await this.repository(ctx).findOne({
       where: { id },
       relations: { user: true },
@@ -52,7 +52,7 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
   }
 
   /** Creates the user, then their membership of the request's tenant, in one transaction. */
-  override create(ctx: AppContext, dto: CreateTenantMember): Promise<TenantMember> {
+  override create(ctx: AppContext, dto: CreateTenantMember): Promise<TenantMemberEntity> {
     if (this.tenantPolicy.multiTenant) throw new ForbiddenException("members join by invite");
     return this.add(ctx, dto);
   }
@@ -109,7 +109,7 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
   }
 
   /** Creates the user and their membership with any role, the root included. */
-  private add(ctx: AppContext, dto: Omit<CreateTenantMember, "role"> & { role: Role }): Promise<TenantMember> {
+  private add(ctx: AppContext, dto: Omit<CreateTenantMember, "role"> & { role: Role }): Promise<TenantMemberEntity> {
     const { role, ...userFields } = dto;
     return this.transaction(ctx, async (ctx) => {
       const user = await this.userService.create(ctx, userFields);
@@ -119,7 +119,7 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
   }
 
   /** The user's memberships in every tenant, with the tenant, oldest first: what a session can be opened in. */
-  findByUser(ctx: AppContext, userId: string): Promise<TenantMember[]> {
+  findByUser(ctx: AppContext, userId: string): Promise<TenantMemberEntity[]> {
     return this.repository(ctx.unscoped()).find({
       where: { userId },
       relations: { tenant: true },
@@ -137,7 +137,7 @@ export class TenantMemberService extends CrudService<TenantMember, AppContext> i
     }
 
     const ctx = AppContext.create("bootstrap:root-user").withTenant(DEFAULT_TENANT_ID);
-    if ((await this.repositoryOf(ctx, User).count()) > 0) return;
+    if ((await this.repositoryOf(ctx, UserEntity).count()) > 0) return;
 
     await this.add(ctx, {
       username: env.ROOT_USERNAME,

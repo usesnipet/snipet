@@ -5,7 +5,7 @@ import { CrudController, Ctx, ZodPipe } from "@snipet/server-common";
 import { issueAnonymousTokenSchema, issueAppTokenSchema, Role } from "@snipet/shared";
 
 import { createAppSchema, findAppsSchema, updateAppSchema } from "./app.dto.js";
-import { App } from "./app.entity.js";
+import { AppEntity } from "./app.entity.js";
 import { AppService } from "./app.service.js";
 
 import type { z } from "zod";
@@ -13,7 +13,7 @@ import type { AppContext } from "#src/common/context/app-context.js";
 
 @Private(UserAuth(Role.Maintainer))
 @Controller("apps")
-export class AppController extends CrudController<App>({
+export class AppController extends CrudController<AppEntity>({
   create: createAppSchema,
   update: updateAppSchema,
   filter: findAppsSchema,

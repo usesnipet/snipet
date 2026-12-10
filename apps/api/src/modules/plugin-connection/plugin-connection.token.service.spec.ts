@@ -1,4 +1,4 @@
-import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-entity.js";
+import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-owned-entity.js";
 import { AppContext } from "#src/common/context/app-context.js";
 import { pluginManifestSchema } from "@snipet/shared/core";
 import { createServer } from "node:http";

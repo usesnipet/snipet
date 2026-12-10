@@ -8,11 +8,11 @@ import { ForbiddenException } from "@nestjs/common";
 import { LlmConnectionService } from "./llm-connection.service.js";
 
 import type { EntityManager } from "typeorm";
-import type { LlmConnection } from "./llm-connection.entity.js";
+import type { LlmConnectionEntity } from "./llm-connection.entity.js";
 
 const model = (key: string) => ({ key, name: key, description: "", capabilities: [], contextWindow: 0 });
 
-const byId: Record<string, Partial<LlmConnection>> = {
+const byId: Record<string, Partial<LlmConnectionEntity>> = {
   c1: { id: "c1", llmKey: "openai", config: { apiKey: "sk-1" }, models: [model("gpt-4o")] },
   c2: { id: "c2", llmKey: "openai", config: { apiKey: "sk-2" }, models: [model("meta/llama")] },
   c3: { id: "c3", llmKey: "ollama", config: {}, models: [model("llama3")] },
@@ -105,7 +105,7 @@ describe("LlmConnectionService managed connections", () => {
 
   it("never sends a managed connection's config out", () => {
     const { service } = setup();
-    expect(service.mask(ctx, byId.managed as LlmConnection).config).toEqual({});
+    expect(service.mask(ctx, byId.managed as LlmConnectionEntity).config).toEqual({});
   });
 });
 

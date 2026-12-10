@@ -10,7 +10,7 @@ import { authorizedOAuthOf } from "./plugin-connection.token.service.js";
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { OAuth2CallbackQuery, OAuth2Client, OAuth2Provider } from "#src/infra/oauth2/oauth2.js";
 import type { OAuth2DiscoveryManifestAuth, PluginConnectionAuthorization } from "@snipet/shared";
-import type { DiscoveredOAuth2, PluginConnection } from "./plugin-connection.entity.js";
+import type { DiscoveredOAuth2, PluginConnectionEntity } from "./plugin-connection.entity.js";
 
 /** Where providers send the user back; register it as the redirect URI of every OAuth app. */
 export const OAUTH_CALLBACK_PATH = "/api/oauth/callback";
@@ -114,7 +114,7 @@ export class PluginConnectionOAuthService {
    * client registered there on first use, then reused while the resource and
    * the client's secret stay the same.
    */
-  private async oauthOf(ctx: AppContext, conn: PluginConnection): Promise<ConnectionOAuth> {
+  private async oauthOf(ctx: AppContext, conn: PluginConnectionEntity): Promise<ConnectionOAuth> {
     const { auth } = this.pluginConnectionService.getManifest(ctx, conn.pluginKey);
     if (auth.type === "none") throw new BadRequestException(`plugin "${conn.pluginKey}" doesn't use OAuth`);
     if (auth.type === "oauth2") {
@@ -133,7 +133,10 @@ export class PluginConnectionOAuthService {
    * there: the stored ones while the resource, the redirect URI and the
    * client's secret still hold, else found and registered again.
    */
-  private async discoveredOf(conn: PluginConnection, auth: OAuth2DiscoveryManifestAuth): Promise<DiscoveredOAuth2> {
+  private async discoveredOf(
+    conn: PluginConnectionEntity,
+    auth: OAuth2DiscoveryManifestAuth,
+  ): Promise<DiscoveredOAuth2> {
     const resourceUrl = resolveResource(auth, conn.config);
     if (!URL.canParse(resourceUrl)) throw new BadRequestException(`OAuth resource "${resourceUrl}" is not a URL`);
     const stored = conn.credentials?.discovered;

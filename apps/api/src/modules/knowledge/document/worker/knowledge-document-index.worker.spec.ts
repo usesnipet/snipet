@@ -4,10 +4,10 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { jest } from "@jest/globals";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 
-import { KnowledgeBase } from "../../base/knowledge-base.entity.js";
-import { KnowledgeSource } from "../../source/knowledge-source.entity.js";
+import { KnowledgeBaseEntity } from "../../base/knowledge-base.entity.js";
+import { KnowledgeSourceEntity } from "../../source/knowledge-source.entity.js";
 import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "../../vector/knowledge-vector.store.js";
-import { KnowledgeDocument } from "../knowledge-document.entity.js";
+import { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 
 import {
   indexedTextOf,
@@ -40,7 +40,7 @@ const document = {
   url: null,
   mimeType: null,
   attempts: 0,
-} as unknown as KnowledgeDocument;
+} as unknown as KnowledgeDocumentEntity;
 
 function setup(
   file: { body: Buffer; mimeType: string | null } = { body: Buffer.from("# Setup\nrun it"), mimeType: null },
@@ -50,9 +50,9 @@ function setup(
     create: jest.fn((row: object) => row),
   };
   const byEntity = new Map<unknown, object>([
-    [KnowledgeDocument, documentRepo],
-    [KnowledgeBase, { findOneByOrFail: () => Promise.resolve(knowledgeBase) }],
-    [KnowledgeSource, { findOneByOrFail: () => Promise.resolve(source) }],
+    [KnowledgeDocumentEntity, documentRepo],
+    [KnowledgeBaseEntity, { findOneByOrFail: () => Promise.resolve(knowledgeBase) }],
+    [KnowledgeSourceEntity, { findOneByOrFail: () => Promise.resolve(source) }],
   ]);
   const claimed: object[] = [];
   const manager = {
@@ -235,8 +235,8 @@ describe("KnowledgeDocumentIndexWorker.removeOrphans", () => {
       deleteSource: jest.fn(() => Promise.resolve()),
     };
     const byEntity = new Map<unknown, object>([
-      [KnowledgeBase, { find: () => Promise.resolve([{ id: "kb1", dimensions: 2 }]) }],
-      [KnowledgeSource, { find: () => Promise.resolve([{ id: "s1" }]) }],
+      [KnowledgeBaseEntity, { find: () => Promise.resolve([{ id: "kb1", dimensions: 2 }]) }],
+      [KnowledgeSourceEntity, { find: () => Promise.resolve([{ id: "s1" }]) }],
     ]);
     const manager = { getRepository: (entity: unknown) => byEntity.get(entity) } as unknown as EntityManager;
     const service = new KnowledgeDocumentIndexWorker(

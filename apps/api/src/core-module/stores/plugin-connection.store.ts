@@ -1,5 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { PluginConnection } from "#src/modules/plugin-connection/plugin-connection.entity.js";
+import { PluginConnectionEntity } from "#src/modules/plugin-connection/plugin-connection.entity.js";
 import { PluginConnectionTokenService } from "#src/modules/plugin-connection/plugin-connection.token.service.js";
 import { Injectable, Logger } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
@@ -21,7 +21,7 @@ export class DatabasePluginConnectionStore extends BaseService<AppContext> imple
 
   async findEnabled(ctx: AppContext, ids: string[]): Promise<Map<string, RunPluginConnection>> {
     if (!ids.length) return new Map();
-    const query = this.repositoryOf(ctx, PluginConnection)
+    const query = this.repositoryOf(ctx, PluginConnectionEntity)
       .createQueryBuilder("connection")
       // tools is select: false on the entity.
       .addSelect("connection.tools")

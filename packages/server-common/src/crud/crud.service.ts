@@ -12,11 +12,12 @@ import { BaseEntity } from "../base/base.entity.js";
 import { BaseService } from "../base/base.service.js";
 import { BaseContext } from "../context/base-context.js";
 import { FilterQuery } from "../pagination/filter.js";
+import { entityLabel } from "../utils/entity-label.js";
 
 import type { Paginated } from "@snipet/shared";
 /**
  * Generic CRUD over a TypeORM entity. Extend it and inject the manager:
- * @example constructor(manager: EntityManager) { super(manager, Widget); }
+ * @example constructor(manager: EntityManager) { super(manager, WidgetEntity); }
  * Every method takes the request context first.
  */
 export abstract class CrudService<T extends BaseEntity, C extends BaseContext = BaseContext> extends BaseService<C> {
@@ -71,6 +72,6 @@ export abstract class CrudService<T extends BaseEntity, C extends BaseContext = 
   }
 
   private get name() {
-    return this.manager.dataSource.getMetadata(this.target).name;
+    return entityLabel(this.manager.dataSource.getMetadata(this.target));
   }
 }

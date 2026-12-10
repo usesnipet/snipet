@@ -2,16 +2,16 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { env } from "#src/env.js";
 import { MailService } from "#src/infra/mail/mail.service.js";
 import { storageKeyOf } from "#src/infra/storage/utils.js";
-import { Agent } from "#src/modules/agent/agent.entity.js";
+import { AgentEntity } from "#src/modules/agent/agent.entity.js";
 import { AuthService } from "#src/modules/auth/auth.service.js";
 import { FilesStorage } from "#src/modules/files/files.storage.js";
-import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
+import { KnowledgeBaseEntity } from "#src/modules/knowledge/base/knowledge-base.entity.js";
 import { KnowledgeBaseService } from "#src/modules/knowledge/base/knowledge-base.service.js";
 import { LlmConnectionService } from "#src/modules/llm-connection/llm-connection.service.js";
 import { QuotaService } from "#src/modules/quota/quota.service.js";
-import { TenantMember } from "#src/modules/tenant/tenant-member.entity.js";
+import { TenantMemberEntity } from "#src/modules/tenant/tenant-member.entity.js";
 import { TenantMemberService } from "#src/modules/tenant/tenant-member.service.js";
-import { Tenant } from "#src/modules/tenant/tenant.entity.js";
+import { TenantEntity } from "#src/modules/tenant/tenant.entity.js";
 import { UserService } from "#src/modules/user/user.service.js";
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
@@ -20,7 +20,7 @@ import { EntityManager, MoreThan, Not } from "typeorm";
 
 import { LinkTokens } from "../link-token/link-tokens.js";
 
-import { TenantInvite } from "./tenant-invite.entity.js";
+import { TenantInviteEntity } from "./tenant-invite.entity.js";
 
 import type { AuthResponse } from "@snipet/shared";
 import type { InviteMember, InvitePayload, UpdateTenant } from "@snipet/shared/ee";
@@ -48,7 +48,7 @@ export class CloudTenantService extends BaseService<AppContext> {
   }
 
   /** The caller's memberships, with their tenants. */
-  mine(ctx: AppContext): Promise<TenantMember[]> {
+  mine(ctx: AppContext): Promise<TenantMemberEntity[]> {
     return this.tenantMemberService.findByUser(ctx, ctx.user.id);
   }
 
@@ -58,12 +58,12 @@ export class CloudTenantService extends BaseService<AppContext> {
    */
   async create(ctx: AppContext, name: string): Promise<AuthResponse> {
     const { tenant, connections } = await this.transaction(ctx, async (ctx) => {
-      const tenant = await this.repositoryOf(ctx, Tenant).save({ name });
+      const tenant = await this.repositoryOf(ctx, TenantEntity).save({ name });
       const tenantCtx = ctx.withTenant(tenant.id);
-      await this.repositoryOf(tenantCtx, TenantMember).insert({ userId: ctx.user.id, role: Role.Root });
+      await this.repositoryOf(tenantCtx, TenantMemberEntity).insert({ userId: ctx.user.id, role: Role.Root });
       const connections = await this.llmConnectionService.provisionManaged(tenantCtx);
       if (connections.length) {
-        const agentRepo = this.repositoryOf(tenantCtx, Agent);
+        const agentRepo = this.repositoryOf(tenantCtx, AgentEntity);
         await agentRepo.save(
           agentRepo.create({
             name: "Assistant",
@@ -93,9 +93,9 @@ export class CloudTenantService extends BaseService<AppContext> {
    * Renames `tenantId` and sets its picture: a data URL is uploaded, null removes it, and
    * anything else (the current URL) keeps it. Its admins and root only.
    */
-  async update(ctx: AppContext, tenantId: string, { name, avatar: avatarInput }: UpdateTenant): Promise<Tenant> {
+  async update(ctx: AppContext, tenantId: string, { name, avatar: avatarInput }: UpdateTenant): Promise<TenantEntity> {
     await this.checkRole(ctx, tenantId, Role.Admin);
-    const tenantsRepo = this.repositoryOf(ctx, Tenant);
+    const tenantsRepo = this.repositoryOf(ctx, TenantEntity);
     const previous = await tenantsRepo.findOneByOrFail({ id: tenantId });
     const avatar = avatarInput?.startsWith("data:")
       ? await this.filesStorage.putDataUrl("tenants", avatarInput)
@@ -120,14 +120,14 @@ export class CloudTenantService extends BaseService<AppContext> {
   async remove(ctx: AppContext, tenantId: string): Promise<void> {
     await this.checkRole(ctx, tenantId, Role.Root);
     const tenantCtx = ctx.withTenant(tenantId);
-    const tenant = await this.repositoryOf(ctx, Tenant).findOneByOrFail({ id: tenantId });
+    const tenant = await this.repositoryOf(ctx, TenantEntity).findOneByOrFail({ id: tenantId });
     // Bases go first, through their service: it clears their vectors and files, and their
     // llm connection key is RESTRICT, which the cascade would trip on.
-    const knowledgeBases = await this.repositoryOf(tenantCtx, KnowledgeBase).find({ select: { id: true } });
+    const knowledgeBases = await this.repositoryOf(tenantCtx, KnowledgeBaseEntity).find({ select: { id: true } });
     for (const knowledgeBase of knowledgeBases) await this.knowledgeBaseService.deleteById(tenantCtx, knowledgeBase.id);
-    const agents = await this.repositoryOf(tenantCtx, Agent).find({ select: { id: true, avatar: true } });
+    const agents = await this.repositoryOf(tenantCtx, AgentEntity).find({ select: { id: true, avatar: true } });
 
-    await this.repositoryOf(ctx, Tenant).delete(tenantId);
+    await this.repositoryOf(ctx, TenantEntity).delete(tenantId);
 
     const pictures = [tenant.avatar, ...agents.map((agent) => agent.avatar)].filter((path) => path !== null);
     await Promise.all(pictures.map((path) => this.removeFile(path)));
@@ -139,8 +139,8 @@ export class CloudTenantService extends BaseService<AppContext> {
   }
 
   /** The request's tenant's pending invites, newest first. */
-  listInvites(ctx: AppContext): Promise<TenantInvite[]> {
-    return this.repositoryOf(ctx, TenantInvite).find({ order: { createdAt: "DESC" } });
+  listInvites(ctx: AppContext): Promise<TenantInviteEntity[]> {
+    return this.repositoryOf(ctx, TenantInviteEntity).find({ order: { createdAt: "DESC" } });
   }
 
   /**
@@ -148,15 +148,15 @@ export class CloudTenantService extends BaseService<AppContext> {
    * same email. Whoever opens it signs up or signs in with that email to join.
    */
   async invite(ctx: AppContext, { email, role }: InviteMember): Promise<void> {
-    const tenant = await this.repositoryOf(ctx, Tenant).findOneByOrFail({ id: ctx.tenantId });
+    const tenant = await this.repositoryOf(ctx, TenantEntity).findOneByOrFail({ id: ctx.tenantId });
     // Other pending invites hold a seat; this email's own is replaced.
-    const pendingInvites = await this.repositoryOf(ctx, TenantInvite).countBy({
+    const pendingInvites = await this.repositoryOf(ctx, TenantInviteEntity).countBy({
       email: Not(email.toLowerCase()),
       expiresAt: MoreThan(new Date()),
     });
     await this.quotaService.check(ctx, "members", pendingInvites);
     const invite = await this.transaction(ctx, async (ctx) => {
-      const invites = this.repositoryOf(ctx, TenantInvite);
+      const invites = this.repositoryOf(ctx, TenantInviteEntity);
       await invites.delete({ email: email.toLowerCase() });
       return invites.save({
         email: email.toLowerCase(),
@@ -183,7 +183,7 @@ export class CloudTenantService extends BaseService<AppContext> {
 
   /** Voids the invite's link. */
   async revokeInvite(ctx: AppContext, id: string): Promise<void> {
-    const { affected } = await this.repositoryOf(ctx, TenantInvite).delete(id);
+    const { affected } = await this.repositoryOf(ctx, TenantInviteEntity).delete(id);
     if (!affected) throw new NotFoundException("Invite not found");
   }
 
@@ -201,10 +201,10 @@ export class CloudTenantService extends BaseService<AppContext> {
   }
 
   /** Invites sent to the caller's email by any tenant, still valid, with their tenants; newest first. */
-  async listReceivedInvites(ctx: AppContext): Promise<TenantInvite[]> {
+  async listReceivedInvites(ctx: AppContext): Promise<TenantInviteEntity[]> {
     const user = await this.userService.findById(ctx, ctx.user.id);
     if (!user.email) return [];
-    return this.repositoryOf(ctx.unscoped(), TenantInvite).find({
+    return this.repositoryOf(ctx.unscoped(), TenantInviteEntity).find({
       where: { email: user.email.toLowerCase(), expiresAt: MoreThan(new Date()) },
       relations: { tenant: true },
       order: { createdAt: "DESC" },
@@ -221,13 +221,13 @@ export class CloudTenantService extends BaseService<AppContext> {
   /** Turns down an invite sent to the caller's email; its link stops working. */
   async declineReceivedInvite(ctx: AppContext, id: string): Promise<void> {
     const invite = await this.findReceivedInvite(ctx, id);
-    await this.repositoryOf(ctx.unscoped(), TenantInvite).delete(invite.id);
+    await this.repositoryOf(ctx.unscoped(), TenantInviteEntity).delete(invite.id);
   }
 
   /** An invite for someone else's email is not found, so ids can't be probed. */
-  private async findReceivedInvite(ctx: AppContext, id: string): Promise<TenantInvite> {
+  private async findReceivedInvite(ctx: AppContext, id: string): Promise<TenantInviteEntity> {
     const user = await this.userService.findById(ctx, ctx.user.id);
-    const invite = await this.repositoryOf(ctx.unscoped(), TenantInvite).findOneBy({ id });
+    const invite = await this.repositoryOf(ctx.unscoped(), TenantInviteEntity).findOneBy({ id });
     if (!invite || !user.email || invite.email !== user.email.toLowerCase()) {
       throw new NotFoundException("Invite not found");
     }
@@ -257,12 +257,12 @@ export class CloudTenantService extends BaseService<AppContext> {
    * the invite. Also called by signup, for an invite opened before the account existed.
    */
   async useInvite(ctx: AppContext, inviteId: string, userId: string): Promise<void> {
-    const invites = this.repositoryOf(ctx, TenantInvite);
+    const invites = this.repositoryOf(ctx, TenantInviteEntity);
     const invite = await invites.findOneBy({ id: inviteId });
     if (!invite || invite.expiresAt < new Date()) throw new BadRequestException("invalid or expired link");
     await invites.delete(invite.id);
 
-    const members = this.repositoryOf(ctx, TenantMember);
+    const members = this.repositoryOf(ctx, TenantMemberEntity);
     if (await members.existsBy({ userId })) return;
     await this.quotaService.check(ctx, "members");
     await members.insert({ userId, role: invite.role });

@@ -1,5 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { AgentRun } from "#src/modules/agent-run/agent-run.entity.js";
+import { AgentRunEntity } from "#src/modules/agent-run/agent-run.entity.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager } from "typeorm";
@@ -12,8 +12,8 @@ export class DatabaseRunStore extends BaseService<AppContext> implements RunStor
     super(manager);
   }
 
-  async finish(ctx: AppContext, runId: string, { status, error, turns }: RunOutcome): Promise<AgentRun> {
-    const runs = this.repositoryOf(ctx, AgentRun);
+  async finish(ctx: AppContext, runId: string, { status, error, turns }: RunOutcome): Promise<AgentRunEntity> {
+    const runs = this.repositoryOf(ctx, AgentRunEntity);
     await runs.update(runId, { status, error, turns, finishedAt: new Date() });
     return runs.findOneByOrFail({ id: runId });
   }

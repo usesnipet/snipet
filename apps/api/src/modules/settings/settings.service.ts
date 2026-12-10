@@ -3,7 +3,7 @@ import { EntityManager, Repository } from "typeorm";
 
 import { AppContext } from "#src/common/context/app-context.js";
 
-import { Setting } from "./settings.entity.js";
+import { SettingEntity } from "./settings.entity.js";
 
 import type { Settings, UpdateSettings } from "@snipet/shared";
 
@@ -16,8 +16,8 @@ export class SettingsService {
   constructor(private readonly manager: EntityManager) {}
 
   /** The tenant's settings, joining the context's transaction when there is one. */
-  private repository(ctx: AppContext): Repository<Setting> {
-    return ctx.scopeRepository((ctx.tx ?? this.manager).getRepository(Setting));
+  private repository(ctx: AppContext): Repository<SettingEntity> {
+    return ctx.scopeRepository((ctx.tx ?? this.manager).getRepository(SettingEntity));
   }
 
   /** Every setting, stored value or default; rows of settings no longer in DEFAULTS are ignored. */

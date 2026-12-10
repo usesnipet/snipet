@@ -6,13 +6,13 @@ import { KnowledgeSourceStatus } from "@snipet/shared";
 
 import { KnowledgeSourceSyncWorker } from "./knowledge-source-sync.worker.js";
 
-import type { KnowledgeSource } from "../knowledge-source.entity.js";
+import type { KnowledgeSourceEntity } from "../knowledge-source.entity.js";
 import type { SourceList } from "#src/core/knowledge/source.driver.js";
 import type { EntityManager } from "typeorm";
 
 const ctx = AppContext.create("test");
 const anyDate = expect.any(Date) as unknown;
-const source = { id: "s1", knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: {} } as KnowledgeSource;
+const source = { id: "s1", knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: {} } as KnowledgeSourceEntity;
 const whileSyncing = { id: "s1", status: KnowledgeSourceStatus.SYNCING };
 
 function setup({

@@ -4,7 +4,7 @@ import { CrudService } from "@snipet/server-common";
 import { createHash, randomBytes } from "node:crypto";
 import { DeepPartial, EntityManager } from "typeorm";
 
-import { ApiKey } from "./api-key.entity.js";
+import { ApiKeyEntity } from "./api-key.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 
@@ -19,16 +19,16 @@ function generateKey() {
 }
 
 @Injectable()
-export class ApiKeyService extends CrudService<ApiKey, AppContext> {
+export class ApiKeyService extends CrudService<ApiKeyEntity, AppContext> {
   constructor(
     manager: EntityManager,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, ApiKey);
+    super(manager, ApiKeyEntity);
   }
 
   /** Returns the plain key once; the hash stays out of the response, like every other query. */
-  override async create(ctx: AppContext, dto: DeepPartial<ApiKey>): Promise<ApiKey & ApiKeyWithSecret> {
+  override async create(ctx: AppContext, dto: DeepPartial<ApiKeyEntity>): Promise<ApiKeyEntity & ApiKeyWithSecret> {
     await this.quotaService.check(ctx, "apiKeys");
     const { key, ...generated } = generateKey();
     const { hash, ...apiKey } = await super.create(ctx, { ...dto, ...generated });
@@ -43,7 +43,7 @@ export class ApiKeyService extends CrudService<ApiKey, AppContext> {
   }
 
   /** The active, unexpired key matching `key`; throws 401/403 otherwise. */
-  async verify(ctx: AppContext, key: string): Promise<ApiKey> {
+  async verify(ctx: AppContext, key: string): Promise<ApiKeyEntity> {
     const apiKey = await this.repository(ctx).findOneBy({ hash: hashKey(key) });
     if (!apiKey) throw new UnauthorizedException("invalid api key");
     if (!apiKey.active) throw new ForbiddenException("api key is disabled");

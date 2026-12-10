@@ -8,7 +8,7 @@ import { EntityManager } from "typeorm";
 import { LlmConnectionService } from "../../llm-connection/llm-connection.service.js";
 import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
 
-import { KnowledgeBase } from "./knowledge-base.entity.js";
+import { KnowledgeBaseEntity } from "./knowledge-base.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { CreateKnowledgeBase } from "@snipet/shared";
@@ -17,7 +17,7 @@ import type { CreateKnowledgeBase } from "@snipet/shared";
 const DIMENSION_PROBE = "dimension probe";
 
 @Injectable()
-export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext> {
+export class KnowledgeBaseService extends CrudService<KnowledgeBaseEntity, AppContext> {
   private readonly logger = new Logger(KnowledgeBaseService.name);
 
   constructor(
@@ -27,7 +27,7 @@ export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext>
     private readonly storage: Storage,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, KnowledgeBase);
+    super(manager, KnowledgeBaseEntity);
   }
 
   /**
@@ -35,7 +35,7 @@ export class KnowledgeBaseService extends CrudService<KnowledgeBase, AppContext>
    * here rather than at the first document, and stores the vectors' size with
    * its Qdrant collection ready.
    */
-  override async create(ctx: AppContext, dto: CreateKnowledgeBase): Promise<KnowledgeBase> {
+  override async create(ctx: AppContext, dto: CreateKnowledgeBase): Promise<KnowledgeBaseEntity> {
     await this.quotaService.check(ctx, "knowledgeBases");
     const dimensions = await this.probeDimensions(ctx, dto);
     await this.knowledgeVectorStore.ensureCollection(ctx, dimensions);

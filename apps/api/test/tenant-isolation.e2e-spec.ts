@@ -14,9 +14,9 @@ process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
 const { AppContext } = await import("../src/common/context/app-context.js");
 const { UserService } = await import("../src/modules/user/user.service.js");
-const { TenantMember } = await import("../src/modules/tenant/tenant-member.entity.js");
-const { App } = await import("../src/modules/app/app.entity.js");
-const { Tenant } = await import("../src/modules/tenant/tenant.entity.js");
+const { TenantMemberEntity } = await import("../src/modules/tenant/tenant-member.entity.js");
+const { AppEntity } = await import("../src/modules/app/app.entity.js");
+const { TenantEntity } = await import("../src/modules/tenant/tenant.entity.js");
 
 /**
  * Two tenants: everything tenant A creates is invisible to tenant B. Reads,
@@ -46,13 +46,13 @@ describe("Tenant isolation (e2e)", () => {
     await app.init();
     dataSource = app.get(DataSource);
 
-    await dataSource.getRepository(Tenant).insert({ id: tenantB, name: "Tenant B" });
+    await dataSource.getRepository(TenantEntity).insert({ id: tenantB, name: "Tenant B" });
     const ctxB = AppContext.create("e2e:tenant-b").withTenant(tenantB);
     // Past the members service, which refuses to create users when a license in the env makes the API multi-tenant.
     const user = await app
       .get(UserService)
       .create(ctxB, { username: userB, name: "Tenant B", password: "tenant-b-password" });
-    await dataSource.getRepository(TenantMember).insert({ tenantId: tenantB, userId: user.id, role: Role.Admin });
+    await dataSource.getRepository(TenantMemberEntity).insert({ tenantId: tenantB, userId: user.id, role: Role.Admin });
 
     authA = await login(process.env.ROOT_USERNAME!, process.env.ROOT_PASSWORD!);
     authB = await login(userB, "tenant-b-password");
@@ -74,7 +74,7 @@ describe("Tenant isolation (e2e)", () => {
       if (ownedByA[route]) await http().delete(`/api/${route}/${ownedByA[route]}`).set("Authorization", authA);
     }
     await dataSource.query(`DELETE FROM users WHERE username = $1`, [userB]);
-    await dataSource.getRepository(Tenant).delete(tenantB);
+    await dataSource.getRepository(TenantEntity).delete(tenantB);
     await app.close();
   });
 
@@ -110,15 +110,15 @@ describe("Tenant isolation (e2e)", () => {
 
   it("a save with A's id doesn't take A's row over", async () => {
     const ctxB = AppContext.create("e2e:tenant-b").withTenant(tenantB);
-    const apps = ctxB.scopeRepository(dataSource.getRepository(App));
+    const apps = ctxB.scopeRepository(dataSource.getRepository(AppEntity));
     await expect(apps.save({ id: ownedByA.apps, name: "taken" })).rejects.toThrow("App not found");
-    const row = await dataSource.getRepository(App).findOneByOrFail({ id: ownedByA.apps });
+    const row = await dataSource.getRepository(AppEntity).findOneByOrFail({ id: ownedByA.apps });
     expect(row).toMatchObject({ name: "A's app" });
     expect(row.tenantId).not.toBe(tenantB);
   });
 
   it("a context without a tenant fails closed", () => {
-    expect(() => AppContext.create("e2e:none").scopeRepository(dataSource.getRepository(App))).toThrow(
+    expect(() => AppContext.create("e2e:none").scopeRepository(dataSource.getRepository(AppEntity))).toThrow(
       "no tenant in context",
     );
   });
