@@ -14,6 +14,7 @@ const numericTransformer: ValueTransformer = {
 /** Ids are plain columns, not foreign keys: deleting an agent or session keeps its usage. */
 @Entity("usage_records")
 @Index(["agentId", "createdAt"])
+@Index("IDX_usage_records_tenant_created", ["tenantId", "createdAt"])
 export class UsageRecord implements UsageRecordContract {
   @TenantColumn()
   tenantId: string;
@@ -66,6 +67,6 @@ export class UsageRecord implements UsageRecordContract {
   cachedInputPrice: number | null;
 
   @Index()
-  @CreateDateColumn()
+  @CreateDateColumn({ type: "timestamptz" })
   createdAt: Date;
 }

@@ -41,6 +41,6 @@ export class AgentMessage implements AgentMessageContract {
   @Column({ type: "varchar", length: 255, nullable: true })
   model: string | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: "timestamptz" })
   createdAt: Date;
 }
