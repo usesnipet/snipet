@@ -174,9 +174,12 @@ export class CloudTenantService extends BaseService<AppContext> {
     };
     const token = await this.linkTokens.sign("invite", payload, INVITE_TTL_SECONDS);
     const link = `${env.WEB_URL}/invite?token=${encodeURIComponent(token)}`;
+    const inviter = await this.userService.findById(ctx, ctx.user.id);
     await this.mailService.send(ctx, invite.email, "invite", {
-      inviterName: ctx.user.name ?? "Someone",
+      inviterName: inviter.name,
+      inviterEmail: inviter.email,
       tenantName: tenant.name,
+      role,
       link,
     });
   }

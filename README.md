@@ -67,4 +67,5 @@ The web app opens at [localhost:5173](http://localhost:5173). Sign in as `admin`
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE), except the files in directories named `ee`, which are under the
+[Snipet Enterprise Edition license](apps/api/src/ee/LICENSE).

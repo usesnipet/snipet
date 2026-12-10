@@ -22,7 +22,7 @@ export class MailService {
     payload: MailPayloads[T],
   ): Promise<void> {
     const subject = mailSubjects[template](payload);
-    const html = renderMailHtml(template, payload);
+    const html = renderMailHtml(to, template, payload);
     if (!this.transport) {
       this.logger.log(`SMTP_URL unset, not sent: to ${to}, "${subject}"\n${JSON.stringify(payload, null, 2)}`);
       return;

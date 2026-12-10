@@ -1,9 +1,9 @@
-Copyright (c) 2026 [Licensor name]
+Copyright (c) 2026 Snipet
 
 Portions of this repository are licensed as follows:
 
 * Every file under a directory named "ee" is licensed under the license in
-  that directory (ee/LICENSE), not under the Apache License below.
+  apps/api/src/ee/LICENSE, not under the Apache License below.
 * Third-party components keep their original licenses.
 * Everything else is licensed under the Apache License, Version 2.0, below.
 

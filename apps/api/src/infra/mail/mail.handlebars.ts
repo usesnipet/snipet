@@ -7,7 +7,7 @@ import { mailSubjects } from "./mail.subjects.js";
 import type { MailPayloads, MailTemplate } from "./mail.types.js";
 
 /** Templates the others include, never sent on their own. */
-const PARTIALS = ["layout", "button"];
+const PARTIALS = ["layout", "logo", "button"];
 
 const handlebars = Handlebars.create();
 
@@ -21,7 +21,7 @@ const compiledTemplates = new Map(
   Object.keys(mailSubjects).map((name) => [name, handlebars.compile(readTemplate(name), { strict: true })]),
 );
 
-/** The HTML of `template`; its `{{variables}}` are escaped. */
-export function renderMailHtml<T extends MailTemplate>(template: T, payload: MailPayloads[T]): string {
-  return compiledTemplates.get(template)!(payload);
+/** The HTML of `template` for the recipient `to`, whom the layout's footer names; its `{{variables}}` are escaped. */
+export function renderMailHtml<T extends MailTemplate>(to: string, template: T, payload: MailPayloads[T]): string {
+  return compiledTemplates.get(template)!({ ...payload, to, year: new Date().getFullYear() });
 }
