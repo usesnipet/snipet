@@ -1,12 +1,12 @@
 import { createPublicKey, verify } from "node:crypto";
 
 /**
- * Snipet's license-signing public key: raw Ed25519, hex, as `scripts/issue-license.mjs keygen` prints it.
+ * Snipet's license-signing public key: raw Ed25519, hex, as the snipet-license app shows it.
  * Hard-coded so a deployment can't swap in its own key through configuration.
  */
-export const LICENSE_PUBLIC_KEY = "TODO-license-ed25519-public-key-hex";
+export const LICENSE_PUBLIC_KEY = "02cc72cc676370ccc433cf65829c219312febd6dc30c915df52bbaf6ff6aa66a";
 
-/** What a license key grants, as signed by Snipet. */
+/** What a v1 license key grants, as signed by Snipet. */
 export interface LicensePayload {
   /** Who the license was issued to. */
   sub: string;
@@ -27,25 +27,27 @@ export function ed25519PublicKey(hex: string) {
 }
 
 /**
- * Verifies a license key, `base64url(payload JSON).base64url(Ed25519 signature of that JSON)`,
- * offline, and returns its payload. Throws unless Snipet signed it, for `product`, and it hasn't expired.
+ * Verifies a license key, `v1.base64url(payload JSON).base64url(Ed25519 signature)`, offline, and returns its payload.
+ * Throws unless Snipet signed it, for `product`, and it hasn't expired. The version decides how a key is validated and
+ * what it can grant, so one this release doesn't know is refused. The signature covers the text before it, version
+ * included: a key can't be relabeled as a version with weaker checks.
  */
 export function verifyLicenseKey(
   licenseKey: string,
   expected: { product: string; publicKeyHex?: string; now?: Date },
 ): LicensePayload {
-  const [payloadPart, signaturePart] = licenseKey.trim().split(".");
-  if (!payloadPart || !signaturePart) throw new Error("license key: malformed");
-  const json = Buffer.from(payloadPart, "base64url");
+  const [version, payloadPart, signaturePart, ...rest] = licenseKey.trim().split(".");
+  if (!payloadPart || !signaturePart || rest.length > 0) throw new Error("license key: malformed");
+  if (version !== "v1") throw new Error(`license key: version ${version} isn't supported by this release`);
   const isSigned = verify(
     null,
-    json,
+    Buffer.from(`${version}.${payloadPart}`),
     ed25519PublicKey(expected.publicKeyHex ?? LICENSE_PUBLIC_KEY),
     Buffer.from(signaturePart, "base64url"),
   );
   if (!isSigned) throw new Error("license key: invalid signature");
 
-  const payload = JSON.parse(json.toString("utf8")) as LicensePayload;
+  const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8")) as LicensePayload;
   if (payload.product !== expected.product) {
     throw new Error(`license key: for ${payload.product}, not ${expected.product}`);
   }
