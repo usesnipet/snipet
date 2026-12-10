@@ -61,7 +61,7 @@ const envSchema = z
       .transform((v) => Buffer.from(v, "base64"))
       .refine((b) => b.length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
 
-    // Enterprise features (src/ee). ponytail: any value turns them on, the key isn't verified yet; check a signature (Ed25519, public key in src/ee) before the first paid release.
+    // Enterprise features (src/ee): a license key signed by Snipet, verified offline at boot (src/ee/license).
     EE_LICENSE_KEY: z.string().optional(),
     // Outgoing email, e.g. smtps://user:pass@smtp.example.com:465. Unset, emails are logged instead.
     SMTP_URL: z.string().optional(),

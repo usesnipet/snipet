@@ -13,6 +13,7 @@ process.env.EE_LICENSE_KEY = "e2e";
 process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
 const { MailService } = await import("../src/infra/mail/mail.service.js");
+const { LicenseService } = await import("../src/ee/license/license.service.js");
 
 /** Signup, verification, onboarding, invites and switching tenants, as the cloud runs them. */
 describe("Cloud accounts (e2e)", () => {
@@ -30,7 +31,11 @@ describe("Cloud accounts (e2e)", () => {
   const as = (auth: AuthResponse) => `Bearer ${auth.accessToken}`;
 
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({ imports: [ApiModule] }).compile();
+    const moduleFixture = await Test.createTestingModule({ imports: [ApiModule] })
+      // The e2e key isn't a signed license: skip the boot check.
+      .overrideProvider(LicenseService)
+      .useValue({})
+      .compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix("api");
     await app.init();
