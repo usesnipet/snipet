@@ -26,7 +26,7 @@ export function VerifyEmailPage() {
   useEffect(() => mutate({ token }), [mutate, token]);
 
   if (isError) return <DeadLink />;
-  if (!isSuccess) return <SnipetLoader className="min-h-svh" />;
+  if (!isSuccess) return <SnipetLoader size="md" className="py-16" />;
   return (
     <AuthShell title="Email verified" description="You can sign in with it now.">
       <Button asChild className="h-10 w-full text-sm">

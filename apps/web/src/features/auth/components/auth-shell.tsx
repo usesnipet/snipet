@@ -1,18 +1,9 @@
-import authCover from "@/assets/auth-cover.webp";
+import { useLocation } from "react-router";
 
-import { LoginHub } from "./login-hub";
+import { cn } from "@/lib/utils";
+import { ROUTES } from "@/routes";
 
 import type { ReactNode } from "react";
-
-/**
- * Each release gets its own photo of a network found in the real world. To change it, replace
- * assets/auth-cover.webp and this credit. The photo is under the Unsplash License, not the repo's.
- */
-const COVER = {
-  release: "0.8",
-  photographer: "Gatis Vilaks",
-  url: "https://unsplash.com/photos/o0FqWbqzX3w",
-};
 
 type AuthShellProps = {
   title: string;
@@ -20,30 +11,25 @@ type AuthShellProps = {
   children?: ReactNode;
 };
 
-/** The frame of every account page: the form on one side, the release's photo on the other (on top, on small screens). */
+/**
+ * One step of an account page, inside AuthLayout. Each new step slides in: sign-in, where the others
+ * start from and return to, from the left, and the rest from the right.
+ */
 export function AuthShell({ title, description, children }: AuthShellProps) {
+  const { pathname } = useLocation();
+
   return (
-    <div className="flex min-h-svh flex-col lg:flex-row">
-      <main className="order-last flex flex-1 justify-center px-6 py-10 lg:order-first lg:items-center lg:py-12">
-        <div className="w-full max-w-sm">
-          <LoginHub className="mb-8 size-12" />
-          <h1 className="text-3xl font-semibold tracking-tight text-balance lg:text-4xl">{title}</h1>
-          {description && (
-            <p className="text-muted-foreground mt-3 text-base text-pretty wrap-break-word">{description}</p>
-          )}
-          <div className="mt-8">{children}</div>
-        </div>
-      </main>
-      {/* The dark fill stands in for the photo while it loads. */}
-      <div className="relative h-40 shrink-0 bg-neutral-900 lg:sticky lg:top-0 lg:h-svh lg:w-[54%]">
-        <img src={authCover} alt="" className="absolute inset-0 size-full object-cover object-[50%_42%]" />
-        <p className="absolute right-3 bottom-3 rounded-md bg-black/60 px-2 py-1 text-xs text-white lg:right-5 lg:bottom-5">
-          Snipet {COVER.release}, photo by{" "}
-          <a href={COVER.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-            {COVER.photographer}
-          </a>
-        </p>
-      </div>
+    <div
+      // A page's own steps (the form, then "Check your email") share this component; the key replays the slide.
+      key={title}
+      className={cn(
+        "animate-in fade-in duration-300 ease-out motion-reduce:animate-none",
+        pathname === ROUTES.login ? "slide-in-from-left-6" : "slide-in-from-right-6",
+      )}
+    >
+      <h1 className="text-3xl font-semibold tracking-tight text-balance lg:text-4xl">{title}</h1>
+      {description && <p className="text-muted-foreground mt-3 text-base text-pretty wrap-break-word">{description}</p>}
+      <div className="mt-8">{children}</div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { ROUTES } from "./routes";
 
 import type { RoutePath } from "./routes";
 const Layout = lazy(() => import("./routes/layout").then((m) => ({ default: m.Layout })));
+const AuthLayout = lazy(() => import("./routes/auth-layout").then((m) => ({ default: m.AuthLayout })));
 const LoginPage = lazy(() => import("./routes/login/page").then((m) => ({ default: m.LoginPage })));
 // Enterprise pages: their routes only answer when the API runs with a license.
 const SignupPage = lazy(() => import("./ee/account/signup-page").then((m) => ({ default: m.SignupPage })));
@@ -61,14 +62,16 @@ const router = createBrowserRouter(
       }
       errorElement={<RouteError className="min-h-svh" />}
     >
-      <Route path={toReactRouterPath(ROUTES.login)} element={<LoginPage />} />
-      <Route path={toReactRouterPath(ROUTES.signup)} element={<SignupPage />} />
-      <Route path={toReactRouterPath(ROUTES.verifyEmail)} element={<VerifyEmailPage />} />
-      <Route path={toReactRouterPath(ROUTES.invite)} element={<InvitePage />} />
-      <Route path={toReactRouterPath(ROUTES.forgotPassword)} element={<ForgotPasswordPage />} />
-      <Route path={toReactRouterPath(ROUTES.resetPassword)} element={<ResetPasswordPage />} />
-      <Route element={<RequireAuth anyTenant />}>
-        <Route path={toReactRouterPath(ROUTES.welcome)} element={<WelcomePage />} />
+      <Route element={<AuthLayout />}>
+        <Route path={toReactRouterPath(ROUTES.login)} element={<LoginPage />} />
+        <Route path={toReactRouterPath(ROUTES.signup)} element={<SignupPage />} />
+        <Route path={toReactRouterPath(ROUTES.verifyEmail)} element={<VerifyEmailPage />} />
+        <Route path={toReactRouterPath(ROUTES.invite)} element={<InvitePage />} />
+        <Route path={toReactRouterPath(ROUTES.forgotPassword)} element={<ForgotPasswordPage />} />
+        <Route path={toReactRouterPath(ROUTES.resetPassword)} element={<ResetPasswordPage />} />
+        <Route element={<RequireAuth anyTenant />}>
+          <Route path={toReactRouterPath(ROUTES.welcome)} element={<WelcomePage />} />
+        </Route>
       </Route>
       <Route element={<RequireAuth />}>
         {/* The workspaces area stands outside the sidebar layout: it is about workspaces, not inside one. */}
