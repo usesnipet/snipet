@@ -62,6 +62,11 @@ export class S3SourceDriver extends Driver(s3SourceSchema) implements KnowledgeS
       abortSignal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!object.Body) throw new Error(`object "${externalId}" has no body`);
-    return { body: Buffer.from(await object.Body.transformToByteArray()), mimeType: object.ContentType ?? null };
+    const bytes = await object.Body.transformToByteArray();
+    // A view over the same memory: Buffer.from(Uint8Array) copies, doubling the file at its peak.
+    return {
+      body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      mimeType: object.ContentType ?? null,
+    };
   }
 }
