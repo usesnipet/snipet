@@ -20,7 +20,9 @@ import type { KnowledgeDocument, KnowledgeSource } from "@snipet/shared";
 
 const STATUS_DOT: Record<KnowledgeDocumentStatus, string> = {
   [KnowledgeDocumentStatus.PENDING]: "bg-amber-500",
-  [KnowledgeDocumentStatus.PROCESSING]: "bg-amber-500 animate-pulse",
+  [KnowledgeDocumentStatus.EXTRACTING]: "bg-amber-500 animate-pulse",
+  [KnowledgeDocumentStatus.EXTRACTED]: "bg-amber-500",
+  [KnowledgeDocumentStatus.EMBEDDING]: "bg-amber-500 animate-pulse",
   [KnowledgeDocumentStatus.INDEXED]: "bg-emerald-500",
   [KnowledgeDocumentStatus.FAILED]: "bg-destructive",
   [KnowledgeDocumentStatus.DELETED]: "bg-muted-foreground",
@@ -30,19 +32,24 @@ const STATUS_DOT: Record<KnowledgeDocumentStatus, string> = {
 const FILTERABLE_STATUSES = [
   KnowledgeDocumentStatus.INDEXED,
   KnowledgeDocumentStatus.PENDING,
-  KnowledgeDocumentStatus.PROCESSING,
+  KnowledgeDocumentStatus.EXTRACTING,
+  KnowledgeDocumentStatus.EXTRACTED,
+  KnowledgeDocumentStatus.EMBEDDING,
   KnowledgeDocumentStatus.FAILED,
 ];
 
 const ALL = "all";
 
 /**
- * While indexing: "Reading" until the file's chunks are known (the
- * extraction gives no progress), then how many are embedded, with a bar.
+ * While the file is read, a note (the extraction gives no progress); while
+ * its chunks are embedded, how many are done, with a bar.
  */
 function IndexingProgress({ document }: { document: KnowledgeDocument }) {
-  const { chunksTotal, chunksEmbedded } = document;
-  if (chunksTotal === null) return <span className="text-muted-foreground text-xs">Reading the file…</span>;
+  const { status, chunksTotal, chunksEmbedded } = document;
+  if (status === KnowledgeDocumentStatus.EXTRACTING) {
+    return <span className="text-muted-foreground text-xs">Reading the file…</span>;
+  }
+  if (status !== KnowledgeDocumentStatus.EMBEDDING || chunksTotal === null) return null;
   const percent = chunksTotal ? Math.round((chunksEmbedded / chunksTotal) * 100) : 100;
   return (
     <span className="text-muted-foreground flex items-center gap-2 text-xs">
@@ -63,7 +70,7 @@ function DocumentStatus({ document }: { document: KnowledgeDocument }) {
         <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[document.status])} />
         {DOCUMENT_STATUS_LABELS[document.status]}
       </span>
-      {document.status === KnowledgeDocumentStatus.PROCESSING ? <IndexingProgress document={document} /> : null}
+      <IndexingProgress document={document} />
       {isFailed && document.error ? (
         <span className="text-muted-foreground line-clamp-2 max-w-sm text-xs" title={document.error}>
           {document.error}

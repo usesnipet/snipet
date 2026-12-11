@@ -59,7 +59,7 @@ export class KnowledgeDocumentEntity extends TenantOwnedEntity implements Knowle
   @Column({ type: "timestamptz", nullable: true })
   indexedAt: Date | null;
 
-  /** Chunks the last extraction gave; null until it is done, so a processing document is still extracting. */
+  /** Chunks the last extraction gave; null until the document is first extracted. */
   @Column({ type: "int", nullable: true })
   chunksTotal: number | null;
 

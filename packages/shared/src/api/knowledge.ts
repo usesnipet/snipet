@@ -99,8 +99,14 @@ export const findKnowledgeSourcesParamsSchema = paginationParamsSchema.extend({
 export type FindKnowledgeSourcesParams = z.infer<typeof findKnowledgeSourcesParamsSchema>;
 
 export enum KnowledgeDocumentStatus {
+  /** Waiting for the extraction. */
   PENDING = "pending",
-  PROCESSING = "processing",
+  /** Fetched and parsed into chunks. */
+  EXTRACTING = "extracting",
+  /** Its chunks are staged, waiting for the embedding. */
+  EXTRACTED = "extracted",
+  /** Its chunks are being embedded and stored. */
+  EMBEDDING = "embedding",
   INDEXED = "indexed",
   FAILED = "failed",
   /** Gone from the source; its points are removed, then the document. */
@@ -123,7 +129,7 @@ export const knowledgeDocumentSchema = z.object({
   error: z.string().nullable(),
   attempts: z.number().int(),
   indexedAt: z.coerce.date().nullable(),
-  /** Chunks of the last extraction; null while a processing document is still being extracted. */
+  /** Chunks of the last extraction; null until a document is first extracted. */
   chunksTotal: z.number().int().nullable(),
   /** Of chunksTotal, how many are embedded: chunksEmbedded / chunksTotal is the indexing's progress. */
   chunksEmbedded: z.number().int(),
