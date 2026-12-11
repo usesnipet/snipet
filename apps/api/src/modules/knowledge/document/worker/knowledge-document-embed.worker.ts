@@ -6,13 +6,13 @@ import { EntityManager } from "typeorm";
 
 import { LlmConnectionService } from "../../../llm-connection/llm-connection.service.js";
 import { KnowledgeBaseEntity } from "../../base/knowledge-base.entity.js";
-import { KnowledgeVectorStore } from "../../vector/knowledge-vector.store.js";
+import { KnowledgeVectorStore, pointIdsOf } from "../../vector/knowledge-vector.store.js";
 import { KnowledgeChunkEntity } from "../knowledge-chunk.entity.js";
 import { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 
 import { KnowledgeDocumentStageWorker, StageInterrupted } from "./knowledge-document-stage.worker.js";
 
-/** Chunks embedded between two progress updates of a document. */
+/** Chunks embedded and stored at a time, with a progress update after each batch. */
 export const PROGRESS_BATCH = 64;
 
 /** The text embedded for a chunk: its document's title and heading give it context it lacks on its own. */
@@ -22,9 +22,12 @@ export function indexedTextOf(title: string, heading: string | null, content: st
 
 /**
  * The second stage of indexing: embeds the staged chunks of an extracted
- * document, stores them as points in its base's Qdrant collection, then
- * drops the staged chunks and marks it indexed. Bound by the embedding
- * provider, not memory; a failure here never fetches or parses the file again.
+ * document and stores them as points in its base's Qdrant collection, a
+ * batch at a time, then removes the points of text the document no longer
+ * has, drops the staged chunks and marks it indexed. A point's id comes from
+ * its text, so a chunk whose point exists keeps its vector: a retry or a new
+ * version only embeds the text that changed. Bound by the embedding provider,
+ * not memory; a failure here never fetches or parses the file again.
  */
 @Injectable()
 export class KnowledgeDocumentEmbedWorker extends KnowledgeDocumentStageWorker {
@@ -42,8 +45,9 @@ export class KnowledgeDocumentEmbedWorker extends KnowledgeDocumentStageWorker {
   }
 
   /**
-   * Embeds every staged chunk, then stores the points at once, so a search
-   * never sees half a new version.
+   * Stores the staged chunks batch by batch, embedding only those without a
+   * point. While it runs, a search sees the old and new versions of the
+   * document mixed, until the stale points are removed at the end.
    */
   protected async process(ctx: AppContext, document: KnowledgeDocumentEntity): Promise<void> {
     const knowledgeBase = await this.repositoryOf(ctx, KnowledgeBaseEntity).findOneByOrFail({
@@ -54,19 +58,27 @@ export class KnowledgeDocumentEmbedWorker extends KnowledgeDocumentStageWorker {
       order: { position: "ASC" },
     });
     const indexedTexts = chunks.map((chunk) => indexedTextOf(document.title, chunk.heading, chunk.content));
-    const vectors = await this.embedWithProgress(ctx, knowledgeBase, document, indexedTexts);
-    const wrongSize = vectors.find((vector) => vector.length !== knowledgeBase.dimensions);
-    if (wrongSize) {
-      throw new Error(`the model returned ${wrongSize.length} dimensions, the base has ${knowledgeBase.dimensions}`);
+    const ids = pointIdsOf(document.id, indexedTexts);
+    const documentRepo = this.repositoryOf(ctx, KnowledgeDocumentEntity);
+    await documentRepo.update(this.held(document), { chunksTotal: chunks.length, chunksEmbedded: 0 });
+    for (let start = 0; start < chunks.length; start += PROGRESS_BATCH) {
+      if (this.stopping.signal.aborted) throw new StageInterrupted();
+      const end = Math.min(start + PROGRESS_BATCH, chunks.length);
+      const batchIds = ids.slice(start, end);
+      const vectors = await this.vectorsOf(ctx, knowledgeBase, batchIds, indexedTexts.slice(start, end));
+      const embedded = chunks.slice(start, end).map((chunk, i) => ({
+        id: batchIds[i],
+        position: chunk.position,
+        content: chunk.content,
+        heading: chunk.heading,
+        page: chunk.page,
+        indexedText: indexedTexts[start + i],
+        vector: vectors[i],
+      }));
+      await this.knowledgeVectorStore.upsertPoints(ctx, knowledgeBase, document, embedded);
+      await documentRepo.update(this.held(document), { chunksEmbedded: end });
     }
-    const embedded = chunks.map((chunk, i) => ({
-      content: chunk.content,
-      heading: chunk.heading,
-      page: chunk.page,
-      indexedText: indexedTexts[i],
-      vector: vectors[i],
-    }));
-    await this.knowledgeVectorStore.upsertDocument(ctx, knowledgeBase, document, embedded);
+    await this.knowledgeVectorStore.deleteStalePoints(ctx, knowledgeBase, document.id, ids);
     await this.transaction(ctx, async (ctx) => {
       const { affected } = await this.repositoryOf(ctx, KnowledgeDocumentEntity).update(this.held(document), {
         status: KnowledgeDocumentStatus.INDEXED,
@@ -78,31 +90,28 @@ export class KnowledgeDocumentEmbedWorker extends KnowledgeDocumentStageWorker {
     });
   }
 
-  /**
-   * The texts' vectors, PROGRESS_BATCH at a time, recording on the document
-   * how many are done after each batch. Stops between batches once the
-   * worker is stopping.
-   */
-  private async embedWithProgress(
+  /** The vectors of a batch: those its points already have, the rest embedded by the base's model. */
+  private async vectorsOf(
     ctx: AppContext,
     knowledgeBase: KnowledgeBaseEntity,
-    document: KnowledgeDocumentEntity,
+    ids: string[],
     texts: string[],
   ): Promise<number[][]> {
-    const documentRepo = this.repositoryOf(ctx, KnowledgeDocumentEntity);
-    await documentRepo.update(this.held(document), { chunksTotal: texts.length, chunksEmbedded: 0 });
-    const vectors: number[][] = [];
-    for (let start = 0; start < texts.length; start += PROGRESS_BATCH) {
-      if (this.stopping.signal.aborted) throw new StageInterrupted();
+    const known = await this.knowledgeVectorStore.vectorsOf(ctx, knowledgeBase, ids);
+    const missing = ids.flatMap((id, i) => (known.has(id) ? [] : [i]));
+    if (missing.length) {
       const response = await this.llmConnectionService.embed(
         ctx,
         { connectionId: knowledgeBase.llmConnectionId, model: knowledgeBase.embeddingModel },
-        texts.slice(start, start + PROGRESS_BATCH),
+        missing.map((i) => texts[i]),
         { dimensions: knowledgeBase.embeddingDimensions ?? undefined, purpose: "document" },
       );
-      vectors.push(...response.vectors);
-      await documentRepo.update(this.held(document), { chunksEmbedded: vectors.length });
+      const wrongSize = response.vectors.find((vector) => vector.length !== knowledgeBase.dimensions);
+      if (wrongSize) {
+        throw new Error(`the model returned ${wrongSize.length} dimensions, the base has ${knowledgeBase.dimensions}`);
+      }
+      missing.forEach((i, j) => known.set(ids[i], response.vectors[j]));
     }
-    return vectors;
+    return ids.map((id) => known.get(id)!);
   }
 }

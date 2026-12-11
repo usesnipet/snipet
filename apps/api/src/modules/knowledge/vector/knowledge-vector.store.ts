@@ -12,8 +12,12 @@ import type { DocumentChunk } from "../document/ingestion/document.extractor.js"
 /** What the store needs of a base: its id is the tenant, its size picks the collection. */
 type VectorTenant = Pick<KnowledgeBaseEntity, "id" | "dimensions">;
 
-/** A chunk ready to store: its text to show, the text that was embedded, and its vector. */
+/** A chunk ready to store: its point id and order, its text to show, the text that was embedded, and its vector. */
 export interface EmbeddedChunk extends DocumentChunk {
+  /** From pointIdOf: the same for the same text, so a reindex finds the vector it already has. */
+  id: string;
+  /** Its order within the document, from 0. */
+  position: number;
   /** What was embedded and goes to BM25: the content under the document's title and heading. */
   indexedText: string;
   vector: number[];
@@ -47,7 +51,7 @@ export function bm25Of(text: string) {
   return { text, model: "qdrant/bm25", options: BM25_OPTIONS };
 }
 
-/** Namespace of the point ids (UUID v5), so a chunk's id only depends on its document and position. */
+/** Namespace of the point ids (UUID v5), so a chunk's id only depends on its document and text. */
 const POINT_NAMESPACE = Buffer.from("6f1c2a4e8b3d4f7a9c2e5b8d1a3f6c9e", "hex");
 
 /** The facet's values that still have points: an exact facet keeps listing a deleted value with a count of 0. */
@@ -55,13 +59,30 @@ function valuesOf(hits: { value: string | number | boolean; count: number }[]): 
   return hits.filter((hit) => hit.count > 0).map((hit) => String(hit.value));
 }
 
-/** The id of a document's chunk: the same on every reindex, so an upsert overwrites instead of duplicating. */
-export function pointIdOf(documentId: string, position: number): string {
-  const hash = createHash("sha1").update(POINT_NAMESPACE).update(`${documentId}:${position}`).digest();
+/**
+ * The id of a document's chunk, from its indexed text: unchanged text keeps
+ * its id wherever it moves, so a reindex reuses its vector. `occurrence`
+ * counts the earlier chunks of the document with the same text, so repeated
+ * text (a footer, a disclaimer) gets a point of its own instead of one
+ * overwriting the other.
+ */
+export function pointIdOf(documentId: string, indexedText: string, occurrence: number): string {
+  const textHash = createHash("sha256").update(indexedText).digest("hex");
+  const hash = createHash("sha1").update(POINT_NAMESPACE).update(`${documentId}:${textHash}:${occurrence}`).digest();
   hash[6] = (hash[6] & 0x0f) | 0x50;
   hash[8] = (hash[8] & 0x3f) | 0x80;
   const hex = hash.subarray(0, 16).toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** The point ids of a document's chunks, in order, from their indexed texts. */
+export function pointIdsOf(documentId: string, indexedTexts: string[]): string[] {
+  const seen = new Map<string, number>();
+  return indexedTexts.map((text) => {
+    const occurrence = seen.get(text) ?? 0;
+    seen.set(text, occurrence + 1);
+    return pointIdOf(documentId, text, occurrence);
+  });
 }
 
 /**
@@ -110,12 +131,20 @@ export class KnowledgeVectorStore {
     for (const index of indexes) await this.client().createPayloadIndex(collection, { ...index, wait: true });
   }
 
-  /**
-   * Replaces a document's points with `chunks`. The new ones overwrite the
-   * same positions first, then the positions past the end are removed, so
-   * the document is never missing from search while it is reindexed.
-   */
-  async upsertDocument(
+  /** The dense vectors of the points among `ids` that exist, by id. */
+  async vectorsOf(_ctx: AppContext, knowledgeBase: VectorTenant, ids: string[]): Promise<Map<string, number[]>> {
+    if (!ids.length) return new Map();
+    // By id alone: an id is derived from its document's id, so it never names another base's point.
+    const points = await this.client().retrieve(this.collectionOf(knowledgeBase.dimensions), {
+      ids,
+      with_payload: false,
+      with_vector: ["dense"],
+    });
+    return new Map(points.map((point) => [String(point.id), (point.vector as { dense: number[] }).dense]));
+  }
+
+  /** Writes a document's chunks as points, overwriting those with the same ids. */
+  async upsertPoints(
     _ctx: AppContext,
     knowledgeBase: VectorTenant,
     document: Pick<KnowledgeDocumentEntity, "id" | "sourceId" | "title" | "url">,
@@ -124,37 +153,41 @@ export class KnowledgeVectorStore {
     const collection = this.collectionOf(knowledgeBase.dimensions);
     const tenant = this.tenantCondition(knowledgeBase.id);
     for (let start = 0; start < chunks.length; start += UPSERT_BATCH) {
-      const points = chunks.slice(start, start + UPSERT_BATCH).map((chunk, index) => {
-        const position = start + index;
-        return {
-          id: pointIdOf(document.id, position),
-          vector: {
-            dense: chunk.vector,
-            bm25: bm25Of(chunk.indexedText),
-          },
-          payload: {
-            [tenant.key]: tenant.match.value,
-            documentId: document.id,
-            sourceId: document.sourceId,
-            position,
-            content: chunk.content,
-            title: document.title,
-            url: document.url,
-            heading: chunk.heading,
-            page: chunk.page,
-          },
-        };
-      });
+      const points = chunks.slice(start, start + UPSERT_BATCH).map((chunk) => ({
+        id: chunk.id,
+        vector: {
+          dense: chunk.vector,
+          bm25: bm25Of(chunk.indexedText),
+        },
+        payload: {
+          [tenant.key]: tenant.match.value,
+          documentId: document.id,
+          sourceId: document.sourceId,
+          position: chunk.position,
+          content: chunk.content,
+          title: document.title,
+          url: document.url,
+          heading: chunk.heading,
+          page: chunk.page,
+        },
+      }));
       await this.client().upsert(collection, { wait: true, points });
     }
-    await this.client().delete(collection, {
+  }
+
+  // ponytail: sends every kept id in one request; split by position ranges if documents reach ~100k chunks.
+  /** Removes the document's points other than `keptIds`: those of text the new version no longer has. */
+  async deleteStalePoints(
+    _ctx: AppContext,
+    knowledgeBase: VectorTenant,
+    documentId: string,
+    keptIds: string[],
+  ): Promise<void> {
+    await this.client().delete(this.collectionOf(knowledgeBase.dimensions), {
       wait: true,
       filter: {
-        must: [
-          tenant,
-          { key: "documentId", match: { value: document.id } },
-          { key: "position", range: { gte: chunks.length } },
-        ],
+        must: [this.tenantCondition(knowledgeBase.id), { key: "documentId", match: { value: documentId } }],
+        must_not: [{ has_id: keptIds }],
       },
     });
   }

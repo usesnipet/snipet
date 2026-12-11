@@ -4,7 +4,7 @@ import { jest } from "@jest/globals";
 import { QdrantClient } from "@qdrant/js-client-rest";
 import { randomUUID } from "node:crypto";
 
-import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
+import { KnowledgeVectorStore, pointIdOf } from "../vector/knowledge-vector.store.js";
 
 import { fuseByRank, KnowledgeSearchService } from "./knowledge-search.service.js";
 
@@ -44,8 +44,8 @@ const kbB = {
 async function seed(knowledgeBase: typeof kbA, text: string, vector: number[]): Promise<string> {
   const id = randomUUID();
   const document = { id, sourceId: randomUUID(), title: text, url: null };
-  await store.upsertDocument(ctx, knowledgeBase, document, [
-    { content: text, heading: null, page: null, indexedText: text, vector },
+  await store.upsertPoints(ctx, knowledgeBase, document, [
+    { id: pointIdOf(id, text, 0), position: 0, content: text, heading: null, page: null, indexedText: text, vector },
   ]);
   return id;
 }

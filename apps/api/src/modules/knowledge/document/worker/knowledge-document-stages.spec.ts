@@ -7,7 +7,7 @@ import { KnowledgeDocumentStatus } from "@snipet/shared";
 
 import { KnowledgeBaseEntity } from "../../base/knowledge-base.entity.js";
 import { KnowledgeSourceEntity } from "../../source/knowledge-source.entity.js";
-import { BM25_OPTIONS, KnowledgeVectorStore, pointIdOf } from "../../vector/knowledge-vector.store.js";
+import { pointIdOf } from "../../vector/knowledge-vector.store.js";
 import { KnowledgeChunkEntity } from "../knowledge-chunk.entity.js";
 import { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 
@@ -46,7 +46,7 @@ const document = {
 } as unknown as KnowledgeDocumentEntity;
 
 /** A staged chunk, as the extraction stores it. */
-const staged = { content: "run it", heading: "Setup", page: null };
+const staged = { position: 0, content: "run it", heading: "Setup", page: null };
 
 /** A manager over fake repositories: documents, chunks, the base and the source, and the claim's raw query. */
 function fakeManager(stagedChunks: object[] = []) {
@@ -88,20 +88,36 @@ function setupExtract(
   return { ...fakes, worker, fetch };
 }
 
-function setupEmbed(stagedChunks: object[] = [staged]) {
-  const fakes = fakeManager(stagedChunks);
-  const vectorStore = { upsertDocument: jest.fn(() => Promise.resolve()) };
+/** `count` staged chunks with distinct text. */
+function stagedChunks(count: number) {
+  return Array.from({ length: count }, (_, i) => ({ ...staged, position: i, content: `part ${i}` }));
+}
+
+function setupEmbed(chunks: object[] = [staged]) {
+  const fakes = fakeManager(chunks);
+  /** The points stored so far, by id: what vectorsOf finds. */
+  const stored = new Map<string, number[]>();
+  const vectorStore = {
+    vectorsOf: jest.fn((_ctx: unknown, _kb: unknown, ids: string[]) =>
+      Promise.resolve(new Map(ids.filter((id) => stored.has(id)).map((id) => [id, stored.get(id)!]))),
+    ),
+    upsertPoints: jest.fn(
+      (_ctx: unknown, _kb: unknown, _document: unknown, points: { id: string; vector: number[] }[]) => {
+        for (const point of points) stored.set(point.id, point.vector);
+        return Promise.resolve();
+      },
+    ),
+    deleteStalePoints: jest.fn((_ctx: unknown, _kb: unknown, _documentId: string, _keptIds: string[]) =>
+      Promise.resolve(),
+    ),
+  };
   const llmConnectionService = {
     embed: jest.fn((_ctx: unknown, _target: unknown, inputs: string[]) =>
       Promise.resolve({ vectors: inputs.map(() => [0.1, 0.2]) }),
     ),
   };
-  const worker = new KnowledgeDocumentEmbedWorker(
-    fakes.manager,
-    vectorStore as unknown as KnowledgeVectorStore,
-    llmConnectionService as never,
-  );
-  return { ...fakes, worker, vectorStore, llmConnectionService };
+  const worker = new KnowledgeDocumentEmbedWorker(fakes.manager, vectorStore as never, llmConnectionService as never);
+  return { ...fakes, worker, vectorStore, stored, llmConnectionService };
 }
 
 describe("KnowledgeDocumentExtractWorker", () => {
@@ -117,7 +133,7 @@ describe("KnowledgeDocumentExtractWorker", () => {
       error: null,
     });
     expect(chunkRepo.delete).toHaveBeenCalledWith({ documentId: "d1" });
-    expect(chunkRepo.insert).toHaveBeenCalledWith([{ tenantId: "t1", documentId: "d1", position: 0, ...staged }]);
+    expect(chunkRepo.insert).toHaveBeenCalledWith([{ tenantId: "t1", documentId: "d1", ...staged }]);
   });
 
   it("stages nothing when a sync or delete changed the document meanwhile", async () => {
@@ -196,19 +212,21 @@ describe("KnowledgeDocumentExtractWorker", () => {
 });
 
 describe("KnowledgeDocumentEmbedWorker", () => {
-  it("embeds the staged chunks with title and heading, stores the points, drops the chunks and marks it indexed", async () => {
+  it("embeds the staged chunks with title and heading, stores the points, drops the stale ones and the chunks", async () => {
     const { worker, documentRepo, chunkRepo, vectorStore, llmConnectionService } = setupEmbed();
     await worker.run(ctx, document);
     const indexedText = indexedTextOf("Guide", "Setup", "run it");
     expect(indexedText).toBe("Guide > Setup\n\nrun it");
+    const id = pointIdOf("d1", indexedText, 0);
     expect(chunkRepo.find).toHaveBeenCalledWith({ where: { documentId: "d1" }, order: { position: "ASC" } });
     expect(llmConnectionService.embed).toHaveBeenCalledWith(ctx, { connectionId: "c1", model: "m" }, [indexedText], {
       dimensions: undefined,
       purpose: "document",
     });
-    expect(vectorStore.upsertDocument).toHaveBeenCalledWith(ctx, knowledgeBase, document, [
-      { ...staged, indexedText, vector: [0.1, 0.2] },
+    expect(vectorStore.upsertPoints).toHaveBeenCalledWith(ctx, knowledgeBase, document, [
+      { id, ...staged, indexedText, vector: [0.1, 0.2] },
     ]);
+    expect(vectorStore.deleteStalePoints).toHaveBeenCalledWith(ctx, knowledgeBase, "d1", [id]);
     expect(documentRepo.update).toHaveBeenLastCalledWith(
       embedding,
       expect.objectContaining({ status: KnowledgeDocumentStatus.INDEXED, attempts: 0, error: null }),
@@ -216,19 +234,52 @@ describe("KnowledgeDocumentEmbedWorker", () => {
     expect(chunkRepo.delete).toHaveBeenCalledWith({ documentId: "d1" });
   });
 
-  it("records the embedding's progress, a batch at a time", async () => {
+  it("stores the points and records the progress a batch at a time", async () => {
     const total = PROGRESS_BATCH * 2 + 22;
-    const { worker, documentRepo, llmConnectionService } = setupEmbed(Array.from({ length: total }, () => staged));
+    const { worker, documentRepo, vectorStore, llmConnectionService } = setupEmbed(stagedChunks(total));
     await worker.run(ctx, document);
     const progress = documentRepo.update.mock.calls.map(([, values]) => values as Record<string, unknown>);
     expect(progress[0]).toEqual({ chunksTotal: total, chunksEmbedded: 0 });
     expect(llmConnectionService.embed).toHaveBeenCalledTimes(3);
+    expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(3);
     expect(progress.slice(1, -1)).toEqual([
       { chunksEmbedded: PROGRESS_BATCH },
       { chunksEmbedded: PROGRESS_BATCH * 2 },
       { chunksEmbedded: total },
     ]);
     expect(progress.at(-1)).toEqual(expect.objectContaining({ status: KnowledgeDocumentStatus.INDEXED }));
+  });
+
+  it("reuses the vector of a chunk whose point exists and embeds only the others", async () => {
+    const { worker, stored, vectorStore, llmConnectionService } = setupEmbed(stagedChunks(2));
+    const [kept, changed] = ["part 0", "part 1"].map((content) => indexedTextOf("Guide", "Setup", content));
+    stored.set(pointIdOf("d1", kept, 0), [0.9, 0.1]);
+    await worker.run(ctx, document);
+    expect(llmConnectionService.embed).toHaveBeenCalledWith(ctx, expect.anything(), [changed], expect.anything());
+    const points = vectorStore.upsertPoints.mock.calls[0][3];
+    expect(points.map((point) => point.vector)).toEqual([
+      [0.9, 0.1],
+      [0.1, 0.2],
+    ]);
+  });
+
+  it("a retry embeds only the batches the failed try didn't store", async () => {
+    const total = PROGRESS_BATCH + 10;
+    const { worker, documentRepo, llmConnectionService } = setupEmbed(stagedChunks(total));
+    llmConnectionService.embed.mockImplementationOnce((_ctx, _target, inputs) =>
+      Promise.resolve({ vectors: inputs.map(() => [0.1, 0.2]) }),
+    );
+    llmConnectionService.embed.mockRejectedValueOnce(new Error("provider down"));
+    await worker.run(ctx, document);
+    expect(documentRepo.update).toHaveBeenLastCalledWith(embedding, expect.objectContaining({ attempts: 1 }));
+    llmConnectionService.embed.mockClear();
+    await worker.run(ctx, { ...document, attempts: 1 });
+    expect(llmConnectionService.embed).toHaveBeenCalledTimes(1);
+    expect(llmConnectionService.embed.mock.calls[0][2]).toHaveLength(10);
+    expect(documentRepo.update).toHaveBeenLastCalledWith(
+      embedding,
+      expect.objectContaining({ status: KnowledgeDocumentStatus.INDEXED }),
+    );
   });
 
   it("a failure goes back to extracted, never refetching the file, until the last attempt", async () => {
@@ -253,7 +304,7 @@ describe("KnowledgeDocumentEmbedWorker", () => {
     const { worker, documentRepo, vectorStore, llmConnectionService } = setupEmbed();
     llmConnectionService.embed.mockResolvedValueOnce({ vectors: [[1, 2, 3]] });
     await worker.run(ctx, document);
-    expect(vectorStore.upsertDocument).not.toHaveBeenCalled();
+    expect(vectorStore.upsertPoints).not.toHaveBeenCalled();
     expect(documentRepo.update).toHaveBeenCalledWith(
       embedding,
       expect.objectContaining({ error: "the model returned 3 dimensions, the base has 2" }),
@@ -264,7 +315,8 @@ describe("KnowledgeDocumentEmbedWorker", () => {
     const { worker, documentRepo, vectorStore } = setupEmbed();
     await worker.onApplicationShutdown();
     await worker.run(ctx, document);
-    expect(vectorStore.upsertDocument).not.toHaveBeenCalled();
+    expect(vectorStore.upsertPoints).not.toHaveBeenCalled();
+    expect(vectorStore.deleteStalePoints).not.toHaveBeenCalled();
     expect(documentRepo.update).toHaveBeenLastCalledWith(embedding, { status: KnowledgeDocumentStatus.EXTRACTED });
   });
 
@@ -273,9 +325,9 @@ describe("KnowledgeDocumentEmbedWorker", () => {
     claimed.push(document);
     await expect(worker.next(ctx)).resolves.toBe(true);
     expect(query.mock.calls[0][1]).toEqual([KnowledgeDocumentStatus.EXTRACTED, KnowledgeDocumentStatus.EMBEDDING]);
-    expect(vectorStore.upsertDocument).toHaveBeenCalledTimes(1);
+    expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(1);
     await expect(worker.next(ctx)).resolves.toBe(false);
-    expect(vectorStore.upsertDocument).toHaveBeenCalledTimes(1);
+    expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(1);
   });
 
   it("documents left embedding by a dead worker go back to extracted on boot", async () => {
@@ -285,55 +337,6 @@ describe("KnowledgeDocumentEmbedWorker", () => {
       { status: KnowledgeDocumentStatus.EMBEDDING },
       { status: KnowledgeDocumentStatus.EXTRACTED },
     );
-  });
-});
-
-describe("KnowledgeVectorStore.upsertDocument", () => {
-  it("writes deterministic points with the tenant, then drops the positions past the end", async () => {
-    const store = new KnowledgeVectorStore();
-    const qdrantClient = { upsert: jest.fn(() => Promise.resolve({})), delete: jest.fn(() => Promise.resolve({})) };
-    Object.assign(store, { qdrantClient });
-    const chunk = { content: "c", heading: null, page: 2, indexedText: "T\n\nc", vector: [1, 0] };
-    await store.upsertDocument(ctx, { id: "kb1", dimensions: 2 }, document, [chunk]);
-    expect(qdrantClient.upsert).toHaveBeenCalledWith("kb_2", {
-      wait: true,
-      points: [
-        {
-          id: pointIdOf("d1", 0),
-          vector: {
-            dense: [1, 0],
-            bm25: { text: "T\n\nc", model: "qdrant/bm25", options: BM25_OPTIONS },
-          },
-          payload: {
-            knowledgeBaseId: "kb1",
-            documentId: "d1",
-            sourceId: "s1",
-            position: 0,
-            content: "c",
-            title: "Guide",
-            url: null,
-            heading: null,
-            page: 2,
-          },
-        },
-      ],
-    });
-    expect(qdrantClient.delete).toHaveBeenCalledWith("kb_2", {
-      wait: true,
-      filter: {
-        must: [
-          { key: "knowledgeBaseId", match: { value: "kb1" } },
-          { key: "documentId", match: { value: "d1" } },
-          { key: "position", range: { gte: 1 } },
-        ],
-      },
-    });
-  });
-
-  it("gives a chunk the same UUID on every reindex, and different chunks different ones", () => {
-    expect(pointIdOf("d1", 0)).toBe(pointIdOf("d1", 0));
-    expect(pointIdOf("d1", 0)).not.toBe(pointIdOf("d1", 1));
-    expect(pointIdOf("d1", 0)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 });
 
