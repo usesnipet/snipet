@@ -86,6 +86,7 @@ export class KnowledgeDocumentService extends BaseService<AppContext> {
       title: file.originalname,
       url: null,
       mimeType,
+      size: file.buffer.length,
       status: KnowledgeDocumentStatus.PENDING,
     });
   }

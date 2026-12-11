@@ -3,6 +3,7 @@ import { AppContext } from "#src/common/context/app-context.js";
 import { poll } from "#src/common/worker/poll.js";
 import { KnowledgeSourceDriverRegistry } from "#src/core/knowledge/source.registry.js";
 import { env } from "#src/env.js";
+import { numericTransformer } from "#src/infra/database/numeric-transformer.js";
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { BaseService } from "@snipet/server-common";
@@ -123,8 +124,11 @@ export class KnowledgeDocumentIndexWorker
       [KnowledgeDocumentStatus.PENDING, KnowledgeDocumentStatus.PROCESSING],
     );
     // TypeORM returns [rows, affected] for an UPDATE ... RETURNING on postgres.
-    const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as object[];
-    return rows.length ? this.repositoryOf(ctx, KnowledgeDocumentEntity).create(rows[0]) : null;
+    const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as { size: unknown }[];
+    if (!rows.length) return null;
+    // A raw query skips the column transformers: bigint comes back as a string.
+    const size = numericTransformer.from(rows[0].size) as number | null;
+    return this.repositoryOf(ctx, KnowledgeDocumentEntity).create({ ...rows[0], size });
   }
 
   /**
@@ -251,13 +255,14 @@ export class KnowledgeDocumentIndexWorker
       id: document.knowledgeBaseId,
     });
     const source = await this.repositoryOf(ctx, KnowledgeSourceEntity).findOneByOrFail({ id: document.sourceId });
-    const driver = this.knowledgeSourceDriverRegistry.get("source", source.driver);
-    const file = await driver.fetch(driver.validateOptions(source.config), document.externalId);
     const { fileSizeMb } = await this.quotaService.limitsOf(ctx);
     const maxMb = Math.min(env.KNOWLEDGE_MAX_FILE_MB, fileSizeMb ?? Infinity);
-    if (file.body.length > maxMb * 1024 * 1024) {
-      throw new UnreadableDocumentError(`file is larger than ${maxMb} MB`);
-    }
+    const tooLarge = new UnreadableDocumentError(`file is larger than ${maxMb} MB`);
+    // The listed size spares the download; the fetched one still counts, for sources that list none.
+    if ((document.size ?? 0) > maxMb * 1024 * 1024) throw tooLarge;
+    const driver = this.knowledgeSourceDriverRegistry.get("source", source.driver);
+    const file = await driver.fetch(driver.validateOptions(source.config), document.externalId);
+    if (file.body.length > maxMb * 1024 * 1024) throw tooLarge;
     const mimeType = file.mimeType ?? document.mimeType;
     const chunks = await extractChunks(file.body, mimeType, document.externalId);
     const indexedTexts = chunks.map((chunk) => indexedTextOf(document.title, chunk.heading, chunk.content));

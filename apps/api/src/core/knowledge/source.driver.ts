@@ -10,6 +10,7 @@ export interface SourceItem {
   title: string;
   url?: string;
   mimeType?: string;
+  size?: number;
 }
 
 export interface SourceList {

@@ -1,6 +1,7 @@
 import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
 import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
+import { env } from "#src/env.js";
 import { jest } from "@jest/globals";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 
@@ -126,6 +127,29 @@ describe("KnowledgeDocumentIndexWorker.index", () => {
     );
   });
 
+  it("a file listed larger than the limit fails at once, without being fetched", async () => {
+    const { service, documentRepo, fetch } = setup();
+    await service.index(ctx, { ...document, size: (env.KNOWLEDGE_MAX_FILE_MB + 1) * 1024 * 1024 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(documentRepo.update).toHaveBeenCalledWith(
+      processing,
+      expect.objectContaining({ status: KnowledgeDocumentStatus.FAILED, attempts: 1 }),
+    );
+  });
+
+  it("a fetched file larger than the limit fails at once when the source listed no size", async () => {
+    const { service, documentRepo, vectorStore } = setup({
+      body: Buffer.alloc((env.KNOWLEDGE_MAX_FILE_MB + 1) * 1024 * 1024),
+      mimeType: "text/markdown",
+    });
+    await service.index(ctx, { ...document, size: null });
+    expect(vectorStore.upsertDocument).not.toHaveBeenCalled();
+    expect(documentRepo.update).toHaveBeenCalledWith(
+      processing,
+      expect.objectContaining({ status: KnowledgeDocumentStatus.FAILED, attempts: 1 }),
+    );
+  });
+
   it("a transient failure goes back to pending until the last attempt", async () => {
     const { service, documentRepo, fetch } = setup();
     fetch.mockRejectedValue(new Error("source down"));
@@ -163,6 +187,12 @@ describe("KnowledgeDocumentIndexWorker.indexNext", () => {
     expect(documentRepo.update).toHaveBeenCalledWith(processing, expect.objectContaining({ status: "indexed" }));
     await expect(service.indexNext(ctx)).resolves.toBe(false);
     expect(vectorStore.upsertDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("claims a document with its bigint size as a number", async () => {
+    const { service, claimed } = setup();
+    claimed.push({ ...document, size: "2048" }, { ...document, size: null });
+    await expect(service.claim(ctx)).resolves.toEqual(expect.objectContaining({ size: 2048 }));
   });
 
   it("documents left processing by a dead worker go back to pending on boot", async () => {

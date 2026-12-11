@@ -1,5 +1,6 @@
 import type { KnowledgeDocument } from "@snipet/shared";
 import { TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
+import { numericTransformer } from "#src/infra/database/numeric-transformer.js";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
 import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
@@ -41,6 +42,10 @@ export class KnowledgeDocumentEntity extends TenantOwnedEntity implements Knowle
 
   @Column({ type: "varchar", length: 255, nullable: true })
   mimeType: string | null;
+
+  /** In bytes, as the source listed it; null when it doesn't say. A bigint: sources hold files past 2 GB. */
+  @Column({ type: "bigint", nullable: true, transformer: numericTransformer })
+  size: number | null;
 
   @Column({ type: "varchar", length: 20, default: KnowledgeDocumentStatus.PENDING })
   status: KnowledgeDocumentStatus;
