@@ -11,7 +11,7 @@ import { extractChunks, UnreadableDocumentError } from "../ingestion/document.ex
 import { KnowledgeChunkEntity } from "../knowledge-chunk.entity.js";
 import { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 
-import { KnowledgeDocumentStageWorker } from "./knowledge-document-stage.worker.js";
+import { extractLanesOf, KnowledgeDocumentStageWorker } from "./knowledge-document-stage.worker.js";
 
 import type { DocumentChunk } from "../ingestion/document.extractor.js";
 
@@ -29,8 +29,7 @@ export class KnowledgeDocumentExtractWorker extends KnowledgeDocumentStageWorker
   protected readonly logger = new Logger(KnowledgeDocumentExtractWorker.name);
   protected readonly queuedStatus = KnowledgeDocumentStatus.PENDING;
   protected readonly workingStatus = KnowledgeDocumentStatus.EXTRACTING;
-  protected readonly concurrency = env.KNOWLEDGE_EXTRACT_CONCURRENCY;
-  protected readonly memoryBudget = env.KNOWLEDGE_EXTRACT_BUDGET_MB * 2 ** 20;
+  protected readonly lanes = extractLanesOf(env.KNOWLEDGE_EXTRACT_LANES);
 
   constructor(
     manager: EntityManager,

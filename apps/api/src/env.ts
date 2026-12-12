@@ -42,14 +42,27 @@ const envSchema = z
     QDRANT_URL: z.url().default("http://localhost:6333"),
     QDRANT_API_KEY: z.string().optional(),
     KNOWLEDGE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
-    // Documents fetched and parsed into chunks at once per worker; each holds its file in memory.
-    KNOWLEDGE_EXTRACT_CONCURRENCY: z.coerce.number().int().positive().default(2),
+    // Extraction lanes, "<max MB>:<loops>" from small to large files: each loop takes files up to its
+    // lane's size, so the memory parsers hold is at most sum(max MB * loops) times their overhead per
+    // worker. Unknown sizes go to the last lane, which must take KNOWLEDGE_MAX_FILE_MB.
+    KNOWLEDGE_EXTRACT_LANES: z
+      .string()
+      .default("5:6,25:2,50:1")
+      .transform((value, ctx) => {
+        const lanes = value.split(",").map((lane) => {
+          const [maxMb, loops] = lane.split(":").map(Number);
+          return { maxMb, loops };
+        });
+        const isValid = lanes.every(
+          ({ maxMb, loops }, i) =>
+            maxMb > 0 && Number.isInteger(loops) && loops > 0 && (i === 0 || maxMb > lanes[i - 1].maxMb),
+        );
+        if (!isValid)
+          ctx.addIssue({ code: "custom", message: `"${value}" isn't "<max MB>:<loops>,..." by growing size` });
+        return lanes;
+      }),
     // Documents whose chunks are embedded at once per worker; bound by the embedding provider, not memory.
     KNOWLEDGE_EMBED_CONCURRENCY: z.coerce.number().int().positive().default(4),
-    // Memory the extractions in progress may reserve per worker; a file larger than all of it runs alone.
-    KNOWLEDGE_EXTRACT_BUDGET_MB: z.coerce.number().positive().default(500),
-    // Memory reserved per MB of file: the parser holds several times the file. Tune by measuring.
-    KNOWLEDGE_EXTRACT_MEMORY_FACTOR: z.coerce.number().positive().default(3),
     // Most documents of one tenant in each indexing stage at once, across workers; unset for no cap (self-host).
     KNOWLEDGE_TENANT_CONCURRENCY: z.coerce.number().int().positive().optional(),
     // Sources synced at once per worker.
@@ -184,6 +197,10 @@ const envSchema = z
   .refine((e) => e.STORAGE_DRIVER !== "s3" || e.STORAGE_S3_BUCKET, {
     message: "STORAGE_S3_BUCKET is required when STORAGE_DRIVER=s3",
     path: ["STORAGE_S3_BUCKET"],
+  })
+  .refine((e) => e.KNOWLEDGE_EXTRACT_LANES.at(-1)!.maxMb >= e.KNOWLEDGE_MAX_FILE_MB, {
+    message: "the last KNOWLEDGE_EXTRACT_LANES lane must take files up to KNOWLEDGE_MAX_FILE_MB",
+    path: ["KNOWLEDGE_EXTRACT_LANES"],
   })
   .refine((e) => !e.CACHE_REDIS_ENABLED || e.CACHE_REDIS_URL, {
     message: "CACHE_REDIS_URL is required when CACHE_REDIS_ENABLED=true",

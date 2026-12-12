@@ -14,14 +14,17 @@ import { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 import { KnowledgeDocumentCleanupWorker } from "./knowledge-document-cleanup.worker.js";
 import { indexedTextOf, KnowledgeDocumentEmbedWorker, PROGRESS_BATCH } from "./knowledge-document-embed.worker.js";
 import { KnowledgeDocumentExtractWorker } from "./knowledge-document-extract.worker.js";
-import { MAX_ATTEMPTS, reservationOf } from "./knowledge-document-stage.worker.js";
+import { extractLanesOf, MAX_ATTEMPTS } from "./knowledge-document-stage.worker.js";
 
+import type { StageLane } from "./knowledge-document-stage.worker.js";
 import type { EntityManager } from "typeorm";
 
 const ctx = AppContext.create("test");
 
-/** The extraction's memory budget, in bytes. */
-const budget = env.KNOWLEDGE_EXTRACT_BUDGET_MB * 2 ** 20;
+const MB = 2 ** 20;
+
+/** A lane that takes files of 5 to 25 MB. */
+const mediumLane = { minBytes: 5 * MB, maxBytes: 25 * MB, loops: 2 };
 
 /** The document as each stage updates it: only while the stage still holds it. */
 const extracting = { id: "d1", status: KnowledgeDocumentStatus.EXTRACTING };
@@ -202,44 +205,38 @@ describe("KnowledgeDocumentExtractWorker", () => {
     expect(chunkRepo.delete).toHaveBeenCalledWith({ documentId: "d1" });
   });
 
-  it("claims a pending document as extracting, with its bigint size as a number", async () => {
+  it("claims a pending document as extracting for a lane, with its bigint size as a number", async () => {
     const { worker, claimParams, claimed } = setupExtract();
     claimed.push({ ...document, size: "2048" });
-    await expect(worker.claim(ctx)).resolves.toEqual(expect.objectContaining({ size: 2048 }));
+    await expect(worker.claim(ctx, mediumLane)).resolves.toEqual(expect.objectContaining({ size: 2048 }));
     expect(claimParams()[0]).toEqual([
       KnowledgeDocumentStatus.PENDING,
       KnowledgeDocumentStatus.EXTRACTING,
       env.KNOWLEDGE_TENANT_CONCURRENCY ?? null,
-      budget,
-      true,
-      env.KNOWLEDGE_MAX_FILE_MB * 2 ** 20,
-      env.KNOWLEDGE_EXTRACT_MEMORY_FACTOR,
+      5 * MB,
+      25 * MB,
+      env.KNOWLEDGE_MAX_FILE_MB * MB,
     ]);
   });
 
-  it("reserves a claimed document's memory until it is done, so the next claim gets what is left", async () => {
-    const { worker, claimParams, claimed, fetch } = setupExtract();
-    const size = 10 * 2 ** 20;
-    claimed.push({ ...document, size: String(size) });
-    let paramsWhileRunning: unknown[] = [];
-    fetch.mockImplementationOnce(async () => {
-      // Another loop claims while the first document is extracted.
-      await worker.claim(ctx);
-      paramsWhileRunning = claimParams()[1];
-      return { body: Buffer.from("# Setup\nrun it"), mimeType: null };
-    });
-    await worker.next(ctx);
-    expect(paramsWhileRunning.slice(3, 5)).toEqual([budget - reservationOf(size), false]);
-    await worker.claim(ctx);
-    expect(claimParams()[2].slice(3, 5)).toEqual([budget, true]);
+  it("each extraction lane takes files from the previous lane's size up to its own", () => {
+    expect(
+      extractLanesOf([
+        { maxMb: 5, loops: 6 },
+        { maxMb: 25, loops: 2 },
+        { maxMb: 50, loops: 1 },
+      ]),
+    ).toEqual([
+      { minBytes: 0, maxBytes: 5 * MB, loops: 6 },
+      { minBytes: 5 * MB, maxBytes: 25 * MB, loops: 2 },
+      { minBytes: 25 * MB, maxBytes: 50 * MB, loops: 1 },
+    ]);
   });
 
-  it("a document reserves its file times the parser's overhead, the largest file taken when unknown or larger", () => {
-    const maxBytes = env.KNOWLEDGE_MAX_FILE_MB * 2 ** 20;
-    const factor = env.KNOWLEDGE_EXTRACT_MEMORY_FACTOR;
-    expect(reservationOf(1000)).toBe(1000 * factor);
-    expect(reservationOf(null)).toBe(maxBytes * factor);
-    expect(reservationOf(maxBytes * 10)).toBe(maxBytes * factor);
+  it("the default lanes take the largest file allowed", () => {
+    expect(extractLanesOf(env.KNOWLEDGE_EXTRACT_LANES).at(-1)!.maxBytes).toBeGreaterThanOrEqual(
+      env.KNOWLEDGE_MAX_FILE_MB * MB,
+    );
   });
 
   it("documents left extracting by a dead worker go back to pending on boot", async () => {
@@ -364,16 +361,18 @@ describe("KnowledgeDocumentEmbedWorker", () => {
   it("embeds the document it claimed and says when there was none", async () => {
     const { worker, claimParams, vectorStore, claimed } = setupEmbed();
     claimed.push(document);
-    await expect(worker.next(ctx)).resolves.toBe(true);
-    // No memory budget for the embedding: the budget's parameters are null.
-    expect(claimParams()[0].slice(0, 4)).toEqual([
+    const [lane] = (worker as unknown as { lanes: StageLane[] }).lanes;
+    await expect(worker.next(ctx, lane)).resolves.toBe(true);
+    // No file in memory: one lane of any size.
+    expect(claimParams()[0].slice(0, 5)).toEqual([
       KnowledgeDocumentStatus.EXTRACTED,
       KnowledgeDocumentStatus.EMBEDDING,
-      null,
+      env.KNOWLEDGE_TENANT_CONCURRENCY ?? null,
+      0,
       null,
     ]);
     expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(1);
-    await expect(worker.next(ctx)).resolves.toBe(false);
+    await expect(worker.next(ctx, lane)).resolves.toBe(false);
     expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(1);
   });
 

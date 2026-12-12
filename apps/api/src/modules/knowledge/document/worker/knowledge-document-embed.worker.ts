@@ -34,7 +34,8 @@ export class KnowledgeDocumentEmbedWorker extends KnowledgeDocumentStageWorker {
   protected readonly logger = new Logger(KnowledgeDocumentEmbedWorker.name);
   protected readonly queuedStatus = KnowledgeDocumentStatus.EXTRACTED;
   protected readonly workingStatus = KnowledgeDocumentStatus.EMBEDDING;
-  protected readonly concurrency = env.KNOWLEDGE_EMBED_CONCURRENCY;
+  // No file in memory: one lane of any size.
+  protected readonly lanes = [{ minBytes: 0, maxBytes: null, loops: env.KNOWLEDGE_EMBED_CONCURRENCY }];
 
   constructor(
     manager: EntityManager,
