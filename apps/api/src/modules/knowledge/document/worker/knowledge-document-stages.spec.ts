@@ -14,11 +14,14 @@ import { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 import { KnowledgeDocumentCleanupWorker } from "./knowledge-document-cleanup.worker.js";
 import { indexedTextOf, KnowledgeDocumentEmbedWorker, PROGRESS_BATCH } from "./knowledge-document-embed.worker.js";
 import { KnowledgeDocumentExtractWorker } from "./knowledge-document-extract.worker.js";
-import { MAX_ATTEMPTS } from "./knowledge-document-stage.worker.js";
+import { MAX_ATTEMPTS, reservationOf } from "./knowledge-document-stage.worker.js";
 
 import type { EntityManager } from "typeorm";
 
 const ctx = AppContext.create("test");
+
+/** The extraction's memory budget, in bytes. */
+const budget = env.KNOWLEDGE_EXTRACT_BUDGET_MB * 2 ** 20;
 
 /** The document as each stage updates it: only while the stage still holds it. */
 const extracting = { id: "d1", status: KnowledgeDocumentStatus.EXTRACTING };
@@ -68,10 +71,15 @@ function fakeManager(stagedChunks: object[] = []) {
   const claimed: object[] = [];
   const manager = {
     getRepository: (entity: unknown) => byEntity.get(entity),
-    query: jest.fn((_sql: string, _params: unknown[]) => Promise.resolve([claimed.splice(0, 1), 0])),
+    query: jest.fn((sql: string, _params: unknown[]) =>
+      Promise.resolve(sql.includes("pg_advisory_xact_lock") ? [] : [claimed.splice(0, 1), 0]),
+    ),
     transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(manager),
   };
-  return { manager: manager as unknown as EntityManager, query: manager.query, documentRepo, chunkRepo, claimed };
+  /** The parameters of each claim query, the advisory lock left out. */
+  const claimParams = () =>
+    manager.query.mock.calls.filter(([sql]) => sql.includes("RETURNING")).map(([, params]) => params);
+  return { manager: manager as unknown as EntityManager, claimParams, documentRepo, chunkRepo, claimed };
 }
 
 function setupExtract(
@@ -195,10 +203,43 @@ describe("KnowledgeDocumentExtractWorker", () => {
   });
 
   it("claims a pending document as extracting, with its bigint size as a number", async () => {
-    const { worker, query, claimed } = setupExtract();
+    const { worker, claimParams, claimed } = setupExtract();
     claimed.push({ ...document, size: "2048" });
     await expect(worker.claim(ctx)).resolves.toEqual(expect.objectContaining({ size: 2048 }));
-    expect(query.mock.calls[0][1]).toEqual([KnowledgeDocumentStatus.PENDING, KnowledgeDocumentStatus.EXTRACTING]);
+    expect(claimParams()[0]).toEqual([
+      KnowledgeDocumentStatus.PENDING,
+      KnowledgeDocumentStatus.EXTRACTING,
+      env.KNOWLEDGE_TENANT_CONCURRENCY ?? null,
+      budget,
+      true,
+      env.KNOWLEDGE_MAX_FILE_MB * 2 ** 20,
+      env.KNOWLEDGE_EXTRACT_MEMORY_FACTOR,
+    ]);
+  });
+
+  it("reserves a claimed document's memory until it is done, so the next claim gets what is left", async () => {
+    const { worker, claimParams, claimed, fetch } = setupExtract();
+    const size = 10 * 2 ** 20;
+    claimed.push({ ...document, size: String(size) });
+    let paramsWhileRunning: unknown[] = [];
+    fetch.mockImplementationOnce(async () => {
+      // Another loop claims while the first document is extracted.
+      await worker.claim(ctx);
+      paramsWhileRunning = claimParams()[1];
+      return { body: Buffer.from("# Setup\nrun it"), mimeType: null };
+    });
+    await worker.next(ctx);
+    expect(paramsWhileRunning.slice(3, 5)).toEqual([budget - reservationOf(size), false]);
+    await worker.claim(ctx);
+    expect(claimParams()[2].slice(3, 5)).toEqual([budget, true]);
+  });
+
+  it("a document reserves its file times the parser's overhead, the largest file taken when unknown or larger", () => {
+    const maxBytes = env.KNOWLEDGE_MAX_FILE_MB * 2 ** 20;
+    const factor = env.KNOWLEDGE_EXTRACT_MEMORY_FACTOR;
+    expect(reservationOf(1000)).toBe(1000 * factor);
+    expect(reservationOf(null)).toBe(maxBytes * factor);
+    expect(reservationOf(maxBytes * 10)).toBe(maxBytes * factor);
   });
 
   it("documents left extracting by a dead worker go back to pending on boot", async () => {
@@ -321,10 +362,16 @@ describe("KnowledgeDocumentEmbedWorker", () => {
   });
 
   it("embeds the document it claimed and says when there was none", async () => {
-    const { worker, query, vectorStore, claimed } = setupEmbed();
+    const { worker, claimParams, vectorStore, claimed } = setupEmbed();
     claimed.push(document);
     await expect(worker.next(ctx)).resolves.toBe(true);
-    expect(query.mock.calls[0][1]).toEqual([KnowledgeDocumentStatus.EXTRACTED, KnowledgeDocumentStatus.EMBEDDING]);
+    // No memory budget for the embedding: the budget's parameters are null.
+    expect(claimParams()[0].slice(0, 4)).toEqual([
+      KnowledgeDocumentStatus.EXTRACTED,
+      KnowledgeDocumentStatus.EMBEDDING,
+      null,
+      null,
+    ]);
     expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(1);
     await expect(worker.next(ctx)).resolves.toBe(false);
     expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(1);

@@ -114,13 +114,20 @@ export class KnowledgeSourceSyncWorker
     return true;
   }
 
-  /** Marks the oldest pending enabled source as syncing and returns it; other workers skip it. */
+  /**
+   * Marks a pending enabled source as syncing and returns it; other workers
+   * skip it. The tenant with the fewest syncs running goes first, then the
+   * oldest source, so one tenant's many sources don't hold the others back.
+   */
   async claim(ctx: AppContext): Promise<KnowledgeSourceEntity | null> {
     const result: unknown = await this.query(
       ctx,
-      `WITH picked AS (
-         SELECT id FROM knowledge_sources WHERE status = $1 AND enabled
-         ORDER BY "updatedAt" LIMIT 1 FOR UPDATE SKIP LOCKED
+      `WITH running AS (
+         SELECT "tenantId", count(*) AS n FROM knowledge_sources WHERE status = $2 GROUP BY "tenantId"
+       ), picked AS (
+         SELECT s.id FROM knowledge_sources s LEFT JOIN running r ON r."tenantId" = s."tenantId"
+         WHERE s.status = $1 AND s.enabled
+         ORDER BY COALESCE(r.n, 0), s."updatedAt" LIMIT 1 FOR UPDATE OF s SKIP LOCKED
        )
        UPDATE knowledge_sources s SET status = $2 FROM picked WHERE s.id = picked.id RETURNING s.id`,
       [KnowledgeSourceStatus.PENDING, KnowledgeSourceStatus.SYNCING],

@@ -46,6 +46,12 @@ const envSchema = z
     KNOWLEDGE_EXTRACT_CONCURRENCY: z.coerce.number().int().positive().default(2),
     // Documents whose chunks are embedded at once per worker; bound by the embedding provider, not memory.
     KNOWLEDGE_EMBED_CONCURRENCY: z.coerce.number().int().positive().default(4),
+    // Memory the extractions in progress may reserve per worker; a file larger than all of it runs alone.
+    KNOWLEDGE_EXTRACT_BUDGET_MB: z.coerce.number().positive().default(500),
+    // Memory reserved per MB of file: the parser holds several times the file. Tune by measuring.
+    KNOWLEDGE_EXTRACT_MEMORY_FACTOR: z.coerce.number().positive().default(3),
+    // Most documents of one tenant in each indexing stage at once, across workers; unset for no cap (self-host).
+    KNOWLEDGE_TENANT_CONCURRENCY: z.coerce.number().int().positive().optional(),
     // Sources synced at once per worker.
     KNOWLEDGE_SYNC_CONCURRENCY: z.coerce.number().int().positive().default(2),
     KNOWLEDGE_MAX_FILE_MB: z.coerce.number().positive().default(50),

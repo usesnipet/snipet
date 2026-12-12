@@ -30,6 +30,7 @@ export class KnowledgeDocumentExtractWorker extends KnowledgeDocumentStageWorker
   protected readonly queuedStatus = KnowledgeDocumentStatus.PENDING;
   protected readonly workingStatus = KnowledgeDocumentStatus.EXTRACTING;
   protected readonly concurrency = env.KNOWLEDGE_EXTRACT_CONCURRENCY;
+  protected readonly memoryBudget = env.KNOWLEDGE_EXTRACT_BUDGET_MB * 2 ** 20;
 
   constructor(
     manager: EntityManager,
