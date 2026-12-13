@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
+import { AuthShell } from "@/features/auth/components/auth-shell";
 import { ROUTES } from "@/routes";
 
+import { ApiError } from "@snipet/client";
 import { useResetPassword } from "@snipet/client/ee";
 import { resetPasswordSchema } from "@snipet/shared/ee";
-
-import { AuthShell } from "./auth-shell";
 
 import type { ResetPassword } from "@snipet/shared/ee";
 
@@ -25,10 +25,25 @@ export function ResetPasswordPage() {
     defaultValues: { token: searchParams.get("token") ?? "", password: "" },
   });
 
+  // The API answers 400 to a link that expired or was already used; anything else may work on a retry.
+  const isLinkDead = !searchParams.get("token") || (ApiError.is(reset.error) && reset.error.statusCode === 400);
+
+  if (isLinkDead) {
+    return (
+      <AuthShell
+        title="This link doesn't work"
+        description="Reset links work once, for 1 hour. Ask for a new one to choose your password."
+      >
+        <Button asChild className="h-10 w-full text-sm">
+          <Link href={ROUTES.forgotPassword}>Get a new link</Link>
+        </Button>
+      </AuthShell>
+    );
+  }
   if (reset.isSuccess) {
     return (
       <AuthShell title="Password changed" description="Sign in with your new password.">
-        <Button asChild className="h-10 w-full">
+        <Button asChild className="h-10 w-full text-sm">
           <Link href={ROUTES.login}>Sign in</Link>
         </Button>
       </AuthShell>
@@ -36,10 +51,17 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell title="Choose a new password" description="You'll be signed out everywhere else.">
+    <AuthShell title="Choose a new password" description="You'll be signed out everywhere.">
       <Form {...form}>
         <form onSubmit={form.handleSubmit((values) => reset.mutate(values))}>
-          <FormInput name="password" label="New password" type="password" autoComplete="new-password" autoFocus />
+          <FormInput
+            name="password"
+            label="New password"
+            description="At least 8 characters."
+            type="password"
+            autoComplete="new-password"
+            autoFocus
+          />
           <Button type="submit" className="mt-6 h-10 w-full text-sm" disabled={reset.isPending}>
             {reset.isPending && <Spinner size="sm" />}
             Change password

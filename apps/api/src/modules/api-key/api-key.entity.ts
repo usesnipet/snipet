@@ -1,18 +1,18 @@
-import type { ApiKey as ApiKeyContract } from "@snipet/shared";
-import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
+import type { ApiKey } from "@snipet/shared";
+import { TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
 import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
-import { App } from "../app/app.entity.js";
+import { AppEntity } from "../app/app.entity.js";
 
 @Entity("api_keys")
-export class ApiKey extends TenantEntity implements ApiKeyContract {
+export class ApiKeyEntity extends TenantOwnedEntity implements ApiKey {
   @Index()
   @Column({ type: "uuid" })
   appId: string;
 
-  @ManyToOne(() => App, { onDelete: "CASCADE" })
+  @ManyToOne(() => AppEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "appId" })
-  app?: App;
+  app?: AppEntity;
 
   @Column({ length: 255 })
   name: string;

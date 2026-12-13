@@ -1,12 +1,12 @@
 import { InternalServerErrorException } from "@nestjs/common";
 import { BaseContext } from "@snipet/server-common";
 
-import { DEFAULT_TENANT_ID, isTenantOwned } from "../tenant/tenant-entity.js";
+import { DEFAULT_TENANT_ID, isTenantOwned } from "../tenant/tenant-owned-entity.js";
 import { TenantRepository } from "../tenant/tenant-repository.js";
 
 import type { AppTokenPayload } from "@snipet/shared";
 import type { ObjectLiteral, Repository, WhereExpressionBuilder } from "typeorm";
-import type { ApiKey } from "#src/modules/api-key/api-key.entity.js";
+import type { ApiKeyEntity } from "#src/modules/api-key/api-key.entity.js";
 import type { AuthUser, RequestAuth } from "../guards/strategies/auth-strategy.js";
 import type { CoreContext, Owner } from "#src/core/context.js";
 
@@ -83,7 +83,7 @@ export class AppContext extends BaseContext implements CoreContext {
   }
 
   /** The key that authenticated the request. */
-  get apiKey(): ApiKey {
+  get apiKey(): ApiKeyEntity {
     return this.authOf("apiKey").apiKey;
   }
 

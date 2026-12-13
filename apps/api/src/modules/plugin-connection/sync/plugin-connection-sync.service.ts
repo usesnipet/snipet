@@ -5,7 +5,7 @@ import { Injectable } from "@nestjs/common";
 import { MAX_PLUGIN_INSTRUCTIONS } from "@snipet/shared";
 import { EntityManager } from "typeorm";
 
-import { PluginConnection } from "../plugin-connection.entity.js";
+import { PluginConnectionEntity } from "../plugin-connection.entity.js";
 import { PluginConnectionTokenService } from "../plugin-connection.token.service.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
@@ -16,7 +16,7 @@ import type { PluginManifest } from "@snipet/shared/core";
 /** Keeps each connection's tools and instructions in line with its drivers. */
 @Injectable()
 export class PluginConnectionSyncService extends ConnectionSyncService<
-  PluginConnection,
+  PluginConnectionEntity,
   PluginManifest,
   PluginDrivers
 > {
@@ -28,14 +28,19 @@ export class PluginConnectionSyncService extends ConnectionSyncService<
     drivers: PluginDriverRegistry,
     private readonly pluginConnectionTokenService: PluginConnectionTokenService,
   ) {
-    super(manager, PluginConnection, plugins, drivers);
+    super(manager, PluginConnectionEntity, plugins, drivers);
   }
 
-  protected override authOf(ctx: AppContext, conn: PluginConnection): Promise<ConnectionAuth | undefined> {
+  protected override authOf(ctx: AppContext, conn: PluginConnectionEntity): Promise<ConnectionAuth | undefined> {
     return this.pluginConnectionTokenService.authOf(ctx, conn);
   }
 
-  protected async fields(ctx: AppContext, conn: PluginConnection, manifest: PluginManifest, auth?: ConnectionAuth) {
+  protected async fields(
+    ctx: AppContext,
+    conn: PluginConnectionEntity,
+    manifest: PluginManifest,
+    auth?: ConnectionAuth,
+  ) {
     const lister = this.drivers.resolve(manifest, "tools", conn.config, auth);
     const tools = lister && (await lister.driver.listTools(lister.options));
     const resolved = this.drivers.resolve(manifest, "instructions", conn.config, auth);

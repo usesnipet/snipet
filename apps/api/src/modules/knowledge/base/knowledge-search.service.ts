@@ -4,7 +4,7 @@ import { EntityManager, In } from "typeorm";
 import { LlmConnectionService } from "../../llm-connection/llm-connection.service.js";
 import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
 
-import { KnowledgeBase } from "./knowledge-base.entity.js";
+import { KnowledgeBaseEntity } from "./knowledge-base.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { KnowledgeSearchHit, SearchKnowledge } from "@snipet/shared";
@@ -13,7 +13,7 @@ import type { KnowledgeSearchHit, SearchKnowledge } from "@snipet/shared";
 const RRF_K = 60;
 
 /** The key of a base's embedding: bases with the same key embed a query to the same vector. */
-function modelKeyOf(knowledgeBase: KnowledgeBase): string {
+function modelKeyOf(knowledgeBase: KnowledgeBaseEntity): string {
   return [knowledgeBase.llmConnectionId, knowledgeBase.embeddingModel, knowledgeBase.embeddingDimensions].join("\0");
 }
 
@@ -60,7 +60,7 @@ export class KnowledgeSearchService {
   ): Promise<KnowledgeSearchHit[]> {
     if (!knowledgeBaseIds.length) return [];
     const knowledgeBases = await ctx
-      .scopeRepository((ctx.tx ?? this.manager).getRepository(KnowledgeBase))
+      .scopeRepository((ctx.tx ?? this.manager).getRepository(KnowledgeBaseEntity))
       .findBy({ id: In(knowledgeBaseIds) });
     const vectors = await this.embedQuery(ctx, knowledgeBases, query);
     const byDimensions = groupBy(knowledgeBases, (knowledgeBase) => knowledgeBase.dimensions);
@@ -83,7 +83,7 @@ export class KnowledgeSearchService {
 
   // ponytail: query embedded as-is; models that want a query prefix (e5's "query: ", nomic's "search_query: ") need a per-base setting.
   /** The query's vector per model key. */
-  private async embedQuery(ctx: AppContext, knowledgeBases: KnowledgeBase[], query: string) {
+  private async embedQuery(ctx: AppContext, knowledgeBases: KnowledgeBaseEntity[], query: string) {
     const byModel = groupBy(knowledgeBases, modelKeyOf);
     const entries = await Promise.all(
       [...byModel].map(async ([key, [knowledgeBase]]) => {

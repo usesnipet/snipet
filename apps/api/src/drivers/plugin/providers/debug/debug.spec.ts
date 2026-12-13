@@ -2,10 +2,8 @@ import { resolveOptions } from "#src/core/manifest/options.js";
 import { validateJson } from "@snipet/server-common";
 import { AgentRunStatus } from "@snipet/shared";
 import { HookName, LLMMessagePartType } from "@snipet/shared/core";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer, get } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import type { BaseDriver } from "#src/core/manifest/driver.js";
 import type { JsonObject, ManifestDriver } from "@snipet/shared";
@@ -17,7 +15,6 @@ import type { HookContext } from "#src/core/plugin/driver.js";
 process.env.OUTBOUND_ALLOWLIST = "127.0.0.2";
 const { BlockedAddressError, safeAgents } = await import("#src/infra/http/safe-fetch.js");
 const { debugPath } = await import("./event-file.js");
-const { DebugFsDriver } = await import("./fs.hooks.js");
 const { DebugS3Driver } = await import("./s3.hooks.js");
 
 const run = {
@@ -61,24 +58,6 @@ describe("debugPath", () => {
 
   it("refuses ids that would leave the folder", () => {
     expect(() => debugPath({ ...event, run: { ...run, id: "../../etc" } })).toThrow("Invalid file key");
-  });
-});
-
-describe("DebugFsDriver", () => {
-  const driver = new DebugFsDriver();
-
-  it("writes the event under the connection's directory", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "debug-fs-"));
-    try {
-      await driver.handle(event, optionsOf("debug-fs", driver, { dir }), context);
-      expect(JSON.parse(readFileSync(join(dir, eventPath), "utf8"))).toEqual(event);
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
-  });
-
-  it("refuses a relative directory", () => {
-    expect(() => optionsOf("debug-fs", driver, { dir: "storage" })).toThrow("invalid driver options");
   });
 });
 

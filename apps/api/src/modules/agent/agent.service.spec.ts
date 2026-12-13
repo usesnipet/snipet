@@ -6,7 +6,7 @@ import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { SECRET_PLACEHOLDER } from "@snipet/server-common";
 import { HookName, pluginManifestSchema } from "@snipet/shared/core";
 
-import { Agent, AgentLLM, AgentPluginConnection } from "./agent.entity.js";
+import { AgentEntity, AgentLLMEntity, AgentPluginConnectionEntity } from "./agent.entity.js";
 import { AgentService } from "./agent.service.js";
 
 import type { FilesStorage } from "../files/files.storage.js";
@@ -48,9 +48,9 @@ function setup(exists = true, avatar: string | null = null) {
     save: jest.fn(),
   });
   const repos = new Map<unknown, ReturnType<typeof repoMock>>([
-    [Agent, repoMock()],
-    [AgentLLM, repoMock()],
-    [AgentPluginConnection, repoMock()],
+    [AgentEntity, repoMock()],
+    [AgentLLMEntity, repoMock()],
+    [AgentPluginConnectionEntity, repoMock()],
   ]);
   const manager: object = {
     getRepository: (target: unknown) => repos.get(target),
@@ -77,9 +77,9 @@ function setup(exists = true, avatar: string | null = null) {
   return {
     service,
     storage,
-    agents: repos.get(Agent)!,
-    llms: repos.get(AgentLLM)!,
-    pluginGrants: repos.get(AgentPluginConnection)!,
+    agents: repos.get(AgentEntity)!,
+    llms: repos.get(AgentLLMEntity)!,
+    pluginGrants: repos.get(AgentPluginConnectionEntity)!,
   };
 }
 
@@ -193,7 +193,7 @@ describe("AgentService.mask", () => {
         { pluginConnectionId: "p1", settings: { scope: "user", apiKey: "sk-1" } },
         { pluginConnectionId: "p2", settings: { token: "t" } },
       ],
-    } as unknown as Agent;
+    } as unknown as AgentEntity;
 
     const masked = await service.mask(ctx, agent);
     expect(masked.pluginConnections.map((g) => g.settings)).toEqual([

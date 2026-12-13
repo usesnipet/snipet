@@ -47,21 +47,26 @@ export class S3SourceDriver extends Driver(s3SourceSchema) implements KnowledgeS
       // Keys ending in "/" are folder markers made by consoles, not files.
       .filter(({ Key }) => Key && !Key.endsWith("/"))
       .filter(({ Key }) => !extensions.size || extensions.has(posix.extname(Key!).slice(1).toLowerCase()))
-      .map(({ Key, ETag }) => ({
+      .map(({ Key, ETag, Size }) => ({
         externalId: Key!,
         version: (ETag ?? "").replaceAll(`"`, ""),
         title: posix.basename(Key!),
+        size: Size,
       }));
     return { items, cursor: page.NextContinuationToken ?? null };
   }
 
   async fetch(options: S3SourceOptions, externalId: string): Promise<SourceFile> {
     const client = await safeS3Client(options);
-    // ponytail: the whole object is read before the worker checks its size; check ContentLength first if huge files show up.
     const object = await client.send(new GetObjectCommand({ Bucket: options.bucket, Key: externalId }), {
       abortSignal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!object.Body) throw new Error(`object "${externalId}" has no body`);
-    return { body: Buffer.from(await object.Body.transformToByteArray()), mimeType: object.ContentType ?? null };
+    const bytes = await object.Body.transformToByteArray();
+    // A view over the same memory: Buffer.from(Uint8Array) copies, doubling the file at its peak.
+    return {
+      body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      mimeType: object.ContentType ?? null,
+    };
   }
 }

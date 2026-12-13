@@ -7,7 +7,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { validateJson } from "@snipet/server-common";
 import { DeepPartial, EntityManager, In, QueryDeepPartialEntity } from "typeorm";
 
-import { PluginConnection } from "./plugin-connection.entity.js";
+import { PluginConnectionEntity } from "./plugin-connection.entity.js";
 import { PluginConnectionTokenService } from "./plugin-connection.token.service.js";
 import { PluginConnectionSyncService } from "./sync/plugin-connection-sync.service.js";
 
@@ -23,7 +23,7 @@ export type ConnectionTool = LLMTool & { connection: { id: string; name: string 
  * Service for managing plugin connections and executing tools.
  */
 @Injectable()
-export class PluginConnectionService extends ConnectionService<PluginConnection, PluginManifest, PluginDrivers> {
+export class PluginConnectionService extends ConnectionService<PluginConnectionEntity, PluginManifest, PluginDrivers> {
   protected readonly keyField = "pluginKey";
 
   constructor(
@@ -34,17 +34,21 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
     private readonly pluginConnectionTokenService: PluginConnectionTokenService,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, PluginConnection, plugins, drivers);
+    super(manager, PluginConnectionEntity, plugins, drivers);
   }
 
-  override async create(ctx: AppContext, dto: DeepPartial<PluginConnection>): Promise<PluginConnection> {
+  override async create(ctx: AppContext, dto: DeepPartial<PluginConnectionEntity>): Promise<PluginConnectionEntity> {
     await this.quotaService.check(ctx, "pluginConnections");
     const { id } = await super.create(ctx, dto);
     void this.sync(ctx, id);
     return this.findById(ctx, id);
   }
 
-  override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<PluginConnection>): Promise<void> {
+  override async updateById(
+    ctx: AppContext,
+    id: string,
+    dto: QueryDeepPartialEntity<PluginConnectionEntity>,
+  ): Promise<void> {
     await super.updateById(ctx, id, dto);
     if (dto.pluginKey !== undefined || dto.config !== undefined) void this.syncer.sync(ctx, id);
   }
@@ -57,8 +61,8 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
   protected override async checkUpdate(
     ctx: AppContext,
     id: string,
-    dto: QueryDeepPartialEntity<PluginConnection>,
-  ): Promise<QueryDeepPartialEntity<PluginConnection>> {
+    dto: QueryDeepPartialEntity<PluginConnectionEntity>,
+  ): Promise<QueryDeepPartialEntity<PluginConnectionEntity>> {
     const checked = await super.checkUpdate(ctx, id, dto);
     if (checked.pluginKey === undefined && checked.config === undefined) return checked;
     const existing = await this.findById(ctx, id);
@@ -84,7 +88,7 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
   }
 
   /** Also drops the OAuth tokens and says where the connection stands with them instead. */
-  override mask(ctx: AppContext, conn: PluginConnection): PluginConnection {
+  override mask(ctx: AppContext, conn: PluginConnectionEntity): PluginConnectionEntity {
     const auth = this.manifests.find(conn.pluginKey)?.auth;
     return { ...super.mask(ctx, conn), credentials: undefined, authStatus: authStatusOf(auth, conn.credentials) };
   }
@@ -117,7 +121,7 @@ export class PluginConnectionService extends ConnectionService<PluginConnection,
   }
 
   /** The enabled connections among connectionIds, config unsealed, by id. */
-  async findEnabled(ctx: AppContext, connectionIds: string[]): Promise<Map<string, PluginConnection>> {
+  async findEnabled(ctx: AppContext, connectionIds: string[]): Promise<Map<string, PluginConnectionEntity>> {
     if (!connectionIds.length) return new Map();
     const conns = await this.repository(ctx).find({ where: { id: In(connectionIds), enabled: true } });
     return new Map(conns.map((c) => [c.id, c]));

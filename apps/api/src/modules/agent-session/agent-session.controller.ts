@@ -3,7 +3,7 @@ import { Controller, Get, Param, ParseUUIDPipe, Query } from "@nestjs/common";
 import { CrudController, Ctx, ZodPipe } from "@snipet/server-common";
 
 import { findAgentMessagesParamsSchema, findAgentSessionsSchema } from "./agent-session.dto.js";
-import { AgentSession } from "./agent-session.entity.js";
+import { AgentSessionEntity } from "./agent-session.entity.js";
 import { AgentSessionService } from "./agent-session.service.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
@@ -12,7 +12,7 @@ import type { FindAgentMessagesParams } from "@snipet/shared";
 /** The caller's sessions: read and delete only, as a session is created by starting a run. */
 @Private(UserAuth(), ApiKeyAuth(), AppTokenAuth())
 @Controller("agent-sessions")
-export class AgentSessionController extends CrudController<AgentSession, AppContext>({
+export class AgentSessionController extends CrudController<AgentSessionEntity, AppContext>({
   filter: findAgentSessionsSchema,
   except: ["create", "updateById"],
 }) {

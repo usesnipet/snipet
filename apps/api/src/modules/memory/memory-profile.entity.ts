@@ -1,9 +1,9 @@
-import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
+import { TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
-import { Agent } from "../agent/agent.entity.js";
-import { App } from "../app/app.entity.js";
-import { User } from "../user/user.entity.js";
+import { AgentEntity } from "../agent/agent.entity.js";
+import { AppEntity } from "../app/app.entity.js";
+import { UserEntity } from "../user/user.entity.js";
 
 /**
  * A fixed memory of one agent: the agent's own (no user), or the one it keeps
@@ -19,27 +19,27 @@ import { User } from "../user/user.entity.js";
 @Index("UQ_memory_profiles_agent", ["agentId"], { unique: true, where: `"userId" IS NULL AND "appId" IS NULL` })
 @Index("UQ_memory_profiles_user", ["agentId", "userId"], { unique: true })
 @Index("UQ_memory_profiles_app_user", ["agentId", "appId", "externalUserId"], { unique: true })
-export class MemoryProfile extends TenantEntity {
+export class MemoryProfileEntity extends TenantOwnedEntity {
   @Column({ type: "uuid" })
   agentId: string;
 
-  @ManyToOne(() => Agent, { onDelete: "CASCADE" })
+  @ManyToOne(() => AgentEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "agentId" })
-  agent?: Agent;
+  agent?: AgentEntity;
 
   @Column({ type: "uuid", nullable: true })
   userId: string | null;
 
-  @ManyToOne(() => User, { onDelete: "CASCADE" })
+  @ManyToOne(() => UserEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "userId" })
-  user?: User;
+  user?: UserEntity;
 
   @Column({ type: "uuid", nullable: true })
   appId: string | null;
 
-  @ManyToOne(() => App, { onDelete: "CASCADE" })
+  @ManyToOne(() => AppEntity, { onDelete: "CASCADE" })
   @JoinColumn({ name: "appId" })
-  app?: App;
+  app?: AppEntity;
 
   @Column({ type: "varchar", length: 255, nullable: true })
   externalUserId: string | null;

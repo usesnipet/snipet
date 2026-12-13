@@ -1,5 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { LlmConnection } from "#src/modules/llm-connection/llm-connection.entity.js";
+import { LlmConnectionEntity } from "#src/modules/llm-connection/llm-connection.entity.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager, In } from "typeorm";
@@ -15,7 +15,7 @@ export class DatabaseLLMConnectionStore extends BaseService<AppContext> implemen
 
   async findByIds(ctx: AppContext, ids: string[]): Promise<Map<string, RunLLMConnection>> {
     if (!ids.length) return new Map();
-    const query = this.repositoryOf(ctx, LlmConnection)
+    const query = this.repositoryOf(ctx, LlmConnectionEntity)
       .createQueryBuilder("connection")
       // models is select: false on the entity.
       .addSelect("connection.models")

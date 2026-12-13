@@ -20,7 +20,7 @@ import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
 import { KnowledgeSourceService } from "./knowledge-source.service.js";
 
 import type { EntityManager } from "typeorm";
-import type { KnowledgeSource } from "./knowledge-source.entity.js";
+import type { KnowledgeSourceEntity } from "./knowledge-source.entity.js";
 
 const ctx = AppContext.create("test");
 
@@ -168,7 +168,7 @@ describe("knowledge services", () => {
   it("masks only the manifest's secret fields and restores placeholders on update", async () => {
     const stored = { id: "s1", knowledgeBaseId: "kb1", driver: "s3", config: s3Config };
     const { knowledgeSourceService, repo } = setup(stored);
-    expect(knowledgeSourceService.mask(ctx, stored as unknown as KnowledgeSource).config).toEqual({
+    expect(knowledgeSourceService.mask(ctx, stored as unknown as KnowledgeSourceEntity).config).toEqual({
       ...s3Config,
       secretAccessKey: SECRET_PLACEHOLDER,
     });

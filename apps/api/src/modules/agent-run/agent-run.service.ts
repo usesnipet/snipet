@@ -15,12 +15,12 @@ import { EntityManager, MoreThan } from "typeorm";
 
 import { AgentRunner } from "../../core/run/agent.runner.js";
 import { RunEvents } from "../../core/run/run.events.js";
-import { AgentMessage } from "../agent-session/agent-message.entity.js";
+import { AgentMessageEntity } from "../agent-session/agent-message.entity.js";
 import { AgentSessionService, ownedBy } from "../agent-session/agent-session.service.js";
 import { sessionTitleOf } from "../agent-session/session-title.js";
 import { AgentService } from "../agent/agent.service.js";
 
-import { AgentRun } from "./agent-run.entity.js";
+import { AgentRunEntity } from "./agent-run.entity.js";
 
 import type { FindAgentRunsParams, Paginated, StartAgentRun } from "@snipet/shared";
 @Injectable()
@@ -39,15 +39,15 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
   async onApplicationBootstrap() {
     // Every tenant's runs: a restart interrupted all of them.
     const ctx = AppContext.create("bootstrap:agent-runs").unscoped();
-    await this.repositoryOf(ctx, AgentRun).update(
+    await this.repositoryOf(ctx, AgentRunEntity).update(
       { status: AgentRunStatus.RUNNING },
       { status: AgentRunStatus.FAILED, error: "interrupted by a server restart", finishedAt: new Date() },
     );
   }
 
-  async findRuns(ctx: AppContext, { sessionId, take, skip }: FindAgentRunsParams): Promise<Paginated<AgentRun>> {
+  async findRuns(ctx: AppContext, { sessionId, take, skip }: FindAgentRunsParams): Promise<Paginated<AgentRunEntity>> {
     await this.sessionService.findById(ctx, sessionId);
-    const [data, total] = await this.repositoryOf(ctx, AgentRun).findAndCount({
+    const [data, total] = await this.repositoryOf(ctx, AgentRunEntity).findAndCount({
       where: { sessionId },
       order: { createdAt: "DESC" },
       take,
@@ -56,8 +56,8 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     return { data, total, take, skip };
   }
 
-  async findRun(ctx: AppContext, id: string): Promise<AgentRun> {
-    const run = await this.repositoryOf(ctx, AgentRun).findOne({
+  async findRun(ctx: AppContext, id: string): Promise<AgentRunEntity> {
+    const run = await this.repositoryOf(ctx, AgentRunEntity).findOne({
       where: {
         id,
         session: ownedBy(ctx.owner),
@@ -71,7 +71,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
    * Stores the input and answers it in the background; follow the run's
    * events for the answer.
    */
-  async start(ctx: AppContext, { agentId, sessionId, input }: StartAgentRun): Promise<AgentRun> {
+  async start(ctx: AppContext, { agentId, sessionId, input }: StartAgentRun): Promise<AgentRunEntity> {
     const agent = await this.agents.findById(ctx, agentId);
     if (!agent.enabled) throw new BadRequestException("agent is disabled");
     await this.quotaService.check(ctx, "runsPerMonth");
@@ -79,18 +79,18 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     if (sessionId) {
       const session = await this.sessionService.findById(ctx, sessionId);
       if (session.agentId !== agentId) throw new BadRequestException("the session belongs to another agent");
-      if (await this.repositoryOf(ctx, AgentRun).existsBy({ sessionId, status: AgentRunStatus.RUNNING })) {
+      if (await this.repositoryOf(ctx, AgentRunEntity).existsBy({ sessionId, status: AgentRunStatus.RUNNING })) {
         throw new ConflictException("the session already has a running run");
       }
     }
 
     const run = await this.transaction(ctx, async (ctx) => {
-      const runsRepo = this.repositoryOf(ctx, AgentRun);
+      const runsRepo = this.repositoryOf(ctx, AgentRunEntity);
       let id = sessionId;
       if (id) await this.sessionService.updateById(ctx, id, { updatedAt: new Date() });
       else ({ id } = await this.sessionService.create(ctx, { agentId, title: sessionTitleOf(input) }));
       const run = await runsRepo.save({ sessionId: id, status: AgentRunStatus.RUNNING });
-      await this.repositoryOf(ctx, AgentMessage).save({
+      await this.repositoryOf(ctx, AgentMessageEntity).save({
         sessionId: id,
         runId: run.id,
         role: LLMRole.USER,
@@ -110,7 +110,10 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     if (run.status !== AgentRunStatus.RUNNING) return;
     // Not live here: nothing is running it, just close it.
     if (!this.runEvents.abort(id)) {
-      await this.repositoryOf(ctx, AgentRun).update(id, { status: AgentRunStatus.CANCELLED, finishedAt: new Date() });
+      await this.repositoryOf(ctx, AgentRunEntity).update(id, {
+        status: AgentRunStatus.CANCELLED,
+        finishedAt: new Date(),
+      });
     }
   }
 
@@ -118,7 +121,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
    * The run's stored messages after lastId, then its live events until it
    * finishes. Subscribes before reading, so nothing falls in between.
    */
-  async *follow(ctx: AppContext, run: AgentRun, lastId: number, signal: AbortSignal): AsyncGenerator<RunEvent> {
+  async *follow(ctx: AppContext, run: AgentRunEntity, lastId: number, signal: AbortSignal): AsyncGenerator<RunEvent> {
     const queue: RunEvent[] = [];
     let wake: (() => void) | undefined;
     const unsubscribe = this.runEvents.subscribe(run.id, (event) => {
@@ -129,7 +132,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     signal.addEventListener("abort", stop);
 
     try {
-      const stored = await this.repositoryOf(ctx, AgentMessage).find({
+      const stored = await this.repositoryOf(ctx, AgentMessageEntity).find({
         where: { runId: run.id, id: MoreThan(lastId) },
         order: { id: "ASC" },
       });
@@ -138,7 +141,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
         yield { event: RunEventType.MESSAGE, data: { message } };
       }
 
-      const current = await this.repositoryOf(ctx, AgentRun).findOneByOrFail({ id: run.id });
+      const current = await this.repositoryOf(ctx, AgentRunEntity).findOneByOrFail({ id: run.id });
       if (!unsubscribe || current.status !== AgentRunStatus.RUNNING) {
         yield { event: RunEventType.RUN_FINISHED, data: { run: current } };
         return;

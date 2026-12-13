@@ -10,12 +10,12 @@ import { FieldGroup } from "@/components/ui/field";
 import { Form } from "@/components/ui/form";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
+import { AuthShell } from "@/features/auth/components/auth-shell";
 import { ROUTES } from "@/routes";
 
 import { useResendVerification, useSignup } from "@snipet/client/ee";
 import { signupSchema } from "@snipet/shared/ee";
 
-import { AuthShell } from "./auth-shell";
 import { readInvite } from "../tenant/invite-token";
 
 /** The signup body plus a second password entry, which must match and is not sent. */
@@ -56,7 +56,7 @@ export function SignupPage() {
   if (sentTo && invite) {
     return (
       <AuthShell title="Account created" description={`Sign in to join ${invite.tenantName}.`}>
-        <Button asChild className="h-10 w-full">
+        <Button asChild className="h-10 w-full text-sm">
           <Link href={ROUTES.login}>Sign in</Link>
         </Button>
       </AuthShell>
@@ -64,13 +64,20 @@ export function SignupPage() {
   }
   if (sentTo) {
     return (
-      <AuthShell title="Check your email" description={`We sent a link to ${sentTo} to activate your account.`}>
+      <AuthShell
+        title="Check your email"
+        description={`We sent a link to ${sentTo} to activate your account. It works for 24 hours.`}
+      >
+        <Button asChild className="h-10 w-full text-sm">
+          <Link href={ROUTES.login}>Go to sign in</Link>
+        </Button>
         <Button
           variant="outline"
-          className="h-10 w-full"
+          className="mt-3 h-10 w-full text-sm"
           disabled={resend.isPending}
           onClick={() => resend.mutate({ login: sentTo })}
         >
+          {resend.isPending && <Spinner size="sm" />}
           Send the link again
         </Button>
       </AuthShell>
@@ -90,7 +97,13 @@ export function SignupPage() {
             <FormInput name="name" label="Name" autoComplete="name" autoFocus />
             <FormInput name="email" label="Email" type="email" autoComplete="email" disabled={!!invite} />
             <FormInput name="username" label="Username" autoComplete="username" />
-            <FormInput name="password" label="Password" type="password" autoComplete="new-password" />
+            <FormInput
+              name="password"
+              label="Password"
+              description="At least 8 characters."
+              type="password"
+              autoComplete="new-password"
+            />
             <FormInput name="confirmPassword" label="Confirm password" type="password" autoComplete="new-password" />
           </FieldGroup>
           <Button type="submit" className="mt-6 h-10 w-full text-sm" disabled={signup.isPending}>

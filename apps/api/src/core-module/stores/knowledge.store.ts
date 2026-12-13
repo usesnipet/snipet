@@ -1,5 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { KnowledgeBase } from "#src/modules/knowledge/base/knowledge-base.entity.js";
+import { KnowledgeBaseEntity } from "#src/modules/knowledge/base/knowledge-base.entity.js";
 import { KnowledgeSearchService } from "#src/modules/knowledge/base/knowledge-search.service.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
@@ -20,7 +20,7 @@ export class DatabaseKnowledgeStore extends BaseService<AppContext> implements K
 
   async find(ctx: AppContext, ids: string[]): Promise<KnowledgeBaseInfo[]> {
     if (!ids.length) return [];
-    return this.repositoryOf(ctx, KnowledgeBase).find({
+    return this.repositoryOf(ctx, KnowledgeBaseEntity).find({
       select: { id: true, name: true, description: true },
       where: { id: In(ids) },
     });

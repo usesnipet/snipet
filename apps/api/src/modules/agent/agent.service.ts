@@ -8,7 +8,7 @@ import { EntityManager, QueryDeepPartialEntity } from "typeorm";
 import { FilesStorage } from "../files/files.storage.js";
 import { PluginConnectionService } from "../plugin-connection/plugin-connection.service.js";
 
-import { Agent, AgentKnowledgeBase, AgentLLM, AgentPluginConnection } from "./agent.entity.js";
+import { AgentEntity, AgentKnowledgeBaseEntity, AgentLLMEntity, AgentPluginConnectionEntity } from "./agent.entity.js";
 
 import type { AgentSummary, AvailableAgent, CreateAgent, JsonObject, Paginated, UpdateAgent } from "@snipet/shared";
 import type { AppContext } from "#src/common/context/app-context.js";
@@ -17,7 +17,7 @@ import type { FilterQuery } from "@snipet/server-common";
 type PluginGrant = NonNullable<CreateAgent["pluginConnections"]>[number];
 
 @Injectable()
-export class AgentService extends CrudService<Agent, AppContext> {
+export class AgentService extends CrudService<AgentEntity, AppContext> {
   private readonly logger = new Logger(AgentService.name);
 
   constructor(
@@ -26,7 +26,7 @@ export class AgentService extends CrudService<Agent, AppContext> {
     private readonly pluginConnectionService: PluginConnectionService,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, Agent);
+    super(manager, AgentEntity);
   }
 
   /** Enabled agents, with only the fields safe to show users who can't manage them. */
@@ -45,7 +45,7 @@ export class AgentService extends CrudService<Agent, AppContext> {
    */
   async findSummaries(
     ctx: AppContext,
-    { where, order, take, skip }: FilterQuery<Agent>,
+    { where, order, take, skip }: FilterQuery<AgentEntity>,
   ): Promise<Paginated<AgentSummary>> {
     const total = await this.repository(ctx).count({ where });
     const agents = await this.repository(ctx).find({
@@ -84,7 +84,7 @@ export class AgentService extends CrudService<Agent, AppContext> {
   }
 
   /** The agent as the API returns it: secret settings come back as placeholders. */
-  async mask(ctx: AppContext, agent: Agent): Promise<Agent> {
+  async mask(ctx: AppContext, agent: AgentEntity): Promise<AgentEntity> {
     const manifests = await this.pluginConnectionService.manifestsOf(
       ctx,
       agent.pluginConnections.map((g) => g.pluginConnectionId),
@@ -96,10 +96,10 @@ export class AgentService extends CrudService<Agent, AppContext> {
       const masked = Object.fromEntries(secrets.filter((k) => k in grant.settings).map((k) => [k, grant.settings[k]]));
       return { ...grant, settings: { ...grant.settings, ...maskSecrets(masked) } };
     });
-    return { ...agent, pluginConnections } as Agent;
+    return { ...agent, pluginConnections } as AgentEntity;
   }
 
-  override async create(ctx: AppContext, dto: CreateAgent): Promise<Agent> {
+  override async create(ctx: AppContext, dto: CreateAgent): Promise<AgentEntity> {
     await this.quotaService.check(ctx, "agents");
     const pluginConnections = dto.pluginConnections && (await this.preparePlugins(ctx, dto.pluginConnections));
     const avatar = await this.storeAvatar(dto.avatar);
@@ -116,7 +116,7 @@ export class AgentService extends CrudService<Agent, AppContext> {
   }
 
   // llms, pluginConnections and knowledgeBases, when sent, replace the agent's whole list.
-  override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<Agent>): Promise<void> {
+  override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<AgentEntity>): Promise<void> {
     const { llms, pluginConnections, knowledgeBases, avatar: avatarInput, ...rest } = dto as UpdateAgent;
     const avatar = await this.storeAvatar(avatarInput);
     const fields = avatar === undefined ? rest : { ...rest, avatar };
@@ -124,8 +124,8 @@ export class AgentService extends CrudService<Agent, AppContext> {
     try {
       await this.transaction(ctx, async (ctx) => {
         const agentRepo = this.repository(ctx);
-        const llmRepo = this.repositoryOf(ctx, AgentLLM);
-        const pluginConnectionRepo = this.repositoryOf(ctx, AgentPluginConnection);
+        const llmRepo = this.repositoryOf(ctx, AgentLLMEntity);
+        const pluginConnectionRepo = this.repositoryOf(ctx, AgentPluginConnectionEntity);
         const current = await agentRepo.findOne({
           where: { id },
           select: { id: true, avatar: true },
@@ -143,10 +143,10 @@ export class AgentService extends CrudService<Agent, AppContext> {
           const grants = await this.preparePlugins(ctx, pluginConnections, stored);
           await pluginConnectionRepo.delete({ agentId: id });
           const rows = grants.map((grant) => ({ ...grant, agentId: id }));
-          await pluginConnectionRepo.insert(rows as QueryDeepPartialEntity<AgentPluginConnection>[]);
+          await pluginConnectionRepo.insert(rows as QueryDeepPartialEntity<AgentPluginConnectionEntity>[]);
         }
         if (knowledgeBases) {
-          const knowledgeBaseRepo = this.repositoryOf(ctx, AgentKnowledgeBase);
+          const knowledgeBaseRepo = this.repositoryOf(ctx, AgentKnowledgeBaseEntity);
           await knowledgeBaseRepo.delete({ agentId: id });
           if (knowledgeBases.length) {
             await knowledgeBaseRepo.insert(
@@ -177,7 +177,7 @@ export class AgentService extends CrudService<Agent, AppContext> {
    * against the plugin's manifest (secret placeholders keep the stored
    * values), and only hooks with an optional handler kept as disabled.
    */
-  private async preparePlugins(ctx: AppContext, grants: PluginGrant[], stored: AgentPluginConnection[] = []) {
+  private async preparePlugins(ctx: AppContext, grants: PluginGrant[], stored: AgentPluginConnectionEntity[] = []) {
     const manifests = await this.pluginConnectionService.manifestsOf(
       ctx,
       grants.map((g) => g.pluginConnectionId),

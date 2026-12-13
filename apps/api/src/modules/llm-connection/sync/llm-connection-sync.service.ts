@@ -5,7 +5,7 @@ import { uniqueSortedBy } from "#src/utils/sort/index.js";
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "typeorm";
 
-import { LlmConnection, managedLlmOf } from "../llm-connection.entity.js";
+import { LlmConnectionEntity, managedLlmOf } from "../llm-connection.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { LLMDrivers } from "#src/core/llm/driver.js";
@@ -17,7 +17,7 @@ import type { LLMManifest } from "@snipet/shared/core";
  * an unpriced one would cost nothing against the plan's managed credits.
  */
 @Injectable()
-export class LlmConnectionSyncService extends ConnectionSyncService<LlmConnection, LLMManifest, LLMDrivers> {
+export class LlmConnectionSyncService extends ConnectionSyncService<LlmConnectionEntity, LLMManifest, LLMDrivers> {
   override readonly keyField = "llmKey";
 
   constructor(
@@ -26,14 +26,14 @@ export class LlmConnectionSyncService extends ConnectionSyncService<LlmConnectio
     drivers: LLMDriverRegistry,
     private readonly modelPricesService: ModelPricesService,
   ) {
-    super(manager, LlmConnection, registry, drivers);
+    super(manager, LlmConnectionEntity, registry, drivers);
   }
 
   protected async fields(
     _ctx: AppContext,
-    conn: LlmConnection,
+    conn: LlmConnectionEntity,
     manifest: LLMManifest,
-  ): Promise<Partial<LlmConnection>> {
+  ): Promise<Partial<LlmConnectionEntity>> {
     const { driver, options } = this.drivers.resolve(manifest, "models", conn.config)!;
     let models = await driver.listModels(options);
     if (conn.managed) {

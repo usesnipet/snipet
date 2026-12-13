@@ -8,8 +8,12 @@ export type IndexHealth = { indexed: number; inProgress: number; failed: number;
 /** Deleted documents are on their way out, so they count for nothing. */
 export function indexHealthOf(counts: KnowledgeDocumentCounts[string] | undefined): IndexHealth {
   const indexed = counts?.[KnowledgeDocumentStatus.INDEXED] ?? 0;
-  const inProgress =
-    (counts?.[KnowledgeDocumentStatus.PENDING] ?? 0) + (counts?.[KnowledgeDocumentStatus.PROCESSING] ?? 0);
+  const inProgress = [
+    KnowledgeDocumentStatus.PENDING,
+    KnowledgeDocumentStatus.EXTRACTING,
+    KnowledgeDocumentStatus.EXTRACTED,
+    KnowledgeDocumentStatus.EMBEDDING,
+  ].reduce((sum, status) => sum + (counts?.[status] ?? 0), 0);
   const failed = counts?.[KnowledgeDocumentStatus.FAILED] ?? 0;
   return { indexed, inProgress, failed, total: indexed + inProgress + failed };
 }
@@ -17,7 +21,9 @@ export function indexHealthOf(counts: KnowledgeDocumentCounts[string] | undefine
 /** How each status reads in the documents table. */
 export const DOCUMENT_STATUS_LABELS: Record<KnowledgeDocumentStatus, string> = {
   [KnowledgeDocumentStatus.PENDING]: "Queued",
-  [KnowledgeDocumentStatus.PROCESSING]: "Indexing",
+  [KnowledgeDocumentStatus.EXTRACTING]: "Reading",
+  [KnowledgeDocumentStatus.EXTRACTED]: "Read, queued",
+  [KnowledgeDocumentStatus.EMBEDDING]: "Indexing",
   [KnowledgeDocumentStatus.INDEXED]: "Ready",
   [KnowledgeDocumentStatus.FAILED]: "Failed",
   [KnowledgeDocumentStatus.DELETED]: "Removing",

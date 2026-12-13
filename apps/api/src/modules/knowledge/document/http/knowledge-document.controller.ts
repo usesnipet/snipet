@@ -9,7 +9,7 @@ import { KnowledgeDocumentService } from "../knowledge-document.service.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { FilterQuery } from "@snipet/server-common";
-import type { KnowledgeDocument } from "../knowledge-document.entity.js";
+import type { KnowledgeDocumentEntity } from "../knowledge-document.entity.js";
 
 @Private(UserAuth(Role.Maintainer))
 @Controller("knowledge-documents")
@@ -30,7 +30,7 @@ export class KnowledgeDocumentController {
   async findDocuments(
     @Ctx() ctx: AppContext,
     @Param("knowledgeBaseId", ParseUUIDPipe) knowledgeBaseId: string,
-    @Query(new ZodPipe(findKnowledgeDocumentsSchema)) query: FilterQuery<KnowledgeDocument>,
+    @Query(new ZodPipe(findKnowledgeDocumentsSchema)) query: FilterQuery<KnowledgeDocumentEntity>,
   ) {
     await this.knowledgeBaseService.findById(ctx, knowledgeBaseId);
     return this.knowledgeDocumentService.filter(ctx, knowledgeBaseId, query);

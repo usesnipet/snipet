@@ -5,7 +5,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager } from "typeorm";
 
-import { PluginConnection } from "./plugin-connection.entity.js";
+import { PluginConnectionEntity } from "./plugin-connection.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { OAuth2Credentials } from "#src/core/manifest/oauth2.js";
@@ -25,7 +25,7 @@ export const NOT_AUTHORIZED = "plugin connection is not authorized";
 export const AUTHORIZATION_EXPIRED = "plugin connection authorization expired, reconnect it";
 
 /** What `authOf` needs from a connection. */
-export type AuthorizableConnection = Pick<PluginConnection, "id" | "pluginKey" | "config" | "credentials">;
+export type AuthorizableConnection = Pick<PluginConnectionEntity, "id" | "pluginKey" | "config" | "credentials">;
 
 /**
  * Hands out a connection's OAuth access token, renewing it first when it's
@@ -73,7 +73,7 @@ export class PluginConnectionTokenService extends BaseService<AppContext> {
   // ponytail: holds the row lock during the provider call (10 s timeout at most); fine at this scale.
   private async refresh(ctx: AppContext, id: string, auth: OAuthManifestAuth, config: JsonObject): Promise<string> {
     const outcome = await this.transaction(ctx, async (ctx): Promise<RefreshOutcome> => {
-      const repository = this.repositoryOf(ctx, PluginConnection);
+      const repository = this.repositoryOf(ctx, PluginConnectionEntity);
       const locked = await ctx
         .scopeQuery(repository.createQueryBuilder("connection").setLock("pessimistic_write").where({ id }))
         .getOne();

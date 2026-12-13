@@ -8,7 +8,6 @@ import { resolve } from "node:path";
 
 import { S3HealthCheckDriver } from "../shared/s3/s3.health.js";
 
-import { DebugFsDriver } from "./providers/debug/fs.hooks.js";
 import { DebugS3Driver } from "./providers/debug/s3.hooks.js";
 import { HttpHooksDriver } from "./providers/http/http.hooks.js";
 import { MCPInstructionsDriver } from "./providers/mcp/mcp.instructions.js";
@@ -23,7 +22,7 @@ import { StaticInstructionsDriver } from "./providers/static/static.instructions
         return new PluginDriverRegistry({
           tools: [new MCPToolsDriver()],
           instructions: [new MCPInstructionsDriver(), new StaticInstructionsDriver()],
-          hooks: [new DebugFsDriver(), new DebugS3Driver(), new HttpHooksDriver()],
+          hooks: [new DebugS3Driver(), new HttpHooksDriver()],
           healthCheck: [new HttpHealthCheckDriver(), new S3HealthCheckDriver()],
         });
       },

@@ -13,7 +13,7 @@ Helpers used by both sides (e.g. `hasRole`) live in `packages/shared/src/utils`.
 packages/shared/src/api/<name>.ts   # zod: response, create, update, find params
                                    # + export it from src/api/index.ts
 apps/api/src/modules/<name>/
-  <name>.entity.ts      # extends BaseEntity, implements the contract type
+  <name>.entity.ts      # <Name>Entity extends TenantOwnedEntity, implements the contract type
   <name>.dto.ts         # re-exports create/update, find params -> where/order
   <name>.service.ts     # extends CrudService<Entity, AppContext>, injects EntityManager
   <name>.controller.ts  # extends CrudController<Entity, AppContext>(schemas)
@@ -72,7 +72,7 @@ Rules:
 - **Database access goes through the context**: `this.repository(ctx)` in a
   `CrudService`, so queries join `ctx.tx` when there is one. Don't
   `@InjectRepository` a repository: it never sees the transaction. For another
-  entity, `(ctx.tx ?? this.manager).getRepository(Other)`.
+  entity, `(ctx.tx ?? this.manager).getRepository(OtherEntity)`.
 - **Transactions**: `this.transaction(ctx, (ctx) => ...)` (on `CrudService`); it
   reuses `ctx.tx` when already inside one. Use the `ctx` the callback receives.
 - **Caller**: `ctx.user`, `ctx.apiKey`, `ctx.appToken` and `ctx.owner` throw 500
@@ -86,20 +86,20 @@ Rules:
 
 ```ts
 @Injectable()
-export class WidgetService extends CrudService<Widget, AppContext> {
+export class WidgetService extends CrudService<WidgetEntity, AppContext> {
   constructor(manager: EntityManager) {
-    super(manager, Widget);
+    super(manager, WidgetEntity);
   }
 
   /** The caller's widgets. */
-  findMine(ctx: AppContext): Promise<Widget[]> {
+  findMine(ctx: AppContext): Promise<WidgetEntity[]> {
     return this.repository(ctx).findBy({ ownerId: ctx.user.id });
   }
 }
 
 @Private(UserAuth())
 @Controller("widget")
-export class WidgetController extends CrudController<Widget, AppContext>(schemas) {
+export class WidgetController extends CrudController<WidgetEntity, AppContext>(schemas) {
   constructor(override readonly service: WidgetService) {
     super(service);
   }
@@ -184,8 +184,9 @@ where: {
 ### Response schema
 
 `widgetSchema` (dates as `z.coerce.date()`) is the response shape. The entity
-declares `class Widget extends BaseEntity implements WidgetContract`, so tsc
-fails if the entity and the contract drift apart.
+declares `class WidgetEntity extends TenantOwnedEntity implements Widget`, so tsc
+fails if the entity and the contract drift apart. Entity classes always end in
+`Entity`; the bare name is the contract type from `@snipet/shared`.
 
 After changing `packages/shared`, rebuild it (`pnpm build`, or `pnpm dev` keeps it in
 watch mode); the API imports its `dist`.

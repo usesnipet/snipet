@@ -1,7 +1,7 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { MemoryProfileStore } from "#src/core/store/memory-profile.store.js";
 import { ALL_SCOPES, MemoryScope } from "#src/core/store/memory-profile.store.js";
-import { MemoryProfile as MemoryProfileEntity } from "#src/modules/memory/memory-profile.entity.js";
+import { MemoryProfileEntity } from "#src/modules/memory/memory-profile.entity.js";
 import { Injectable } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager, IsNull } from "typeorm";

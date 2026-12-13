@@ -1,4 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
+import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_SECS, withHeartbeat } from "#src/common/worker/heartbeat.js";
 import { poll } from "#src/common/worker/poll.js";
 import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
 import { env } from "#src/env.js";
@@ -9,8 +10,8 @@ import { BaseService } from "@snipet/server-common";
 import { KnowledgeDocumentStatus, KnowledgeSourceStatus, PLAN_LIMITS } from "@snipet/shared";
 import { EntityManager, In, Not } from "typeorm";
 
-import { KnowledgeDocument } from "../../document/knowledge-document.entity.js";
-import { KnowledgeSource } from "../knowledge-source.entity.js";
+import { KnowledgeDocumentEntity } from "../../document/knowledge-document.entity.js";
+import { KnowledgeSourceEntity } from "../knowledge-source.entity.js";
 
 import type { SourceItem } from "#src/core/knowledge/source.driver.js";
 import type { OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
@@ -27,6 +28,7 @@ class SyncInterrupted extends Error {}
  * driver lists. New and changed ones go pending for the indexing, gone ones
  * go deleted; that is all it does. KNOWLEDGE_SYNC_CONCURRENCY loops each claim
  * one pending source at a time, so a slow source never holds the others up.
+ * A syncing source beats; one whose beats stopped, its worker dead, fails.
  */
 @Injectable()
 export class KnowledgeSourceSyncWorker
@@ -46,16 +48,23 @@ export class KnowledgeSourceSyncWorker
     super(manager);
   }
 
-  async onApplicationBootstrap(): Promise<void> {
+  onApplicationBootstrap(): void {
     // Claims sources of every tenant, then syncs each in its own tenant.
     const ctx = AppContext.create("worker:knowledge-sync").unscoped();
-    await this.failInterrupted(ctx);
     this.loops = Array.from({ length: env.KNOWLEDGE_SYNC_CONCURRENCY }, () =>
       poll(
         this.stopping.signal,
         env.KNOWLEDGE_POLL_INTERVAL_MS,
         () => this.syncNext(ctx),
         (error) => this.logger.error(`knowledge sync round failed: ${String(error)}`),
+      ),
+    );
+    this.loops.push(
+      poll(
+        this.stopping.signal,
+        HEARTBEAT_INTERVAL_MS,
+        async () => (await this.failInterrupted(ctx), false),
+        (error) => this.logger.error(`knowledge sync recovery failed: ${String(error)}`),
       ),
     );
   }
@@ -89,47 +98,70 @@ export class KnowledgeSourceSyncWorker
 
   /** The enabled, synced or failed sources last synced more than `hours` ago, scoped by the context. */
   private due(ctx: AppContext, hours: number) {
-    return this.repositoryOf(ctx, KnowledgeSource)
+    return this.repositoryOf(ctx, KnowledgeSourceEntity)
       .createQueryBuilder()
       .where("enabled")
       .andWhere({ status: In([KnowledgeSourceStatus.SYNCED, KnowledgeSourceStatus.FAILED]) })
       .andWhere(`("lastSyncedAt" IS NULL OR "lastSyncedAt" < now() - make_interval(hours => :hours))`, { hours });
   }
 
-  // ponytail: assumes one worker; with several, this fails syncs another one is running. Needs a heartbeat lease then.
-  /** Syncs left syncing by a worker that died can't be resumed: they fail, for the user or the schedule to retry. */
+  /**
+   * Syncs a dead worker left, their beats stopped, fail for the user or the
+   * schedule to retry: not queued again, as a source that kills its worker
+   * would loop. Those of live workers keep beating and are left alone.
+   */
   async failInterrupted(ctx: AppContext): Promise<void> {
-    const { affected } = await this.repositoryOf(ctx, KnowledgeSource).update(
-      { status: KnowledgeSourceStatus.SYNCING },
-      { status: KnowledgeSourceStatus.FAILED, lastSyncedError: "Failed to sync" },
+    const result: unknown = await this.query(
+      ctx,
+      `UPDATE knowledge_sources SET status = $2, "lastSyncedError" = $3, "updatedAt" = now()
+       WHERE status = $1 AND ("heartbeatAt" IS NULL OR "heartbeatAt" < now() - make_interval(secs => $4))`,
+      [KnowledgeSourceStatus.SYNCING, KnowledgeSourceStatus.FAILED, "Failed to sync", HEARTBEAT_STALE_SECS],
     );
-    if (affected) this.logger.warn(`${affected} knowledge source syncs interrupted by a restart marked failed`);
+    // TypeORM returns [rows, affected] for an UPDATE on postgres.
+    const affected = Array.isArray(result) ? Number(result[1]) : 0;
+    if (affected) this.logger.warn(`${affected} knowledge source syncs left by a dead worker marked failed`);
   }
 
   /** Claims and syncs one pending source; false when there was none. */
   async syncNext(ctx: AppContext): Promise<boolean> {
     const source = await this.claim(ctx);
     if (!source) return false;
-    await this.sync(ctx.withTenant(source.tenantId), source);
+    const tenantCtx = ctx.withTenant(source.tenantId);
+    await withHeartbeat(
+      () =>
+        this.query(tenantCtx, `UPDATE knowledge_sources SET "heartbeatAt" = now() WHERE id = $1 AND status = $2`, [
+          source.id,
+          KnowledgeSourceStatus.SYNCING,
+        ]),
+      () => this.sync(tenantCtx, source),
+      (error) => this.logger.warn(`knowledge source ${source.id} heartbeat failed: ${String(error)}`),
+    );
     return true;
   }
 
-  /** Marks the oldest pending enabled source as syncing and returns it; other workers skip it. */
-  async claim(ctx: AppContext): Promise<KnowledgeSource | null> {
+  /**
+   * Marks a pending enabled source as syncing and returns it; other workers
+   * skip it. The tenant with the fewest syncs running goes first, then the
+   * oldest source, so one tenant's many sources don't hold the others back.
+   */
+  async claim(ctx: AppContext): Promise<KnowledgeSourceEntity | null> {
     const result: unknown = await this.query(
       ctx,
-      `WITH picked AS (
-         SELECT id FROM knowledge_sources WHERE status = $1 AND enabled
-         ORDER BY "updatedAt" LIMIT 1 FOR UPDATE SKIP LOCKED
+      `WITH running AS (
+         SELECT "tenantId", count(*) AS n FROM knowledge_sources WHERE status = $2 GROUP BY "tenantId"
+       ), picked AS (
+         SELECT s.id FROM knowledge_sources s LEFT JOIN running r ON r."tenantId" = s."tenantId"
+         WHERE s.status = $1 AND s.enabled
+         ORDER BY COALESCE(r.n, 0), s."updatedAt" LIMIT 1 FOR UPDATE OF s SKIP LOCKED
        )
-       UPDATE knowledge_sources s SET status = $2 FROM picked WHERE s.id = picked.id RETURNING s.id`,
+       UPDATE knowledge_sources s SET status = $2, "heartbeatAt" = now() FROM picked WHERE s.id = picked.id RETURNING s.id`,
       [KnowledgeSourceStatus.PENDING, KnowledgeSourceStatus.SYNCING],
     );
     // TypeORM returns [rows, affected] for an UPDATE ... RETURNING on postgres.
     const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as { id: string }[];
     if (!rows.length) return null;
     // Loaded through the repository so the sealed config is opened.
-    return this.repositoryOf(ctx, KnowledgeSource).findOneBy({ id: rows[0].id });
+    return this.repositoryOf(ctx, KnowledgeSourceEntity).findOneBy({ id: rows[0].id });
   }
 
   /**
@@ -137,7 +169,7 @@ export class KnowledgeSourceSyncWorker
    * source's own failures. Stopped by a shutdown, it goes back to pending.
    * The indexed documents are never touched by a failed sync.
    */
-  async sync(ctx: AppContext, source: KnowledgeSource): Promise<void> {
+  async sync(ctx: AppContext, source: KnowledgeSourceEntity): Promise<void> {
     let status = KnowledgeSourceStatus.SYNCED;
     let lastSyncedError: string | null = null;
     try {
@@ -158,10 +190,10 @@ export class KnowledgeSourceSyncWorker
   /** Only while still syncing: a source deleted meanwhile is left alone. */
   private async finish(
     ctx: AppContext,
-    source: KnowledgeSource,
-    outcome: QueryDeepPartialEntity<KnowledgeSource>,
+    source: KnowledgeSourceEntity,
+    outcome: QueryDeepPartialEntity<KnowledgeSourceEntity>,
   ): Promise<void> {
-    await this.repositoryOf(ctx, KnowledgeSource).update(
+    await this.repositoryOf(ctx, KnowledgeSourceEntity).update(
       { id: source.id, status: KnowledgeSourceStatus.SYNCING },
       outcome,
     );
@@ -172,7 +204,7 @@ export class KnowledgeSourceSyncWorker
    * transaction, then what the listing left out goes deleted. A listing that
    * fails midway deletes nothing.
    */
-  private async listAll(ctx: AppContext, source: KnowledgeSource): Promise<void> {
+  private async listAll(ctx: AppContext, source: KnowledgeSourceEntity): Promise<void> {
     const manifest = this.knowledgeSourceManifestRegistry.get(source.driver);
     const { driver, options } = this.knowledgeSourceDriverRegistry.resolve(manifest, "source", source.config)!;
     if (!driver.list) return;
@@ -199,10 +231,14 @@ export class KnowledgeSourceSyncWorker
    * as many new ones as fit. When some are left out, listAll then fails the
    * sync with the plan's error, keeping what fit and deleting nothing.
    */
-  private async withinQuota(ctx: AppContext, source: KnowledgeSource, items: SourceItem[]): Promise<SourceItem[]> {
+  private async withinQuota(
+    ctx: AppContext,
+    source: KnowledgeSourceEntity,
+    items: SourceItem[],
+  ): Promise<SourceItem[]> {
     const room = await this.quotaService.remaining(ctx, "knowledgeDocuments");
     if (room === null || !items.length) return items;
-    const known = await this.repositoryOf(ctx, KnowledgeDocument).find({
+    const known = await this.repositoryOf(ctx, KnowledgeDocumentEntity).find({
       select: { externalId: true },
       where: {
         sourceId: source.id,
@@ -220,20 +256,26 @@ export class KnowledgeSourceSyncWorker
    * being deleted) goes pending with its tries reset; the same version keeps
    * its status, so a failed document isn't retried until it changes.
    */
-  private async apply(ctx: AppContext, source: KnowledgeSource, items: SourceItem[], listedAt: Date): Promise<void> {
+  private async apply(
+    ctx: AppContext,
+    source: KnowledgeSourceEntity,
+    items: SourceItem[],
+    listedAt: Date,
+  ): Promise<void> {
     if (!items.length) return;
     // Postgres refuses a row updated twice by one upsert; the last listing of a key wins.
     const byExternalId = [...new Map(items.map((item) => [item.externalId, item])).values()];
     const changed = `(d.version <> EXCLUDED.version OR d.status = '${KnowledgeDocumentStatus.DELETED}')`;
     await (ctx.tx ?? this.manager).query(
-      `INSERT INTO knowledge_documents AS d ("knowledgeBaseId", "sourceId", "externalId", version, title, url, "mimeType", "seenAt")
-       SELECT $1, $2, i."externalId", i.version, i.title, i.url, i."mimeType", $3::timestamptz
-       FROM jsonb_to_recordset($4::jsonb) AS i("externalId" text, version text, title text, url text, "mimeType" text)
+      `INSERT INTO knowledge_documents AS d ("tenantId", "knowledgeBaseId", "sourceId", "externalId", version, title, url, "mimeType", size, "seenAt")
+       SELECT $5, $1, $2, i."externalId", i.version, i.title, i.url, i."mimeType", i.size, $3::timestamptz
+       FROM jsonb_to_recordset($4::jsonb) AS i("externalId" text, version text, title text, url text, "mimeType" text, size bigint)
        ON CONFLICT ("sourceId", "externalId") DO UPDATE SET
          title = EXCLUDED.title,
          url = EXCLUDED.url,
          "seenAt" = EXCLUDED."seenAt",
          "mimeType" = COALESCE(EXCLUDED."mimeType", d."mimeType"),
+         size = EXCLUDED.size,
          status = CASE WHEN ${changed} THEN '${KnowledgeDocumentStatus.PENDING}' ELSE d.status END,
          attempts = CASE WHEN ${changed} THEN 0 ELSE d.attempts END,
          error = CASE WHEN ${changed} THEN NULL ELSE d.error END,
@@ -244,20 +286,22 @@ export class KnowledgeSourceSyncWorker
         source.id,
         listedAt,
         JSON.stringify(
-          byExternalId.map(({ externalId, version, title, url, mimeType }) => ({
+          byExternalId.map(({ externalId, version, title, url, mimeType, size }) => ({
             externalId,
             version,
             title,
             url,
             mimeType,
+            size,
           })),
         ),
+        source.tenantId,
       ],
     );
   }
 
   /** After a complete listing: the source's documents it didn't have are gone. */
-  private async deleteUnlisted(ctx: AppContext, source: KnowledgeSource, listedAt: Date): Promise<void> {
+  private async deleteUnlisted(ctx: AppContext, source: KnowledgeSourceEntity, listedAt: Date): Promise<void> {
     await this.query(
       ctx,
       `UPDATE knowledge_documents SET status = $1, "updatedAt" = now()

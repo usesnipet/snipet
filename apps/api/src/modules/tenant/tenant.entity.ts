@@ -4,11 +4,11 @@ import { Column, Entity } from "typeorm";
 
 import { Plan } from "@snipet/shared";
 
-import type { Tenant as TenantContract } from "@snipet/shared";
+import type { Tenant } from "@snipet/shared";
 
 /** Every tenant-owned row points at one; self-host has only DEFAULT_TENANT_ID. */
 @Entity("tenants")
-export class Tenant extends BaseEntity implements TenantContract {
+export class TenantEntity extends BaseEntity implements Tenant {
   @Column({ length: 255 })
   name: string;
 

@@ -1,11 +1,11 @@
-import type { KnowledgeBase as KnowledgeBaseContract } from "@snipet/shared";
-import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
+import type { KnowledgeBase } from "@snipet/shared";
+import { TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
 import { Column, Entity, JoinColumn, ManyToOne } from "typeorm";
 
-import { LlmConnection } from "../../llm-connection/llm-connection.entity.js";
+import { LlmConnectionEntity } from "../../llm-connection/llm-connection.entity.js";
 
 @Entity("knowledge_bases")
-export class KnowledgeBase extends TenantEntity implements KnowledgeBaseContract {
+export class KnowledgeBaseEntity extends TenantOwnedEntity implements KnowledgeBase {
   @Column({ length: 255 })
   name: string;
 
@@ -16,9 +16,9 @@ export class KnowledgeBase extends TenantEntity implements KnowledgeBaseContract
   @Column({ type: "uuid" })
   llmConnectionId: string;
 
-  @ManyToOne(() => LlmConnection, { onDelete: "RESTRICT" })
+  @ManyToOne(() => LlmConnectionEntity, { onDelete: "RESTRICT" })
   @JoinColumn({ name: "llmConnectionId" })
-  llmConnection?: LlmConnection;
+  llmConnection?: LlmConnectionEntity;
 
   @Column({ length: 255 })
   embeddingModel: string;

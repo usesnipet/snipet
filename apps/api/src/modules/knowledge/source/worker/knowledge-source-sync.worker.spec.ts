@@ -1,18 +1,19 @@
 import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
 import { QuotaExceededException, QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
+import { HEARTBEAT_STALE_SECS } from "#src/common/worker/heartbeat.js";
 import { jest } from "@jest/globals";
 import { KnowledgeSourceStatus } from "@snipet/shared";
 
 import { KnowledgeSourceSyncWorker } from "./knowledge-source-sync.worker.js";
 
-import type { KnowledgeSource } from "../knowledge-source.entity.js";
+import type { KnowledgeSourceEntity } from "../knowledge-source.entity.js";
 import type { SourceList } from "#src/core/knowledge/source.driver.js";
 import type { EntityManager } from "typeorm";
 
 const ctx = AppContext.create("test");
 const anyDate = expect.any(Date) as unknown;
-const source = { id: "s1", knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: {} } as KnowledgeSource;
+const source = { id: "s1", knowledgeBaseId: "kb1", name: "docs", driver: "s3", config: {} } as KnowledgeSourceEntity;
 const whileSyncing = { id: "s1", status: KnowledgeSourceStatus.SYNCING };
 
 function setup({
@@ -65,7 +66,7 @@ function setup({
   );
   const upserts = () => queries.filter((q) => q.sql.includes("INSERT INTO knowledge_documents"));
   const deletes = () => queries.filter((q) => q.sql.startsWith("UPDATE knowledge_documents"));
-  return { worker, sourceRepo, list, checkHealth, upserts, deletes };
+  return { worker, query: manager.query, sourceRepo, list, checkHealth, upserts, deletes };
 }
 
 const item = (externalId: string, extra: object = {}) => ({ externalId, version: "v1", title: externalId, ...extra });
@@ -167,12 +168,14 @@ describe("KnowledgeSourceSyncWorker", () => {
     expect(idle.sourceRepo.findOneBy).not.toHaveBeenCalled();
   });
 
-  it("syncs left running by a dead worker fail on boot", async () => {
-    const { worker, sourceRepo } = setup({});
+  it("syncs left by a dead worker, their beats stale, fail", async () => {
+    const { worker, query } = setup({});
     await worker.failInterrupted(ctx);
-    expect(sourceRepo.update).toHaveBeenCalledWith(
-      { status: KnowledgeSourceStatus.SYNCING },
-      { status: KnowledgeSourceStatus.FAILED, lastSyncedError: "Failed to sync" },
-    );
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('"heartbeatAt" < now() - make_interval'), [
+      KnowledgeSourceStatus.SYNCING,
+      KnowledgeSourceStatus.FAILED,
+      "Failed to sync",
+      HEARTBEAT_STALE_SECS,
+    ]);
   });
 });

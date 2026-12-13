@@ -1,6 +1,6 @@
 import type { AppTokenPayload, Role } from "@snipet/shared";
 import type { Request } from "express";
-import type { ApiKey } from "#src/modules/api-key/api-key.entity.js";
+import type { ApiKeyEntity } from "#src/modules/api-key/api-key.entity.js";
 import type { AppContext } from "#src/common/context/app-context.js";
 
 /** Metadata key holding a route's strategies, set by @Private/@Public. */
@@ -28,7 +28,7 @@ export interface AuthUser {
 export type RequestAuth =
   | { type: "user"; user: AuthUser }
   /** `externalUserId`: the app's end user the key's backend acts for, from X-External-User-Id. */
-  | { type: "apiKey"; apiKey: ApiKey; externalUserId: string | null }
+  | { type: "apiKey"; apiKey: ApiKeyEntity; externalUserId: string | null }
   | { type: "appToken"; token: AppTokenPayload };
 
 /** The route's config for one strategy type, e.g. the minimum role of `UserAuth(...)`. */

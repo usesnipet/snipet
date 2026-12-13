@@ -1,7 +1,8 @@
 import { NotFoundException } from "@nestjs/common";
+import { entityLabel } from "@snipet/server-common";
 import { In, Not, Repository } from "typeorm";
 
-import { isTenantOwned } from "./tenant-entity.js";
+import { isTenantOwned } from "./tenant-owned-entity.js";
 
 import type {
   DeepPartial,
@@ -177,7 +178,7 @@ export class TenantRepository<T extends ObjectLiteral> extends Repository<T> {
       [primary]: In(ids),
       tenantId: Not(this.tenantId),
     } as unknown as FindOptionsWhere<T>);
-    if (foreign) throw new NotFoundException(`${this.metadata.name} not found`);
+    if (foreign) throw new NotFoundException(`${entityLabel(this.metadata)} not found`);
   }
 
   /** Stamps the tenant on the rows and their cascaded children, and checks what they point at is in it. */
@@ -232,7 +233,7 @@ export class TenantRepository<T extends ObjectLiteral> extends Repository<T> {
         [primary]: In([...ids]),
         tenantId: this.tenantId,
       });
-      if (found < ids.size) throw new NotFoundException(`${target.name} not found`);
+      if (found < ids.size) throw new NotFoundException(`${entityLabel(target)} not found`);
     }
   }
 }

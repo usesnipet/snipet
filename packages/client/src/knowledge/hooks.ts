@@ -26,8 +26,15 @@ const BASE_QUERY_KEY = "knowledge";
 /** How often to refetch while documents are being indexed or a source waits for its first sync. */
 const POLL_MS = 3000;
 
-const isInProgress = (status: KnowledgeDocumentStatus) =>
-  status === KnowledgeDocumentStatus.PENDING || status === KnowledgeDocumentStatus.PROCESSING;
+/** The statuses of a document still on its way to indexed. */
+const IN_PROGRESS_STATUSES = new Set([
+  KnowledgeDocumentStatus.PENDING,
+  KnowledgeDocumentStatus.EXTRACTING,
+  KnowledgeDocumentStatus.EXTRACTED,
+  KnowledgeDocumentStatus.EMBEDDING,
+]);
+
+const isInProgress = (status: KnowledgeDocumentStatus) => IN_PROGRESS_STATUSES.has(status);
 
 /** The source waits for the worker or is being synced. */
 export const isSyncInProgress = (status: KnowledgeSourceStatus) =>

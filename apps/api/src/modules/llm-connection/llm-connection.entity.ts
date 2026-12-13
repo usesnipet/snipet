@@ -1,9 +1,9 @@
 import type { JsonObject } from "@snipet/shared";
 import type { LLMModel } from "@snipet/shared/core";
-import type { LlmConnection as LlmConnectionContract } from "@snipet/shared";
+import type { LlmConnection } from "@snipet/shared";
 import { env } from "#src/env.js";
 import { sealConfig } from "#src/infra/database/seal-config.js";
-import { TenantEntity } from "#src/common/tenant/tenant-entity.js";
+import { TenantOwnedEntity } from "#src/common/tenant/tenant-owned-entity.js";
 import { AfterLoad, Column, Entity } from "typeorm";
 
 /** The MANAGED_LLMS entry for an llm; undefined once the platform stops offering it. */
@@ -12,7 +12,7 @@ export function managedLlmOf(llmKey: string) {
 }
 
 @Entity("llm_connections")
-export class LlmConnection extends TenantEntity implements LlmConnectionContract {
+export class LlmConnectionEntity extends TenantOwnedEntity implements LlmConnection {
   @Column({ length: 255 })
   name: string;
 

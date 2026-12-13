@@ -7,13 +7,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager, IsNull, Repository } from "typeorm";
 
-import { User } from "../user/user.entity.js";
-import { TenantMember } from "../tenant/tenant-member.entity.js";
+import { UserEntity } from "../user/user.entity.js";
+import { TenantMemberEntity } from "../tenant/tenant-member.entity.js";
 import { TenantMemberService } from "../tenant/tenant-member.service.js";
 import { TenantPolicy } from "../tenant/tenant.policy.js";
 import { UserService } from "../user/user.service.js";
 
-import { RefreshToken } from "./refresh-token.entity.js";
+import { RefreshTokenEntity } from "./refresh-token.entity.js";
 
 import type { AuthResponse, ChangeOwnPassword, Login, Me } from "@snipet/shared";
 import type { AccessTokenPayload } from "#src/common/guards/strategies/user.strategy.js";
@@ -38,8 +38,8 @@ export class AuthService extends BaseService<AppContext> {
   }
 
   /** The refresh_tokens repository, inside ctx's transaction when there is one. */
-  private refreshTokenRepo(ctx: AppContext): Repository<RefreshToken> {
-    return this.repositoryOf(ctx, RefreshToken);
+  private refreshTokenRepo(ctx: AppContext): Repository<RefreshTokenEntity> {
+    return this.repositoryOf(ctx, RefreshTokenEntity);
   }
 
   async login(ctx: AppContext, dto: Login): Promise<AuthResponse> {
@@ -123,7 +123,11 @@ export class AuthService extends BaseService<AppContext> {
    * (until the user creates or joins one). The role comes from the membership
    * on every issue, so a role change or removal takes effect on the next refresh.
    */
-  private async issueTokens(ctx: AppContext, user: User, member: TenantMember | null): Promise<AuthResponse> {
+  private async issueTokens(
+    ctx: AppContext,
+    user: UserEntity,
+    member: TenantMemberEntity | null,
+  ): Promise<AuthResponse> {
     const payload: AccessTokenPayload = {
       sub: user.id,
       ...(member && { tid: member.tenantId, role: member.role }),

@@ -3,17 +3,17 @@ import { BaseService } from "@snipet/server-common";
 import { KnowledgeDocumentStatus, PLAN_LIMITS, QUOTA_EXCEEDED, QUOTA_RESOURCES } from "@snipet/shared";
 import { EntityManager, MoreThanOrEqual, Not } from "typeorm";
 
-import { AgentRun } from "../agent-run/agent-run.entity.js";
-import { Agent } from "../agent/agent.entity.js";
-import { ApiKey } from "../api-key/api-key.entity.js";
-import { App } from "../app/app.entity.js";
-import { KnowledgeBase } from "../knowledge/base/knowledge-base.entity.js";
-import { KnowledgeDocument } from "../knowledge/document/knowledge-document.entity.js";
-import { KnowledgeSource } from "../knowledge/source/knowledge-source.entity.js";
-import { LlmConnection } from "../llm-connection/llm-connection.entity.js";
-import { PluginConnection } from "../plugin-connection/plugin-connection.entity.js";
-import { TenantMember } from "../tenant/tenant-member.entity.js";
-import { UsageRecord } from "../usage/usage-record.entity.js";
+import { AgentRunEntity } from "../agent-run/agent-run.entity.js";
+import { AgentEntity } from "../agent/agent.entity.js";
+import { ApiKeyEntity } from "../api-key/api-key.entity.js";
+import { AppEntity } from "../app/app.entity.js";
+import { KnowledgeBaseEntity } from "../knowledge/base/knowledge-base.entity.js";
+import { KnowledgeDocumentEntity } from "../knowledge/document/knowledge-document.entity.js";
+import { KnowledgeSourceEntity } from "../knowledge/source/knowledge-source.entity.js";
+import { LlmConnectionEntity } from "../llm-connection/llm-connection.entity.js";
+import { PluginConnectionEntity } from "../plugin-connection/plugin-connection.entity.js";
+import { TenantMemberEntity } from "../tenant/tenant-member.entity.js";
+import { UsageRecordEntity } from "../usage/usage-record.entity.js";
 import { CALL_INPUT_COST, CALL_OUTPUT_COST } from "../usage/usage.service.js";
 
 import { QuotaPolicy } from "./quota.policy.js";
@@ -27,17 +27,20 @@ const COUNTED: Record<
   QuotaResource,
   { target: EntityTarget<ObjectLiteral>; where?: () => FindOptionsWhere<ObjectLiteral> }
 > = {
-  members: { target: TenantMember },
-  agents: { target: Agent },
-  apps: { target: App },
+  members: { target: TenantMemberEntity },
+  agents: { target: AgentEntity },
+  apps: { target: AppEntity },
   // Managed connections are the platform's gift: they don't take the tenant's room.
-  llmConnections: { target: LlmConnection, where: () => ({ managed: false }) },
-  pluginConnections: { target: PluginConnection },
-  apiKeys: { target: ApiKey },
-  knowledgeBases: { target: KnowledgeBase },
-  knowledgeSources: { target: KnowledgeSource },
-  knowledgeDocuments: { target: KnowledgeDocument, where: () => ({ status: Not(KnowledgeDocumentStatus.DELETED) }) },
-  runsPerMonth: { target: AgentRun, where: () => ({ createdAt: MoreThanOrEqual(startOfMonth()) }) },
+  llmConnections: { target: LlmConnectionEntity, where: () => ({ managed: false }) },
+  pluginConnections: { target: PluginConnectionEntity },
+  apiKeys: { target: ApiKeyEntity },
+  knowledgeBases: { target: KnowledgeBaseEntity },
+  knowledgeSources: { target: KnowledgeSourceEntity },
+  knowledgeDocuments: {
+    target: KnowledgeDocumentEntity,
+    where: () => ({ status: Not(KnowledgeDocumentStatus.DELETED) }),
+  },
+  runsPerMonth: { target: AgentRunEntity, where: () => ({ createdAt: MoreThanOrEqual(startOfMonth()) }) },
 };
 
 /** The first instant of the current calendar month, UTC. */
@@ -131,9 +134,9 @@ export class QuotaService extends BaseService<AppContext> {
 
   /** What the calls on managed connections cost this calendar month, in USD; unpriced calls count nothing. */
   private async managedSpentUsd(ctx: AppContext): Promise<number> {
-    const query = this.repositoryOf(ctx, UsageRecord)
+    const query = this.repositoryOf(ctx, UsageRecordEntity)
       .createQueryBuilder("u")
-      .innerJoin(LlmConnection, "c", `c.id = u."connectionId" AND c.managed`)
+      .innerJoin(LlmConnectionEntity, "c", `c.id = u."connectionId" AND c.managed`)
       .select(`COALESCE(SUM(${CALL_INPUT_COST} + ${CALL_OUTPUT_COST}), 0)::float8`, "spent")
       .where(`u."createdAt" >= :start`, { start: startOfMonth() });
     const row = await ctx.scopeQuery(query).getRawOne<{ spent: number }>();

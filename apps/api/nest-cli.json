@@ -4,6 +4,9 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": [{ "include": "**/manifests/**/*.json", "watchAssets": true }]
+    "assets": [
+      { "include": "**/manifests/**/*.json", "watchAssets": true },
+      { "include": "infra/mail/templates/*.hbs", "watchAssets": true }
+    ]
   }
 }

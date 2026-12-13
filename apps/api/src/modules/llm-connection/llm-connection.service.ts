@@ -8,7 +8,7 @@ import { ForbiddenException, Injectable } from "@nestjs/common";
 import { LLMManifest, LLMModel, LLMResponse, LLMStreamEvent, LLMTarget } from "@snipet/shared/core";
 import { DeepPartial, EntityManager, QueryDeepPartialEntity } from "typeorm";
 
-import { LlmConnection } from "./llm-connection.entity.js";
+import { LlmConnectionEntity } from "./llm-connection.entity.js";
 import { LlmConnectionSyncService } from "./sync/llm-connection-sync.service.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
@@ -18,7 +18,7 @@ import type { EmbeddingPurpose, EmbeddingResponse, LLMDrivers } from "#src/core/
  * Service for managing LLM connections and running conversations.
  */
 @Injectable()
-export class LlmConnectionService extends ConnectionService<LlmConnection, LLMManifest, LLMDrivers> {
+export class LlmConnectionService extends ConnectionService<LlmConnectionEntity, LLMManifest, LLMDrivers> {
   protected readonly keyField = "llmKey";
 
   constructor(
@@ -29,17 +29,21 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
     private readonly runner: LLMRunner,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, LlmConnection, llms, drivers);
+    super(manager, LlmConnectionEntity, llms, drivers);
   }
 
-  override async create(ctx: AppContext, dto: DeepPartial<LlmConnection>): Promise<LlmConnection> {
+  override async create(ctx: AppContext, dto: DeepPartial<LlmConnectionEntity>): Promise<LlmConnectionEntity> {
     await this.quotaService.check(ctx, "llmConnections");
     const { id } = await super.create(ctx, dto);
     void this.syncer.sync(ctx, id);
     return this.findById(ctx, id);
   }
 
-  override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<LlmConnection>): Promise<void> {
+  override async updateById(
+    ctx: AppContext,
+    id: string,
+    dto: QueryDeepPartialEntity<LlmConnectionEntity>,
+  ): Promise<void> {
     await this.checkNotManaged(ctx, id);
     await super.updateById(ctx, id, dto);
     if (dto.llmKey !== undefined || dto.config !== undefined) void this.syncer.sync(ctx, id);
@@ -51,15 +55,15 @@ export class LlmConnectionService extends ConnectionService<LlmConnection, LLMMa
   }
 
   /** A managed connection's config is the platform's: none of it goes out, placeholders included. */
-  override mask(ctx: AppContext, conn: LlmConnection): LlmConnection {
-    return conn.managed ? ({ ...conn, config: {} } as LlmConnection) : super.mask(ctx, conn);
+  override mask(ctx: AppContext, conn: LlmConnectionEntity): LlmConnectionEntity {
+    return conn.managed ? ({ ...conn, config: {} } as LlmConnectionEntity) : super.mask(ctx, conn);
   }
 
   /**
    * Adds a managed connection for each MANAGED_LLMS entry, unsynced: sync
    * each once the caller's transaction commits.
    */
-  async provisionManaged(ctx: AppContext): Promise<LlmConnection[]> {
+  async provisionManaged(ctx: AppContext): Promise<LlmConnectionEntity[]> {
     const repo = this.repository(ctx);
     return repo.save(
       env.MANAGED_LLMS.map(({ name, llmKey }) =>

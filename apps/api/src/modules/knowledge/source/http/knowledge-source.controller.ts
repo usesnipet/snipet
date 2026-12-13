@@ -17,7 +17,7 @@ import { CrudController, Ctx } from "@snipet/server-common";
 import { Role } from "@snipet/shared";
 
 import { KnowledgeDocumentService } from "../../document/knowledge-document.service.js";
-import { KnowledgeSource } from "../knowledge-source.entity.js";
+import { KnowledgeSourceEntity } from "../knowledge-source.entity.js";
 import { KnowledgeSourceService } from "../knowledge-source.service.js";
 import {
   createKnowledgeSourceSchema,
@@ -31,7 +31,7 @@ import type { UploadedKnowledgeFile } from "../../document/knowledge-document.se
 /** Admin only, and never returns credentials: secret config fields come back as placeholders. */
 @Private(UserAuth(Role.Maintainer))
 @Controller("knowledge-sources")
-export class KnowledgeSourceController extends CrudController<KnowledgeSource, AppContext>({
+export class KnowledgeSourceController extends CrudController<KnowledgeSourceEntity, AppContext>({
   create: createKnowledgeSourceSchema,
   update: updateKnowledgeSourceSchema,
   filter: findKnowledgeSourcesSchema,
@@ -43,7 +43,7 @@ export class KnowledgeSourceController extends CrudController<KnowledgeSource, A
     super(service);
   }
 
-  override serialize(ctx: AppContext, source: KnowledgeSource) {
+  override serialize(ctx: AppContext, source: KnowledgeSourceEntity) {
     return this.service.mask(ctx, source);
   }
 

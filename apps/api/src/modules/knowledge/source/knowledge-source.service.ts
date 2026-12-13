@@ -9,7 +9,7 @@ import { EntityManager, Not } from "typeorm";
 
 import { KnowledgeVectorStore } from "../vector/knowledge-vector.store.js";
 
-import { KnowledgeSource } from "./knowledge-source.entity.js";
+import { KnowledgeSourceEntity } from "./knowledge-source.entity.js";
 
 import type { AppContext } from "#src/common/context/app-context.js";
 import type { KnowledgeSourceDrivers } from "#src/core/knowledge/source.driver.js";
@@ -25,7 +25,7 @@ import type { DeepPartial, QueryDeepPartialEntity } from "typeorm";
  */
 @Injectable()
 export class KnowledgeSourceService extends ConnectionService<
-  KnowledgeSource,
+  KnowledgeSourceEntity,
   KnowledgeSourceManifest,
   KnowledgeSourceDrivers
 > {
@@ -40,15 +40,19 @@ export class KnowledgeSourceService extends ConnectionService<
     private readonly storage: Storage,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, KnowledgeSource, knowledgeSourceManifestRegistry, knowledgeSourceDriverRegistry);
+    super(manager, KnowledgeSourceEntity, knowledgeSourceManifestRegistry, knowledgeSourceDriverRegistry);
   }
 
-  override async create(ctx: AppContext, dto: DeepPartial<KnowledgeSource>): Promise<KnowledgeSource> {
+  override async create(ctx: AppContext, dto: DeepPartial<KnowledgeSourceEntity>): Promise<KnowledgeSourceEntity> {
     await this.quotaService.check(ctx, "knowledgeSources");
     return super.create(ctx, dto);
   }
 
-  override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<KnowledgeSource>): Promise<void> {
+  override async updateById(
+    ctx: AppContext,
+    id: string,
+    dto: QueryDeepPartialEntity<KnowledgeSourceEntity>,
+  ): Promise<void> {
     const needsSync = dto.config !== undefined || dto.enabled === true;
     if (!needsSync) return super.updateById(ctx, id, dto);
     await this.transaction(ctx, async (ctx) => {

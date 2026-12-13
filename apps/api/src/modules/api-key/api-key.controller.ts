@@ -7,12 +7,12 @@ import { ApiKeyAuth, Private, UserAuth } from "#src/common/decorators/auth.decor
 import type { AppContext } from "#src/common/context/app-context.js";
 
 import { createApiKeySchema, findApiKeysSchema, updateApiKeySchema } from "./api-key.dto.js";
-import { ApiKey } from "./api-key.entity.js";
+import { ApiKeyEntity } from "./api-key.entity.js";
 import { ApiKeyService } from "./api-key.service.js";
 
 @Private(UserAuth(Role.Maintainer))
 @Controller("api-keys")
-export class ApiKeyController extends CrudController<ApiKey, AppContext>({
+export class ApiKeyController extends CrudController<ApiKeyEntity, AppContext>({
   create: createApiKeySchema,
   update: updateApiKeySchema,
   filter: findApiKeysSchema,

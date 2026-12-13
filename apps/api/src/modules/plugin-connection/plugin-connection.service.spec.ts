@@ -6,7 +6,7 @@ import { pluginManifestSchema } from "@snipet/shared/core";
 
 import { PluginConnectionService } from "./plugin-connection.service.js";
 
-import type { PluginConnection } from "./plugin-connection.entity.js";
+import type { PluginConnectionEntity } from "./plugin-connection.entity.js";
 import type { PluginConnectionTokenService } from "./plugin-connection.token.service.js";
 import type { PluginConnectionSyncService } from "./sync/plugin-connection-sync.service.js";
 import type { PluginDriverRegistry, PluginManifestRegistry } from "#src/core/plugin/plugin.registry.js";
@@ -57,7 +57,7 @@ describe("PluginConnectionService.mask", () => {
       pluginKey: "google",
       config: { token: "cfg-secret" },
       credentials: { accessToken: "at-secret", refreshToken: "rt-secret", tokenType: "Bearer" },
-    } as unknown as PluginConnection;
+    } as unknown as PluginConnectionEntity;
 
     const masked = service.mask(ctx, conn);
     const json = JSON.stringify(masked);
@@ -70,7 +70,7 @@ describe("PluginConnectionService.mask", () => {
   });
 
   it("is missing before authorization and none when the plugin left the catalog", () => {
-    const conn = { id: "c1", pluginKey: "google", config: {}, credentials: null } as unknown as PluginConnection;
+    const conn = { id: "c1", pluginKey: "google", config: {}, credentials: null } as unknown as PluginConnectionEntity;
     expect(service.mask(ctx, conn).authStatus).toBe("missing");
     expect(service.mask(ctx, { ...conn, pluginKey: "gone" }).authStatus).toBe("none");
   });
@@ -82,7 +82,7 @@ describe("PluginConnectionService.checkUpdate", () => {
     pluginKey: "remote",
     config: { url: "https://mcp.example/mcp", team: "a" },
     credentials: { accessToken: "at", tokenType: "Bearer" },
-  } as unknown as PluginConnection;
+  } as unknown as PluginConnectionEntity;
   const checkUpdate = (dto: object) => {
     jest.spyOn(service, "findById").mockResolvedValue(existing);
     jest.spyOn(service, "validateConfig").mockImplementation((_ctx, _key, config) => config ?? {});

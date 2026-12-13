@@ -1,20 +1,14 @@
-import type { UsageRecord as UsageRecordContract } from "@snipet/shared";
+import type { UsageRecord } from "@snipet/shared";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 
-import { TenantColumn } from "#src/common/tenant/tenant-entity.js";
-
-import type { ValueTransformer } from "typeorm";
-
-/** pg returns numeric as a string, to keep its precision; prices fit a number. */
-const numericTransformer: ValueTransformer = {
-  to: (value: number | null) => value,
-  from: (value: string | null) => (value === null ? null : Number(value)),
-};
+import { TenantColumn } from "#src/common/tenant/tenant-owned-entity.js";
+import { numericTransformer } from "#src/infra/database/numeric-transformer.js";
 
 /** Ids are plain columns, not foreign keys: deleting an agent or session keeps its usage. */
 @Entity("usage_records")
 @Index(["agentId", "createdAt"])
-export class UsageRecord implements UsageRecordContract {
+@Index("IDX_usage_records_tenant_created", ["tenantId", "createdAt"])
+export class UsageRecordEntity implements UsageRecord {
   @TenantColumn()
   tenantId: string;
 
@@ -66,6 +60,6 @@ export class UsageRecord implements UsageRecordContract {
   cachedInputPrice: number | null;
 
   @Index()
-  @CreateDateColumn()
+  @CreateDateColumn({ type: "timestamptz" })
   createdAt: Date;
 }
