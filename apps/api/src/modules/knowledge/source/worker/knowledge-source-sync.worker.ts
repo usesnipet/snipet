@@ -1,4 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
+import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_SECS, withHeartbeat } from "#src/common/worker/heartbeat.js";
 import { poll } from "#src/common/worker/poll.js";
 import { KnowledgeSourceDriverRegistry, KnowledgeSourceManifestRegistry } from "#src/core/knowledge/source.registry.js";
 import { env } from "#src/env.js";
@@ -27,6 +28,7 @@ class SyncInterrupted extends Error {}
  * driver lists. New and changed ones go pending for the indexing, gone ones
  * go deleted; that is all it does. KNOWLEDGE_SYNC_CONCURRENCY loops each claim
  * one pending source at a time, so a slow source never holds the others up.
+ * A syncing source beats; one whose beats stopped, its worker dead, fails.
  */
 @Injectable()
 export class KnowledgeSourceSyncWorker
@@ -46,16 +48,23 @@ export class KnowledgeSourceSyncWorker
     super(manager);
   }
 
-  async onApplicationBootstrap(): Promise<void> {
+  onApplicationBootstrap(): void {
     // Claims sources of every tenant, then syncs each in its own tenant.
     const ctx = AppContext.create("worker:knowledge-sync").unscoped();
-    await this.failInterrupted(ctx);
     this.loops = Array.from({ length: env.KNOWLEDGE_SYNC_CONCURRENCY }, () =>
       poll(
         this.stopping.signal,
         env.KNOWLEDGE_POLL_INTERVAL_MS,
         () => this.syncNext(ctx),
         (error) => this.logger.error(`knowledge sync round failed: ${String(error)}`),
+      ),
+    );
+    this.loops.push(
+      poll(
+        this.stopping.signal,
+        HEARTBEAT_INTERVAL_MS,
+        async () => (await this.failInterrupted(ctx), false),
+        (error) => this.logger.error(`knowledge sync recovery failed: ${String(error)}`),
       ),
     );
   }
@@ -96,21 +105,37 @@ export class KnowledgeSourceSyncWorker
       .andWhere(`("lastSyncedAt" IS NULL OR "lastSyncedAt" < now() - make_interval(hours => :hours))`, { hours });
   }
 
-  // ponytail: assumes one worker; with several, this fails syncs another one is running. Needs a heartbeat lease then.
-  /** Syncs left syncing by a worker that died can't be resumed: they fail, for the user or the schedule to retry. */
+  /**
+   * Syncs a dead worker left, their beats stopped, fail for the user or the
+   * schedule to retry: not queued again, as a source that kills its worker
+   * would loop. Those of live workers keep beating and are left alone.
+   */
   async failInterrupted(ctx: AppContext): Promise<void> {
-    const { affected } = await this.repositoryOf(ctx, KnowledgeSourceEntity).update(
-      { status: KnowledgeSourceStatus.SYNCING },
-      { status: KnowledgeSourceStatus.FAILED, lastSyncedError: "Failed to sync" },
+    const result: unknown = await this.query(
+      ctx,
+      `UPDATE knowledge_sources SET status = $2, "lastSyncedError" = $3, "updatedAt" = now()
+       WHERE status = $1 AND ("heartbeatAt" IS NULL OR "heartbeatAt" < now() - make_interval(secs => $4))`,
+      [KnowledgeSourceStatus.SYNCING, KnowledgeSourceStatus.FAILED, "Failed to sync", HEARTBEAT_STALE_SECS],
     );
-    if (affected) this.logger.warn(`${affected} knowledge source syncs interrupted by a restart marked failed`);
+    // TypeORM returns [rows, affected] for an UPDATE on postgres.
+    const affected = Array.isArray(result) ? Number(result[1]) : 0;
+    if (affected) this.logger.warn(`${affected} knowledge source syncs left by a dead worker marked failed`);
   }
 
   /** Claims and syncs one pending source; false when there was none. */
   async syncNext(ctx: AppContext): Promise<boolean> {
     const source = await this.claim(ctx);
     if (!source) return false;
-    await this.sync(ctx.withTenant(source.tenantId), source);
+    const tenantCtx = ctx.withTenant(source.tenantId);
+    await withHeartbeat(
+      () =>
+        this.query(tenantCtx, `UPDATE knowledge_sources SET "heartbeatAt" = now() WHERE id = $1 AND status = $2`, [
+          source.id,
+          KnowledgeSourceStatus.SYNCING,
+        ]),
+      () => this.sync(tenantCtx, source),
+      (error) => this.logger.warn(`knowledge source ${source.id} heartbeat failed: ${String(error)}`),
+    );
     return true;
   }
 
@@ -129,7 +154,7 @@ export class KnowledgeSourceSyncWorker
          WHERE s.status = $1 AND s.enabled
          ORDER BY COALESCE(r.n, 0), s."updatedAt" LIMIT 1 FOR UPDATE OF s SKIP LOCKED
        )
-       UPDATE knowledge_sources s SET status = $2 FROM picked WHERE s.id = picked.id RETURNING s.id`,
+       UPDATE knowledge_sources s SET status = $2, "heartbeatAt" = now() FROM picked WHERE s.id = picked.id RETURNING s.id`,
       [KnowledgeSourceStatus.PENDING, KnowledgeSourceStatus.SYNCING],
     );
     // TypeORM returns [rows, affected] for an UPDATE ... RETURNING on postgres.

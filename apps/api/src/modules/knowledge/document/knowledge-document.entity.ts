@@ -70,4 +70,8 @@ export class KnowledgeDocumentEntity extends TenantOwnedEntity implements Knowle
   /** When a complete listing of the source last had it; a listing without it means it's gone. */
   @Column({ type: "timestamptz", nullable: true, select: false })
   seenAt?: Date | null;
+
+  /** Renewed by the worker holding it; a stale one in a working status was left by a dead worker. */
+  @Column({ type: "timestamptz", nullable: true, select: false })
+  heartbeatAt?: Date | null;
 }

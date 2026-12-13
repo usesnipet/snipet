@@ -1,4 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
+import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_SECS, withHeartbeat } from "#src/common/worker/heartbeat.js";
 import { poll } from "#src/common/worker/poll.js";
 import { env } from "#src/env.js";
 import { numericTransformer } from "#src/infra/database/numeric-transformer.js";
@@ -55,7 +56,8 @@ export class StageInterrupted extends Error {}
  * never waits behind a stream of small ones, its lane being its own.
  * A failure goes back to `queuedStatus` until MAX_ATTEMPTS, or straight to
  * failed when retrying can't help. On shutdown each loop finishes the
- * document in progress, or queues it again when the stage stops early.
+ * document in progress, or queues it again when the stage stops early. A held
+ * document beats; one whose beats stopped, its worker dead, is queued again.
  */
 export abstract class KnowledgeDocumentStageWorker
   extends BaseService<AppContext>
@@ -75,10 +77,9 @@ export abstract class KnowledgeDocumentStageWorker
   /** Does the stage's work on a claimed document and moves it to the next status; throws to retry or fail it. */
   protected abstract process(ctx: AppContext, document: KnowledgeDocumentEntity): Promise<void>;
 
-  async onApplicationBootstrap(): Promise<void> {
+  onApplicationBootstrap(): void {
     // Claims documents of every tenant, then processes each in its own tenant.
     const ctx = AppContext.create(`worker:knowledge-${this.workingStatus}`).unscoped();
-    await this.resetInterrupted(ctx);
     const lanes = this.lanes.map(
       ({ maxBytes, loops }) => `${loops} up to ${maxBytes === null ? "any size" : `${maxBytes / 2 ** 20} MB`}`,
     );
@@ -93,6 +94,14 @@ export abstract class KnowledgeDocumentStageWorker
         ),
       ),
     );
+    this.loops.push(
+      poll(
+        this.stopping.signal,
+        HEARTBEAT_INTERVAL_MS,
+        async () => (await this.resetInterrupted(ctx), false),
+        (error) => this.logger.error(`knowledge ${this.workingStatus} recovery failed: ${String(error)}`),
+      ),
+    );
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -100,13 +109,20 @@ export abstract class KnowledgeDocumentStageWorker
     await Promise.all(this.loops);
   }
 
-  // ponytail: assumes one worker; with several, this redoes documents another one is working on. Needs a heartbeat lease then.
-  /** Documents a worker that died left in this stage are queued for it again; every stage is idempotent. */
+  /**
+   * Documents a dead worker left in this stage, their beats stopped, are
+   * queued for it again; every stage is idempotent. Those of live workers,
+   * this process' or another's, keep beating and are left alone.
+   */
   async resetInterrupted(ctx: AppContext): Promise<void> {
-    const { affected } = await this.repositoryOf(ctx, KnowledgeDocumentEntity).update(
-      { status: this.workingStatus },
-      { status: this.queuedStatus },
+    const result: unknown = await this.query(
+      ctx,
+      `UPDATE knowledge_documents SET status = $2, "updatedAt" = now()
+       WHERE status = $1 AND ("heartbeatAt" IS NULL OR "heartbeatAt" < now() - make_interval(secs => $3))`,
+      [this.workingStatus, this.queuedStatus, HEARTBEAT_STALE_SECS],
     );
+    // TypeORM returns [rows, affected] for an UPDATE on postgres.
+    const affected = Array.isArray(result) ? Number(result[1]) : 0;
     if (affected)
       this.logger.warn(`${affected} knowledge documents interrupted while ${this.workingStatus} queued again`);
   }
@@ -150,7 +166,7 @@ export abstract class KnowledgeDocumentStageWorker
            ORDER BY c."laneSize" > $4::bigint DESC, c.running, c."updatedAt"
            LIMIT 1 FOR UPDATE OF d SKIP LOCKED
          )
-         UPDATE knowledge_documents d SET status = $2, "updatedAt" = now()
+         UPDATE knowledge_documents d SET status = $2, "updatedAt" = now(), "heartbeatAt" = now()
          FROM picked WHERE d.id = picked.id RETURNING d.*`,
         [
           this.queuedStatus,
@@ -170,10 +186,14 @@ export abstract class KnowledgeDocumentStageWorker
     });
   }
 
-  /** Processes a claimed document and records a failure; never throws. */
+  /** Processes a claimed document, beating while it does, and records a failure; never throws. */
   async run(ctx: AppContext, document: KnowledgeDocumentEntity): Promise<void> {
     try {
-      await this.process(ctx, document);
+      await withHeartbeat(
+        () => this.beat(ctx, document),
+        () => this.process(ctx, document),
+        (error) => this.logger.warn(`knowledge document ${document.id} heartbeat failed: ${String(error)}`),
+      );
     } catch (error) {
       if (error instanceof StageInterrupted) {
         await this.repositoryOf(ctx, KnowledgeDocumentEntity).update(this.held(document), {
@@ -183,6 +203,14 @@ export abstract class KnowledgeDocumentStageWorker
       }
       await this.fail(ctx, document, error);
     }
+  }
+
+  /** Marks the document as still held; updatedAt is left alone, it orders the queue. */
+  private async beat(ctx: AppContext, document: KnowledgeDocumentEntity): Promise<void> {
+    await this.query(ctx, `UPDATE knowledge_documents SET "heartbeatAt" = now() WHERE id = $1 AND status = $2`, [
+      document.id,
+      this.workingStatus,
+    ]);
   }
 
   /**

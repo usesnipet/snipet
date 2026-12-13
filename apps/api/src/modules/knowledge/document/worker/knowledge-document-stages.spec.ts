@@ -1,6 +1,7 @@
 import { QuotaPolicy } from "#src/modules/quota/quota.policy.js";
 import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
+import { HEARTBEAT_STALE_SECS } from "#src/common/worker/heartbeat.js";
 import { env } from "#src/env.js";
 import { jest } from "@jest/globals";
 import { KnowledgeDocumentStatus } from "@snipet/shared";
@@ -82,7 +83,14 @@ function fakeManager(stagedChunks: object[] = []) {
   /** The parameters of each claim query, the advisory lock left out. */
   const claimParams = () =>
     manager.query.mock.calls.filter(([sql]) => sql.includes("RETURNING")).map(([, params]) => params);
-  return { manager: manager as unknown as EntityManager, claimParams, documentRepo, chunkRepo, claimed };
+  return {
+    manager: manager as unknown as EntityManager,
+    query: manager.query,
+    claimParams,
+    documentRepo,
+    chunkRepo,
+    claimed,
+  };
 }
 
 function setupExtract(
@@ -239,13 +247,20 @@ describe("KnowledgeDocumentExtractWorker", () => {
     );
   });
 
-  it("documents left extracting by a dead worker go back to pending on boot", async () => {
-    const { worker, documentRepo } = setupExtract();
+  it("documents left extracting by a dead worker, their beats stale, go back to pending", async () => {
+    const { worker, query } = setupExtract();
     await worker.resetInterrupted(ctx);
-    expect(documentRepo.update).toHaveBeenCalledWith(
-      { status: KnowledgeDocumentStatus.EXTRACTING },
-      { status: KnowledgeDocumentStatus.PENDING },
-    );
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('"heartbeatAt" < now() - make_interval'), [
+      KnowledgeDocumentStatus.EXTRACTING,
+      KnowledgeDocumentStatus.PENDING,
+      HEARTBEAT_STALE_SECS,
+    ]);
+  });
+
+  it("a claim starts the document's heartbeat", async () => {
+    const { worker, query } = setupExtract();
+    await worker.claim(ctx, mediumLane);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('"heartbeatAt" = now()'), expect.any(Array));
   });
 });
 
@@ -376,13 +391,14 @@ describe("KnowledgeDocumentEmbedWorker", () => {
     expect(vectorStore.upsertPoints).toHaveBeenCalledTimes(1);
   });
 
-  it("documents left embedding by a dead worker go back to extracted on boot", async () => {
-    const { worker, documentRepo } = setupEmbed();
+  it("documents left embedding by a dead worker, their beats stale, go back to extracted", async () => {
+    const { worker, query } = setupEmbed();
     await worker.resetInterrupted(ctx);
-    expect(documentRepo.update).toHaveBeenCalledWith(
-      { status: KnowledgeDocumentStatus.EMBEDDING },
-      { status: KnowledgeDocumentStatus.EXTRACTED },
-    );
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('"heartbeatAt" < now() - make_interval'), [
+      KnowledgeDocumentStatus.EMBEDDING,
+      KnowledgeDocumentStatus.EXTRACTED,
+      HEARTBEAT_STALE_SECS,
+    ]);
   });
 });
 

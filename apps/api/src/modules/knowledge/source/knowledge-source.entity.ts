@@ -38,4 +38,8 @@ export class KnowledgeSourceEntity extends TenantOwnedEntity implements Knowledg
 
   @Column({ type: "text", nullable: true })
   lastSyncedError: string | null;
+
+  /** Renewed by the worker holding it; a stale one in a working status was left by a dead worker. */
+  @Column({ type: "timestamptz", nullable: true, select: false })
+  heartbeatAt?: Date | null;
 }
