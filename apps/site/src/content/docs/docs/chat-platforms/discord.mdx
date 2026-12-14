@@ -1,9 +1,9 @@
 ---
 title: Discord
-description: Let people chat with an agent in direct messages with a Discord bot.
+description: Let people chat with an agent through a Discord bot, in direct messages or in servers.
 ---
 
-A Discord app connects one bot to one agent. Each person who sends the bot a direct message gets their own conversation, and the agent remembers them across messages.
+A Discord app connects one bot to one agent. Each person who talks to the bot gets their own conversation, and the agent remembers them across messages.
 
 Discord has no webhook for chat messages, so Snipet keeps a connection open to Discord for each bot. That's the gateway's job: it runs inside the server by default (`ROLE=all`). If you split the server into processes, run exactly one with `ROLE=gateway`; two would answer every message twice.
 
@@ -11,9 +11,9 @@ Discord has no webhook for chat messages, so Snipet keeps a connection open to D
 
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create an application.
 2. In **Bot**, click **Reset Token** and copy the token.
-3. In **OAuth2 > URL Generator**, tick the `bot` scope, open the generated URL and add the bot to a server you're in. People can only message a bot they share a server with.
+3. In **OAuth2 > URL Generator**, tick the `bot` scope and the **View Channels** and **Send Messages** permissions, open the generated URL and add the bot to your server. People can only message a bot directly if they share a server with it.
 
-The bot reads direct messages only, so it needs no privileged intent and no permissions in the server.
+The bot only reads messages meant for it, so it needs no privileged intent.
 
 ## Connect it
 
@@ -24,9 +24,14 @@ Snipet checks the token with Discord when you save, and the gateway connects the
 
 ## What it handles
 
-- Direct messages to the bot. Messages in servers are ignored for now.
+- Direct messages to the bot.
+- Server messages that mention the bot (`@YourBot what's our refund policy?`). It answers in the same channel; other messages in the server are ignored.
 - Text messages. Attachments are ignored for now.
-- One conversation per person: every message continues it, and the agent's memory keeps what matters across conversations.
+- One conversation per person, shared between direct messages and servers: every message continues it, and the agent's memory keeps what matters across conversations.
+
+:::caution
+A reply in a server is visible to everyone in the channel, and it can draw on what the person told the bot in direct messages. Use an agent meant for that audience in public servers.
+:::
 - A message sent while the agent is still answering the previous one gets a short reply asking to send it again.
 
 Changing the token reconnects the bot; deleting the app disconnects it.

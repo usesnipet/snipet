@@ -18,24 +18,32 @@ const optionsSchema = z.strictObject({
 type DiscordOptions = z.infer<typeof optionsSchema>;
 
 /**
- * A direct message to the bot as an InboundMessage; undefined for anything
- * else: server messages, other bots (the bot itself included), no text.
+ * A message for the bot as an InboundMessage: a direct message, or a server
+ * message that mentions the bot (its mention taken out of the text).
+ * Undefined for anything else: other server messages, bots (the bot itself
+ * included), no text.
  */
-export function toInboundMessage(data: GatewayMessageCreateDispatchData): InboundMessage | undefined {
-  if (data.guild_id || data.author.bot || !data.content) return undefined;
+export function toInboundMessage(data: GatewayMessageCreateDispatchData, botId: string): InboundMessage | undefined {
+  if (data.author.bot) return undefined;
+  const isMentioned = data.mentions.some((user) => user.id === botId);
+  if (data.guild_id && !isMentioned) return undefined;
+  // <@id>, or <@!id> from older clients.
+  const text = data.content.replaceAll(new RegExp(`<@!?${botId}>`, "g"), " ").trim();
+  if (!text) return undefined;
   return {
     providerMessageId: data.id,
     chatId: data.channel_id,
     externalUserId: `dc:${data.author.id}`,
     name: data.author.global_name ?? data.author.username,
-    text: data.content,
+    text,
   };
 }
 
 /**
  * Discord bots over the Gateway: Discord has no webhook for chat messages,
- * so the gateway process keeps a connection open per bot. Direct messages
- * only, which need no privileged intent.
+ * so the gateway process keeps a connection open per bot. It answers direct
+ * messages and server messages that mention it: Discord sends the text of
+ * those without the privileged Message Content intent.
  */
 export class DiscordChannelDriver extends Driver(optionsSchema) implements ChannelDriver<DiscordOptions> {
   readonly key = "discord";
@@ -55,12 +63,15 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
   ): Promise<() => Promise<void>> {
     const manager = new WebSocketManager({
       token: botToken,
-      intents: GatewayIntentBits.DirectMessages,
+      intents: GatewayIntentBits.DirectMessages | GatewayIntentBits.GuildMessages,
       rest: this.rest(botToken),
     });
+    // Set by READY, which comes before any message.
+    let botId = "";
     manager.on(WebSocketShardEvents.Dispatch, (payload) => {
-      if (payload.t !== GatewayDispatchEvents.MessageCreate) return;
-      const message = toInboundMessage(payload.d);
+      if (payload.t === GatewayDispatchEvents.Ready) botId = payload.d.user.id;
+      if (payload.t !== GatewayDispatchEvents.MessageCreate || !botId) return;
+      const message = toInboundMessage(payload.d, botId);
       if (message) onMessage(message);
     });
     await manager.connect();
@@ -72,7 +83,8 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
   async send(chatId: string, text: string, { botToken }: DiscordOptions): Promise<void> {
     const rest = this.rest(botToken);
     for (const content of splitText(text, DISCORD_MESSAGE_LIMIT)) {
-      await rest.post(Routes.channelMessages(chatId), { body: { content } });
+      // No pings from the agent's text: an "@everyone" in a reply stays plain text.
+      await rest.post(Routes.channelMessages(chatId), { body: { content, allowed_mentions: { parse: [] } } });
     }
   }
 
