@@ -92,16 +92,23 @@ export class KnowledgeSourceSyncWorker
     for (const { tenantId } of tenants) {
       const tenantCtx = ctx.withTenant(tenantId);
       const { resyncHours } = await this.quotaService.limitsOf(tenantCtx);
-      await this.due(tenantCtx, resyncHours).update().set({ status: KnowledgeSourceStatus.PENDING }).execute();
+      // Scoped after update(): a query builder ignores the repository's tenant, and an UPDATE has no alias.
+      const update = this.due(tenantCtx, resyncHours).update().set({ status: KnowledgeSourceStatus.PENDING });
+      await tenantCtx.scopeQuery(update).execute();
     }
   }
 
-  /** The enabled, synced or failed sources last synced more than `hours` ago, scoped by the context. */
+  /**
+   * The enabled, synced or failed sources last synced more than `hours` ago,
+   * of every tenant: scope it yourself. Conditions are strings, not where objects: TypeORM
+   * renders an object with the select's alias, which markDue's UPDATE lacks.
+   */
   private due(ctx: AppContext, hours: number) {
+    const statuses = [KnowledgeSourceStatus.SYNCED, KnowledgeSourceStatus.FAILED];
     return this.repositoryOf(ctx, KnowledgeSourceEntity)
       .createQueryBuilder()
       .where("enabled")
-      .andWhere({ status: In([KnowledgeSourceStatus.SYNCED, KnowledgeSourceStatus.FAILED]) })
+      .andWhere("status IN (:...statuses)", { statuses })
       .andWhere(`("lastSyncedAt" IS NULL OR "lastSyncedAt" < now() - make_interval(hours => :hours))`, { hours });
   }
 
