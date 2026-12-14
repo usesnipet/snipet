@@ -105,6 +105,8 @@ export class AppContext extends BaseContext implements CoreContext {
           externalUserId: auth.token.sub,
           name: auth.token.user.name ?? null,
         };
+      case "channel":
+        return { userId: null, appId: auth.app.id, externalUserId: auth.externalUserId, name: auth.name };
       case "apiKey":
         return { userId: null, appId: auth.apiKey.appId, externalUserId: auth.externalUserId, name: null };
     }
@@ -123,6 +125,8 @@ export class AppContext extends BaseContext implements CoreContext {
         return this.auth.apiKey.tenantId;
       case "appToken":
         return this.auth.token.tid ?? DEFAULT_TENANT_ID;
+      case "channel":
+        return this.auth.app.tenantId;
       default:
         return undefined;
     }

@@ -11,5 +11,6 @@ import { AgentRunService } from "./agent-run.service.js";
   imports: [AgentModule, AgentSessionModule, CoreModule],
   controllers: [AgentRunController],
   providers: [AgentRunService],
+  exports: [AgentRunService],
 })
 export class AgentRunModule {}

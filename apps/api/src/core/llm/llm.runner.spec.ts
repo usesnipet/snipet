@@ -138,6 +138,24 @@ describe("LLMRunner", () => {
     await expect(runner.generate(run("nochat/m"))).rejects.toBeInstanceOf(FailoverError);
   });
 
+  it("logs each failed attempt with the provider's own error", async () => {
+    const warnings: string[] = [];
+    const logger = { log: () => {}, warn: (message: unknown) => warnings.push(String(message)), error: () => {} };
+    const logged = new LLMRunner(
+      llms,
+      (runner as unknown as { llmDriversRegistry: LLMDriverRegistry }).llmDriversRegistry,
+      logger,
+    );
+
+    await expect(logged.generate(run("down/m", "ok/m"))).resolves.toEqual(reply("ok"));
+    await collect(logged.stream(run("limited/m", "ok/m")));
+
+    expect(warnings).toEqual([
+      "llm m on connection c1 failed (llm provider unavailable): connect ECONNREFUSED 10.0.0.1",
+      "llm m on connection c1 failed (llm provider rate limited): slow down",
+    ]);
+  });
+
   it("decides through the first target that answers", async () => {
     const { targets } = run("limited/m", "nochat/m", "ok/jev");
     const questions: LLMDecisionRequest["questions"] = {

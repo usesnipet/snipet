@@ -3,17 +3,26 @@ title: Apps
 description: Where your users meet your agents.
 ---
 
-An app is a place where your agents are used: your website, your product, a customer portal. It decides who can chat and from where. Every conversation of an end user belongs to an app.
+An app is a place where people talk to one of your agents: your website, your product, a Telegram bot. Every conversation of an end user belongs to an app, and every app has one agent.
 
-Create apps in **Apps**. Click an app to see its ID, where it runs and its API keys.
+Create apps in **Apps**: pick the type, the agent, and fill in the type's settings. Click an app to see its ID, its settings and its API keys.
+
+## Types
+
+- **Web widget**: your site or product, through the [chat widget](/docs/widget/) or [your own client](/docs/auth/custom-ui/). Its settings are the allowed origins and anonymous users below.
+- **[Telegram](/docs/chat-platforms/telegram/)**: a Telegram bot.
+
+## Agent
+
+The agent every conversation of the app talks to. To offer another agent, create another app. Deleting the agent leaves the app without one: it answers nothing until you pick another.
 
 ![App form](/images/docs/apps-form.png)
 
-## Allowed origins
+## Allowed origins (web widget)
 
 The sites that may use the app from a browser, like `https://app.example.com`. Requests from other origins are rejected. Left empty, any site is accepted, so only leave it empty if the app is called from servers.
 
-## Anonymous users
+## Anonymous users (web widget)
 
 Turn on **Allow anonymous users** to let visitors chat without signing in. The [chat widget](/docs/widget/) then creates an anonymous user per browser on its own. Anonymous access needs at least one allowed origin. See [anonymous users](/docs/auth/anonymous/).
 

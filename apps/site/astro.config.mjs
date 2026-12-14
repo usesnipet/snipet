@@ -59,6 +59,10 @@ export default defineConfig({
           ],
         },
         {
+          label: "Chat platforms",
+          items: [{ slug: "docs/chat-platforms/telegram" }],
+        },
+        {
           label: "Identify your users",
           items: [
             { slug: "docs/auth", label: "How it works" },

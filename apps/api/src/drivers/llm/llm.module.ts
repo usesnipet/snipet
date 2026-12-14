@@ -49,7 +49,8 @@ import { TypeSafeDecisionDriver } from "./providers/typesafe/typesafe.decision.j
     },
     {
       provide: LLMRunner,
-      useFactory: (llms: LLMManifestRegistry, drivers: LLMDriverRegistry) => new LLMRunner(llms, drivers),
+      useFactory: (llms: LLMManifestRegistry, drivers: LLMDriverRegistry) =>
+        new LLMRunner(llms, drivers, new Logger("LLMRunner")),
       inject: [LLMManifestRegistry, LLMDriverRegistry],
     },
   ],

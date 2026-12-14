@@ -1,0 +1,29 @@
+---
+title: Telegram
+description: Let people chat with an agent from a Telegram bot.
+---
+
+A Telegram app connects one bot to one agent. Each person who messages the bot gets their own conversation, and the agent remembers them across messages.
+
+## Before you start
+
+Telegram delivers messages to your Snipet server over HTTPS, so the server must be reachable from the internet. Set `PUBLIC_URL` to its public HTTPS address, for example `https://snipet.example.com`. In development, a tunnel such as ngrok works.
+
+## Connect a bot
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot` and follow the steps. It gives you a bot token like `123456:ABC-DEF...`.
+2. In Snipet, open **Apps** and click **Create app**.
+3. Pick **Telegram** as the type, choose the agent, and paste the bot token.
+
+Snipet registers its webhook with Telegram when you save. A wrong token, or a `PUBLIC_URL` Telegram can't reach, fails the save with Telegram's reason.
+
+Open your bot in Telegram and send it a message.
+
+## What it handles
+
+- Private chats with the bot. Group messages are ignored for now.
+- Text messages. Photos, voice notes and files are ignored for now.
+- One conversation per person: every message continues it, and the agent's memory keeps what matters across conversations.
+- A message sent while the agent is still answering the previous one gets a short reply asking to send it again.
+
+Deleting the app removes the bot's webhook, and the bot stops answering.

@@ -1,13 +1,14 @@
-import { QuotaService } from "#src/modules/quota/quota.service.js";
-import { AppContext } from "#src/common/context/app-context.js";
 import { ConnectionService } from "#src/common/connection-sync/connection.service.js";
+import { AppContext } from "#src/common/context/app-context.js";
 import { AppDriverRegistry, AppManifestRegistry } from "#src/core/app/app.registry.js";
 import { env } from "#src/env.js";
 import { LayeredCache } from "#src/infra/cache/layered-cache.service.js";
+import { QuotaService } from "#src/modules/quota/quota.service.js";
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -20,7 +21,8 @@ import { AgentEntity } from "../agent/agent.entity.js";
 import { AppEntity } from "./app.entity.js";
 
 import type { AnonymousTokenResponse, AppTokenPayload, AppTokenResponse, issueAppTokenSchema } from "@snipet/shared";
-import type { AppDrivers, ClientDriver } from "#src/core/app/driver.js";
+import type { AppDrivers, ChannelDriver, ClientDriver } from "#src/core/app/driver.js";
+import type { JsonObject } from "@snipet/shared";
 import type { AppManifest } from "@snipet/shared/core";
 import type { z } from "zod";
 export const APP_TOKEN_AUDIENCE = "app";
@@ -46,12 +48,18 @@ type AppClient = { driver: ClientDriver; options: unknown } | null;
 /** What the cache keeps of an app's client: the driver by key, the cache may be Redis and only holds JSON. */
 type CachedClient = { driverKey: string; options: unknown } | null;
 
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** A chat platform app with its channel driver and options. */
+export type AppChannel = { app: AppEntity; driver: ChannelDriver; options: unknown };
+
 /** What an anonymous refresh token carries. */
 type AnonymousRefreshPayload = { sub: string; app: { id: string } };
 
 @Injectable()
 export class AppService extends ConnectionService<AppEntity, AppManifest, AppDrivers> {
   protected readonly keyField = "appKey";
+  private readonly logger = new Logger(AppService.name);
 
   constructor(
     manager: EntityManager,
@@ -64,10 +72,14 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
     super(manager, AppEntity, appManifestRegistry, appDriverRegistry);
   }
 
+  /** Registers a chat platform app's webhook before saving, so an app whose platform refused it is never stored. */
   override async create(ctx: AppContext, dto: DeepPartial<AppEntity>): Promise<AppEntity> {
     await this.quotaService.check(ctx, "apps");
-    await this.checkAgent(ctx, dto.agentId!);
-    return super.create(ctx, dto);
+    await this.existsAgent(ctx, dto.agentId!);
+    const id = randomUUID();
+    const { appKey, config } = this.checkCreate(ctx, dto) as { appKey: string; config: JsonObject };
+    await this.connectChannel(ctx, { id, appKey, config });
+    return super.create(ctx, { ...dto, id });
   }
 
   /**
@@ -80,15 +92,42 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
     return !!client?.driver.allowsOrigin(origin, client.options);
   }
 
+  /** Stops a chat platform app's webhook first; a platform that can't be reached doesn't keep the app from going. */
   override async deleteById(ctx: AppContext, id: string): Promise<void> {
+    const channel = this.channelOf(ctx, await this.findById(ctx, id));
+    await channel?.driver.disconnect(channel.options).catch((error: unknown) => {
+      this.logger.warn(`app ${id}: disconnecting its channel failed: ${errorMessage(error)}`);
+    });
     await super.deleteById(ctx, id);
     await this.cache.del(clientKey(id));
   }
 
+  /** A changed config registers the webhook again, with the new one, before it's saved. */
   override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<AppEntity>): Promise<void> {
-    if (dto.agentId !== undefined) await this.checkAgent(ctx, dto.agentId as string);
+    if (dto.agentId !== undefined) await this.existsAgent(ctx, dto.agentId as string);
+    if (dto.config !== undefined || dto.appKey !== undefined) {
+      const checked = await this.checkUpdate(ctx, id, dto);
+      const appKey = (checked.appKey as string | undefined) ?? (await this.findById(ctx, id)).appKey;
+      await this.connectChannel(ctx, { id, appKey, config: checked.config as JsonObject });
+    }
     await super.updateById(ctx, id, dto);
     await this.cache.del(clientKey(id));
+  }
+
+  /**
+   * The app with its channel driver, for a webhook call: unscoped, since the
+   * call has no tenant until the app is found. Null when the app is gone or
+   * isn't a chat platform app.
+   */
+  async findChannel(ctx: AppContext, id: string): Promise<AppChannel | null> {
+    const app = await this.repository(ctx.unscoped()).findOneBy({ id });
+    const channel = app && this.channelOf(ctx, app);
+    return channel ? { app, ...channel } : null;
+  }
+
+  /** The secret the platform sends back on each webhook call: derived, so it's never stored or shown. */
+  webhookSecretOf(_ctx: AppContext, id: string): string {
+    return createHmac("sha256", env.JWT_SECRET).update(`app-webhook:${id}`).digest("hex");
   }
 
   /** Signs a token for one of the API key's app's end users. */
@@ -171,8 +210,25 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
     return resolved ? { driver: resolved.driver, options: resolved.options } : null;
   }
 
+  private channelOf(_ctx: AppContext, app: Pick<AppEntity, "appKey" | "config">) {
+    return this.drivers.resolve(this.manifests.get(app.appKey), "channel", app.config);
+  }
+
+  /** Points the platform's webhook at this app; a refusal (a bad bot token) is the caller's to fix. */
+  private async connectChannel(ctx: AppContext, app: Pick<AppEntity, "id" | "appKey" | "config">): Promise<void> {
+    const channel = this.channelOf(ctx, app);
+    if (!channel) return;
+    if (!env.PUBLIC_URL) throw new BadRequestException("PUBLIC_URL must be set for a chat platform to reach Snipet");
+    const webhookUrl = `${env.PUBLIC_URL}/api/apps/${app.id}/webhook`;
+    await channel.driver
+      .connect(webhookUrl, this.webhookSecretOf(ctx, app.id), channel.options)
+      .catch((error: unknown) => {
+        throw new BadRequestException(errorMessage(error));
+      });
+  }
+
   /** The app's agent must be one of the tenant's. */
-  private async checkAgent(ctx: AppContext, agentId: string): Promise<void> {
+  private async existsAgent(ctx: AppContext, agentId: string): Promise<void> {
     if (!(await this.repositoryOf(ctx, AgentEntity).existsBy({ id: agentId }))) {
       throw new NotFoundException("Agent not found");
     }

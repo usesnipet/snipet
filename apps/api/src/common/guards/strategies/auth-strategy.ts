@@ -29,7 +29,9 @@ export type RequestAuth =
   | { type: "user"; user: AuthUser }
   /** `externalUserId`: the app's end user the key's backend acts for, from X-External-User-Id. */
   | { type: "apiKey"; apiKey: ApiKeyEntity; externalUserId: string | null }
-  | { type: "appToken"; token: AppTokenPayload };
+  | { type: "appToken"; token: AppTokenPayload }
+  /** A chat platform app's end user, from a message the app's channel driver verified; never set by a guard. */
+  | { type: "channel"; app: { id: string; tenantId: string }; externalUserId: string; name: string | null };
 
 /** The route's config for one strategy type, e.g. the minimum role of `UserAuth(...)`. */
 export type StrategyOptions<T extends AuthStrategy["type"]> = Extract<AuthStrategy, { type: T }>;

@@ -8,6 +8,7 @@ import { AgentRunModule } from "#src/modules/agent-run/agent-run.module.js";
 import { AgentModule } from "#src/modules/agent/agent.module.js";
 import { ApiKeyModule } from "#src/modules/api-key/api-key.module.js";
 import { AppsModule } from "#src/modules/app/app.module.js";
+import { AppChannelModule } from "#src/modules/app-channel/app-channel.module.js";
 import { AuthModule } from "#src/modules/auth/auth.module.js";
 import { FilesModule } from "#src/modules/files/files.module.js";
 import { KnowledgeHttpModule } from "#src/modules/knowledge/knowledge-http.module.js";
@@ -36,6 +37,7 @@ import { sharedImports } from "./shared.imports.js";
     AgentRunModule,
     ApiKeyModule,
     AppsModule,
+    AppChannelModule,
     AuthModule,
     FilesModule,
     KnowledgeHttpModule,

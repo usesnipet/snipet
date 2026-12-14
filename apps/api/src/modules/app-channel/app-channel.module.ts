@@ -1,0 +1,15 @@
+import { Module } from "@nestjs/common";
+
+import { AgentRunModule } from "../agent-run/agent-run.module.js";
+import { AppsModule } from "../app/app.module.js";
+
+import { AppChannelController } from "./app-channel.controller.js";
+import { AppChannelService } from "./app-channel.service.js";
+
+/** Chat platform apps (Telegram, ...): their webhooks, and the runs that answer them. */
+@Module({
+  imports: [AppsModule, AgentRunModule],
+  controllers: [AppChannelController],
+  providers: [AppChannelService],
+})
+export class AppChannelModule {}

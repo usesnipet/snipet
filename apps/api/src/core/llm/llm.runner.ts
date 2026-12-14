@@ -15,6 +15,7 @@ import {
 import { FailoverError, LLMError, LLMErrorCode } from "./errors.js";
 import { LLMDriverRegistry, LLMManifestRegistry } from "./llm.registry.js";
 
+import type { Logger } from "../logger.js";
 import type { ChatRequest, EmbeddingPurpose, EmbeddingResponse } from "./driver.js";
 
 export interface RunInput {
@@ -38,6 +39,9 @@ export interface EmbedInput {
   signal?: AbortSignal;
 }
 
+/** Longest provider error message logged per failed attempt. */
+const MAX_LOGGED_CAUSE = 500;
+
 /** Inputs per embedding call; providers cap a request's inputs (OpenAI at 2048) and its size. */
 const EMBED_BATCH = 32;
 
@@ -49,6 +53,8 @@ export class LLMRunner {
   constructor(
     private readonly llmManifestsRegistry: LLMManifestRegistry,
     private readonly llmDriversRegistry: LLMDriverRegistry,
+    /** Gets each failed attempt with the provider's own error, which callers only see as a generic message. */
+    private readonly logger?: Logger,
   ) {}
 
   generate({ targets, messages, tools, signal }: RunInput): Promise<LLMResponse> {
@@ -101,10 +107,25 @@ export class LLMRunner {
         return await attempt(target);
       } catch (error) {
         if (!(error instanceof LLMError)) throw error;
+        this.logAttempt(target, error);
         attempts.push({ model: target.model, error });
       }
     }
     throw new FailoverError(attempts);
+  }
+
+  /**
+   * Logs a failed target with its provider's error: the `cause` that the
+   * client-safe message hides. Only its message, cut short: the whole error
+   * may hold the request, with its credentials.
+   */
+  private logAttempt(target: LLMTarget, error: LLMError): void {
+    const { cause } = error;
+    const causeText =
+      cause instanceof Error ? cause.message : typeof cause === "string" ? cause : JSON.stringify(cause);
+    const detail = cause === undefined ? "" : `: ${causeText.slice(0, MAX_LOGGED_CAUSE)}`;
+    const connection = target.status === "success" ? ` on connection ${target.connectionId}` : "";
+    this.logger?.warn(`llm ${target.model}${connection} failed (${error.message})${detail}`);
   }
 
   /**
@@ -129,6 +150,7 @@ export class LLMRunner {
       } catch (error) {
         const { model } = target;
         if (!(error instanceof LLMError)) throw error;
+        this.logAttempt(target, error);
         attempts.push({ model, error });
         yield { event: LLMStreamEventType.LLM_SKIPPED, data: { model, error: error.message } };
         continue;

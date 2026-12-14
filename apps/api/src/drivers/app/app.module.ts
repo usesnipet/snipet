@@ -5,12 +5,14 @@ import { appManifestSchema } from "@snipet/shared/core";
 import { resolve } from "node:path";
 
 import { BrowserClientDriver } from "./providers/browser/browser.client.js";
+import { TelegramChannelDriver } from "./providers/telegram/telegram.channel.js";
 
 @Module({
   providers: [
     {
       provide: AppDriverRegistry,
-      useFactory: () => new AppDriverRegistry({ channel: [], client: [new BrowserClientDriver()] }),
+      useFactory: () =>
+        new AppDriverRegistry({ channel: [new TelegramChannelDriver()], client: [new BrowserClientDriver()] }),
     },
     {
       provide: AppManifestRegistry,
