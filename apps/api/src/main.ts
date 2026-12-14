@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { CoreErrorFilter } from "./common/filter/core-error.filter.js";
 import { env } from "./env.js";
 import { ApiModule } from "./roots/api.module.js";
+import { GatewayModule } from "./roots/gateway.module.js";
 import { WorkerModule } from "./roots/worker.module.js";
 
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -22,6 +23,13 @@ async function startWorker() {
   const app = await NestFactory.createApplicationContext(WorkerModule);
   app.enableShutdownHooks();
   logger.log("Worker started");
+}
+
+/** The gateway root: chat platforms' connections, no HTTP server. */
+async function startGateway() {
+  const app = await NestFactory.createApplicationContext(GatewayModule);
+  app.enableShutdownHooks();
+  logger.log("Gateway started");
 }
 
 /** The API root, with the web app's files when they are built. */
@@ -53,7 +61,7 @@ async function startApi() {
 }
 
 /**
- * ROLE=all: the worker in a child process, so heavy indexing never blocks
+ * ROLE=all: the API, with the gateway in it, and the worker in a child process, so heavy indexing never blocks
  * the API's event loop. Either one dying takes the other down, for the
  * supervisor to restart both.
  */
@@ -85,6 +93,7 @@ async function startAll() {
 
 async function bootstrap() {
   if (env.ROLE === "worker") return startWorker();
+  if (env.ROLE === "gateway") return startGateway();
   if (env.ROLE === "api") return (await startApi()).enableShutdownHooks();
   return startAll();
 }

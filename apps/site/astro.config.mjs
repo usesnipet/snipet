@@ -60,7 +60,7 @@ export default defineConfig({
         },
         {
           label: "Chat platforms",
-          items: [{ slug: "docs/chat-platforms/telegram" }],
+          items: [{ slug: "docs/chat-platforms/telegram" }, { slug: "docs/chat-platforms/discord" }],
         },
         {
           label: "Identify your users",

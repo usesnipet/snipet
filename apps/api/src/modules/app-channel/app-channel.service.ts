@@ -57,8 +57,7 @@ export class AppChannelService extends BaseService<AppContext> {
 
   /**
    * A webhook call: throws unless it came from the app's platform, then
-   * answers each new message in the background, so the platform gets its
-   * reply before the agent's.
+   * handles each message it carries.
    */
   async receive(
     ctx: AppContext,
@@ -67,24 +66,33 @@ export class AppChannelService extends BaseService<AppContext> {
     body: unknown,
   ): Promise<void> {
     const channel = await this.appService.findChannel(ctx, appId);
-    if (!channel) throw new NotFoundException("App not found");
+    // A listening platform never posts: its messages come through the gateway.
+    if (!channel?.driver.verify || !channel.driver.parse) throw new NotFoundException("App not found");
     const { app, driver, options } = channel;
-    if (!driver.verify(headers, this.appService.webhookSecretOf(ctx, app.id), options)) {
+    if (!channel.driver.verify(headers, this.appService.webhookSecretOf(ctx, app.id), options)) {
       throw new UnauthorizedException("invalid webhook secret");
     }
+    for (const message of channel.driver.parse(body, options))
+      await this.handle(ctx, { app, driver, options }, message);
+  }
 
-    for (const message of driver.parse(body, options)) {
-      const messageCtx = ctx.withAuth({
-        type: "channel",
-        app: { id: app.id, tenantId: app.tenantId },
-        externalUserId: message.externalUserId,
-        name: message.name,
-      });
-      if (!(await this.take(messageCtx, app.id, message.providerMessageId))) continue;
-      void this.answer(messageCtx, channel, message).catch((error: unknown) => {
-        this.logger.error(`app ${app.id}: answering a message failed: ${String(error)}`);
-      });
-    }
+  /**
+   * One message of a chat platform app, from its webhook or the gateway:
+   * taken once, then answered in the background, so a webhook call returns
+   * before the agent does.
+   */
+  async handle(ctx: AppContext, channel: AppChannel, message: InboundMessage): Promise<void> {
+    const { app } = channel;
+    const messageCtx = ctx.withAuth({
+      type: "channel",
+      app: { id: app.id, tenantId: app.tenantId },
+      externalUserId: message.externalUserId,
+      name: message.name,
+    });
+    if (!(await this.take(messageCtx, app.id, message.providerMessageId))) return;
+    void this.answer(messageCtx, channel, message).catch((error: unknown) => {
+      this.logger.error(`app ${app.id}: answering a message failed: ${String(error)}`);
+    });
   }
 
   /** Daily: message ids old enough that no platform resends them. */

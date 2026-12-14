@@ -11,5 +11,6 @@ import { AppChannelService } from "./app-channel.service.js";
   imports: [AppsModule, AgentRunModule],
   controllers: [AppChannelController],
   providers: [AppChannelService],
+  exports: [AppChannelService],
 })
 export class AppChannelModule {}

@@ -1,0 +1,32 @@
+---
+title: Discord
+description: Let people chat with an agent in direct messages with a Discord bot.
+---
+
+A Discord app connects one bot to one agent. Each person who sends the bot a direct message gets their own conversation, and the agent remembers them across messages.
+
+Discord has no webhook for chat messages, so Snipet keeps a connection open to Discord for each bot. That's the gateway's job: it runs inside the server by default (`ROLE=all`). If you split the server into processes, run exactly one with `ROLE=gateway`; two would answer every message twice.
+
+## Create the bot
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create an application.
+2. In **Bot**, click **Reset Token** and copy the token.
+3. In **OAuth2 > URL Generator**, tick the `bot` scope, open the generated URL and add the bot to a server you're in. People can only message a bot they share a server with.
+
+The bot reads direct messages only, so it needs no privileged intent and no permissions in the server.
+
+## Connect it
+
+1. In Snipet, open **Apps** and click **Create app**.
+2. Pick **Discord** as the type, choose the agent, and paste the bot token.
+
+Snipet checks the token with Discord when you save, and the gateway connects the bot within 30 seconds. Then open the bot's profile in Discord and send it a message.
+
+## What it handles
+
+- Direct messages to the bot. Messages in servers are ignored for now.
+- Text messages. Attachments are ignored for now.
+- One conversation per person: every message continues it, and the agent's memory keeps what matters across conversations.
+- A message sent while the agent is still answering the previous one gets a short reply asking to send it again.
+
+Changing the token reconnects the bot; deleting the app disconnects it.

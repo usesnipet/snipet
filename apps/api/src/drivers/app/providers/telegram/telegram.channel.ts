@@ -2,12 +2,14 @@ import { Driver } from "#src/core/manifest/driver.js";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-import type { ChannelDriver, InboundMessage } from "#src/core/app/driver.js";
+import { splitText } from "../../../shared/split-text.js";
+
+import type { ChannelDriver, ChannelWebhook, InboundMessage } from "#src/core/app/driver.js";
 
 const API_URL = "https://api.telegram.org";
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Longest text one Telegram message holds. */
-export const TELEGRAM_MESSAGE_LIMIT = 4096;
+const TELEGRAM_MESSAGE_LIMIT = 4096;
 const SECRET_HEADER = "x-telegram-bot-api-secret-token";
 
 const optionsSchema = z.strictObject({
@@ -33,8 +35,13 @@ const updateSchema = z.object({
 export class TelegramChannelDriver extends Driver(optionsSchema) implements ChannelDriver<TelegramOptions> {
   readonly key = "telegram";
 
-  async connect(webhookUrl: string, secret: string, options: TelegramOptions): Promise<void> {
-    await this.call(options, "setWebhook", { url: webhookUrl, secret_token: secret, allowed_updates: ["message"] });
+  async connect(options: TelegramOptions, webhook: ChannelWebhook | undefined): Promise<void> {
+    if (!webhook) throw new Error("Telegram needs a webhook");
+    await this.call(options, "setWebhook", {
+      url: webhook.url,
+      secret_token: webhook.secret,
+      allowed_updates: ["message"],
+    });
   }
 
   async disconnect(options: TelegramOptions): Promise<void> {
@@ -84,23 +91,4 @@ export class TelegramChannelDriver extends Driver(optionsSchema) implements Chan
     const reply = (await response.json().catch(() => ({}))) as { ok?: boolean; description?: string };
     if (!reply.ok) throw new Error(`Telegram ${method} failed: ${reply.description ?? `HTTP ${response.status}`}`);
   }
-}
-
-/**
- * `text` in pieces of at most `limit` chars, cut at the last paragraph break,
- * else line break, else space before the limit; a word longer than the limit
- * is cut where it reaches it.
- */
-export function splitText(text: string, limit: number): string[] {
-  const chunks: string[] = [];
-  let rest = text.trim();
-  while (rest.length > limit) {
-    const window = rest.slice(0, limit);
-    const cut = [window.lastIndexOf("\n\n"), window.lastIndexOf("\n"), window.lastIndexOf(" ")].find((i) => i > 0);
-    const end = cut ?? limit;
-    chunks.push(rest.slice(0, end).trimEnd());
-    rest = rest.slice(end).trimStart();
-  }
-  if (rest) chunks.push(rest);
-  return chunks;
 }

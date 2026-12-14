@@ -12,15 +12,36 @@ export interface InboundMessage {
   text: string;
 }
 
-/** Translates one chat platform's messages; sessions, runs and replies are core's. */
+/** Where a webhook platform posts its messages, and the secret it must send back on each call. */
+export interface ChannelWebhook {
+  url: string;
+  secret: string;
+}
+
+/**
+ * Translates one chat platform's messages; sessions, runs and replies are
+ * core's. A platform delivers messages one of two ways: posting them to a
+ * webhook (verify + parse) or over a connection Snipet keeps open (listen,
+ * run only by the gateway process).
+ */
 export interface ChannelDriver<Opts = unknown> extends BaseDriver<Opts> {
-  /** Registers `webhookUrl` with the platform, which must send `secret` back on each call. */
-  connect(webhookUrl: string, secret: string, options: Opts): Promise<void>;
-  disconnect(options: Opts): Promise<void>;
+  /**
+   * Readies the platform for the app when it's saved, so bad settings fail
+   * the save: registers the webhook (Telegram setWebhook), or only checks the
+   * credentials for a listening driver, which gets no webhook.
+   */
+  connect?(options: Opts, webhook: ChannelWebhook | undefined): Promise<void>;
+  /** Undoes connect when the app is deleted. */
+  disconnect?(options: Opts): Promise<void>;
   /** Whether the webhook call really came from the platform. */
-  verify(headers: Record<string, string | string[] | undefined>, secret: string, options: Opts): boolean;
-  /** The platform's payload as messages; empty for updates to ignore. */
-  parse(body: unknown, options: Opts): InboundMessage[];
+  verify?(headers: Record<string, string | string[] | undefined>, secret: string, options: Opts): boolean;
+  /** The webhook payload as messages; empty for updates to ignore. */
+  parse?(body: unknown, options: Opts): InboundMessage[];
+  /**
+   * Opens the platform's connection and calls `onMessage` per message until
+   * the returned function closes it. Rejects when it can't open (a bad token).
+   */
+  listen?(options: Opts, onMessage: (message: InboundMessage) => void): Promise<() => Promise<void>>;
   /** Sends text to a chat, formatted for the platform and split to its length limit. */
   send(chatId: string, text: string, options: Opts): Promise<void>;
 }

@@ -1,4 +1,4 @@
-import { splitText, TelegramChannelDriver } from "./telegram.channel.js";
+import { TelegramChannelDriver } from "./telegram.channel.js";
 
 const driver = new TelegramChannelDriver();
 
@@ -37,20 +37,5 @@ describe("TelegramChannelDriver", () => {
 
   it("refuses a token that isn't a bot token", () => {
     expect(() => driver.validateOptions({ botToken: "not a token" })).toThrow("invalid driver options");
-  });
-});
-
-describe("splitText", () => {
-  it("keeps short text whole", () => {
-    expect(splitText("  hello  ", 10)).toEqual(["hello"]);
-  });
-
-  it("cuts at paragraph, line, then space, before the limit", () => {
-    expect(splitText("aaaa\n\nbbbb cccc", 10)).toEqual(["aaaa", "bbbb cccc"]);
-    expect(splitText("aaaa bbbb cccc", 10)).toEqual(["aaaa bbbb", "cccc"]);
-  });
-
-  it("cuts a word longer than the limit where it reaches it", () => {
-    expect(splitText("abcdefghijkl", 5)).toEqual(["abcde", "fghij", "kl"]);
   });
 });

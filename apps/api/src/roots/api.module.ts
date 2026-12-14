@@ -9,6 +9,8 @@ import { AgentModule } from "#src/modules/agent/agent.module.js";
 import { ApiKeyModule } from "#src/modules/api-key/api-key.module.js";
 import { AppsModule } from "#src/modules/app/app.module.js";
 import { AppChannelModule } from "#src/modules/app-channel/app-channel.module.js";
+import { AppGatewayModule } from "#src/modules/app-channel/app-gateway.module.js";
+import { env } from "#src/env.js";
 import { AuthModule } from "#src/modules/auth/auth.module.js";
 import { FilesModule } from "#src/modules/files/files.module.js";
 import { KnowledgeHttpModule } from "#src/modules/knowledge/knowledge-http.module.js";
@@ -49,6 +51,8 @@ import { sharedImports } from "./shared.imports.js";
     UsageModule,
     TenantModule,
     UserModule,
+    // One process for everything: the gateway too, since it's the only one.
+    ...(env.ROLE === "all" ? [AppGatewayModule] : []),
     // Enterprise features: only with a license key (see src/ee/LICENSE).
     ...(enterprise ? [EeModule] : []),
   ],

@@ -35,6 +35,8 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1143.0",
+    "@discordjs/rest": "^2.6.3",
+    "@discordjs/ws": "^2.0.4",
     "@modelcontextprotocol/sdk": "^1.31.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
@@ -48,6 +50,7 @@
     "@snipet/shared": "workspace:*",
     "@xberg-io/xberg": "1.5.4",
     "bcryptjs": "^3.0.3",
+    "discord-api-types": "^0.38.63",
     "handlebars": "^4.7.10",
     "ioredis": "^6.0.0",
     "moment": "^2.31.0",

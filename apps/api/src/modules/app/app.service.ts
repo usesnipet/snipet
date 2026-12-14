@@ -14,14 +14,14 @@ import {
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { createHmac, randomUUID } from "node:crypto";
-import { DeepPartial, EntityManager, QueryDeepPartialEntity } from "typeorm";
+import { DeepPartial, EntityManager, In, QueryDeepPartialEntity } from "typeorm";
 
 import { AgentEntity } from "../agent/agent.entity.js";
 
 import { AppEntity } from "./app.entity.js";
 
 import type { AnonymousTokenResponse, AppTokenPayload, AppTokenResponse, issueAppTokenSchema } from "@snipet/shared";
-import type { AppDrivers, ChannelDriver, ClientDriver } from "#src/core/app/driver.js";
+import type { AppDrivers, ChannelDriver, ChannelWebhook, ClientDriver } from "#src/core/app/driver.js";
 import type { JsonObject } from "@snipet/shared";
 import type { AppManifest } from "@snipet/shared/core";
 import type { z } from "zod";
@@ -95,7 +95,7 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
   /** Stops a chat platform app's webhook first; a platform that can't be reached doesn't keep the app from going. */
   override async deleteById(ctx: AppContext, id: string): Promise<void> {
     const channel = this.channelOf(ctx, await this.findById(ctx, id));
-    await channel?.driver.disconnect(channel.options).catch((error: unknown) => {
+    await channel?.driver.disconnect?.(channel.options).catch((error: unknown) => {
       this.logger.warn(`app ${id}: disconnecting its channel failed: ${errorMessage(error)}`);
     });
     await super.deleteById(ctx, id);
@@ -123,6 +123,23 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
     const app = await this.repository(ctx.unscoped()).findOneBy({ id });
     const channel = app && this.channelOf(ctx, app);
     return channel ? { app, ...channel } : null;
+  }
+
+  /**
+   * Every tenant's apps whose platform delivers over a connection the
+   * gateway keeps open (Discord), with their drivers.
+   */
+  async findListening(ctx: AppContext): Promise<AppChannel[]> {
+    const appKeys = this.manifests
+      .getAll()
+      .filter((manifest) => !!this.channelDriverOf(manifest)?.listen)
+      .map((manifest) => manifest.key);
+    if (!appKeys.length) return [];
+    const apps = await this.repository(ctx.unscoped()).findBy({ appKey: In(appKeys) });
+    return apps.flatMap((app) => {
+      const channel = this.channelOf(ctx, app);
+      return channel ? [{ app, ...channel }] : [];
+    });
   }
 
   /** The secret the platform sends back on each webhook call: derived, so it's never stored or shown. */
@@ -210,21 +227,31 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
     return resolved ? { driver: resolved.driver, options: resolved.options } : null;
   }
 
+  private channelDriverOf(manifest: AppManifest): ChannelDriver | undefined {
+    const ref = manifest.capabilities.channel;
+    return ref && this.drivers.get("channel", ref.driver);
+  }
+
   private channelOf(_ctx: AppContext, app: Pick<AppEntity, "appKey" | "config">) {
     return this.drivers.resolve(this.manifests.get(app.appKey), "channel", app.config);
   }
 
-  /** Points the platform's webhook at this app; a refusal (a bad bot token) is the caller's to fix. */
+  /**
+   * Readies the platform for this app: a webhook platform gets its webhook
+   * pointed here, a listening one (the gateway connects it) only has its
+   * credentials checked. A refusal (a bad bot token) is the caller's to fix.
+   */
   private async connectChannel(ctx: AppContext, app: Pick<AppEntity, "id" | "appKey" | "config">): Promise<void> {
     const channel = this.channelOf(ctx, app);
-    if (!channel) return;
-    if (!env.PUBLIC_URL) throw new BadRequestException("PUBLIC_URL must be set for a chat platform to reach Snipet");
-    const webhookUrl = `${env.PUBLIC_URL}/api/apps/${app.id}/webhook`;
-    await channel.driver
-      .connect(webhookUrl, this.webhookSecretOf(ctx, app.id), channel.options)
-      .catch((error: unknown) => {
-        throw new BadRequestException(errorMessage(error));
-      });
+    if (!channel?.driver.connect) return;
+    let webhook: ChannelWebhook | undefined;
+    if (!channel.driver.listen) {
+      if (!env.PUBLIC_URL) throw new BadRequestException("PUBLIC_URL must be set for a chat platform to reach Snipet");
+      webhook = { url: `${env.PUBLIC_URL}/api/apps/${app.id}/webhook`, secret: this.webhookSecretOf(ctx, app.id) };
+    }
+    await channel.driver.connect(channel.options, webhook).catch((error: unknown) => {
+      throw new BadRequestException(errorMessage(error));
+    });
   }
 
   /** The app's agent must be one of the tenant's. */
