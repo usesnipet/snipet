@@ -1,6 +1,7 @@
 import { FormInput } from "@/components/form/input";
-import { FormStringList } from "@/components/form/string-list";
-import { FormSwitch } from "@/components/form/switch";
+import { FormSelect } from "@/components/form/select";
+import { Icon } from "@/components/icon";
+import { SchemaFormFields } from "@/components/schema-form";
 import { Button } from "@/components/ui/button";
 import {
   DialogBody,
@@ -11,11 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FieldGroup } from "@/components/ui/field";
 import { Form } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useDialog } from "@/lib/dialog";
-import { useCreateApp, useUpdateApp } from "@snipet/client";
+import { useAppManifests, useCreateApp, useListAgents, useUpdateApp } from "@snipet/client";
 import { createAppSchema } from "@snipet/shared";
 import { useId } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -24,6 +26,7 @@ import { AppDialog } from "./dialogs";
 
 import type { App, CreateApp } from "@snipet/shared";
 import type { DialogInstanceProps } from "@/lib/dialog";
+import type { RJSFSchema } from "@rjsf/utils";
 
 type AppFormDialogProps = DialogInstanceProps<{
   /** When set, the dialog edits this app instead of creating a new one. */
@@ -34,23 +37,23 @@ export function AppFormDialog({ app, close }: AppFormDialogProps) {
   const { openDialog } = useDialog();
   const isEditing = !!app;
   const formId = `app-form-${useId()}`;
+  const { data: manifests = [] } = useAppManifests();
+  const { data: agents } = useListAgents({ searchParams: { take: 500 } });
 
   const form = useForm<CreateApp>({
     resolver: zodResolver(createAppSchema),
-    // Origins are easy to get wrong (a trailing slash fails), so check each one when it loses focus.
-    mode: "onTouched",
     defaultValues: {
       name: app?.name ?? "",
-      allowedOrigins: app?.allowedOrigins ?? [],
-      allowAnonymous: app?.allowAnonymous ?? false,
+      appKey: app?.appKey ?? "",
+      agentId: app?.agentId ?? "",
+      config: app?.config ?? {},
     },
   });
 
-  const [allowAnonymous, allowedOrigins] = useWatch({
-    control: form.control,
-    name: ["allowAnonymous", "allowedOrigins"],
-  });
-  const anonymousWithoutOrigins = allowAnonymous && !allowedOrigins?.some((origin) => origin.trim());
+  const appKey = useWatch({ control: form.control, name: "appKey" });
+  const manifest = manifests.find((candidate) => candidate.key === appKey);
+  const configSchema = manifest?.connection as RJSFSchema | undefined;
+  const hasConfig = Object.keys(configSchema?.properties ?? {}).length > 0;
 
   const { mutateAsync: create, isPending: isCreating } = useCreateApp();
   const { mutateAsync: update, isPending: isUpdating } = useUpdateApp(app?.id ?? "");
@@ -64,7 +67,6 @@ export function AppFormDialog({ app, close }: AppFormDialogProps) {
     }
     const created = await create(values);
     close();
-    // A new app has no API keys yet: land on its details, which lead to creating one.
     openDialog({ component: AppDialog, props: { app: created, isNew: true } });
   });
 
@@ -74,34 +76,57 @@ export function AppFormDialog({ app, close }: AppFormDialogProps) {
         <DialogTitle>{isEditing ? "Edit app" : "Create app"}</DialogTitle>
         <DialogDescription>
           {isEditing
-            ? "Change where the app runs and who can chat."
-            : "A site or product where people chat with your agents. It holds the API keys and decides who can chat."}
+            ? "Change the app's agent and settings."
+            : "Where people chat with one of your agents: your site, a chat platform, your own client."}
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
         <Form {...form}>
-          <form id={formId} onSubmit={onSubmit} className="space-y-4">
-            <FormInput name="name" label="Name" placeholder="My app" />
-            <FormStringList
-              name="allowedOrigins"
-              label="Allowed origins"
-              description="Sites that can use this app from a browser. Leave empty to allow any site."
-              placeholder="https://app.example.com"
-              addLabel="Add origin"
-            />
-            <FormSwitch
-              name="allowAnonymous"
-              label="Allow anonymous users"
-              description={
-                anonymousWithoutOrigins ? (
-                  <span className="text-amber-700 dark:text-amber-400">
-                    Add at least one origin. Anonymous access is checked by the site it comes from.
-                  </span>
-                ) : (
-                  "Visitors chat without signing in. The widget creates a user per browser."
-                )
-              }
-            />
+          <form id={formId} onSubmit={onSubmit}>
+            <FieldGroup>
+              <FormInput name="name" label="Name" placeholder="My app" required />
+              {/* The config belongs to its manifest's schema, so the kind is fixed once created. */}
+              {!isEditing && (
+                <FormSelect
+                  name="appKey"
+                  label="Type"
+                  placeholder="Select a type"
+                  options={manifests.map((candidate) => ({ label: candidate.name, value: candidate.key }))}
+                  onValueChange={(key) => {
+                    form.setValue("config", {}, { shouldDirty: true });
+                    return key;
+                  }}
+                />
+              )}
+              {manifest && (
+                <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
+                  <Icon name={manifest.name} icon={manifest.icon} />
+                  <div className="min-w-0 space-y-1">
+                    <span className="text-sm font-medium leading-none">{manifest.name}</span>
+                    {manifest.description && <p className="text-muted-foreground text-xs">{manifest.description}</p>}
+                  </div>
+                </div>
+              )}
+              <FormSelect
+                name="agentId"
+                label="Agent"
+                placeholder="Select an agent"
+                options={(agents?.data ?? []).map((agent) => ({ label: agent.name, value: agent.id }))}
+              />
+              {manifest && hasConfig && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Configuration</p>
+                  <div className="rounded-lg border bg-muted/30 p-3">
+                    <SchemaFormFields
+                      key={`${appKey}-config`}
+                      schema={configSchema!}
+                      defaultData={form.getValues("config")}
+                      onChange={(data) => form.setValue("config", data, { shouldDirty: true })}
+                    />
+                  </div>
+                </div>
+              )}
+            </FieldGroup>
           </form>
         </Form>
       </DialogBody>

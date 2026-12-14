@@ -17,7 +17,6 @@ Pass the token from [your backend](/docs/auth/issue-tokens/) as `token`, and a `
 
     SnipetWidget.init({
       apiUrl: "https://snipet.example.com",
-      agentId: "<your agent id>",
       token: await fetchToken(),
       getToken: fetchToken,
     });
@@ -34,7 +33,7 @@ Pass the token from [your backend](/docs/auth/issue-tokens/) as `token`, and a `
         .then((r) => r?.token ?? null);
 
     export function Chat({ token }: { token: string | null }) {
-      return <SnipetWidget apiUrl={apiUrl} agentId={agentId} token={token ?? undefined} getToken={fetchToken} />;
+      return <SnipetWidget apiUrl={apiUrl} token={token ?? undefined} getToken={fetchToken} />;
     }
     ```
   </TabItem>

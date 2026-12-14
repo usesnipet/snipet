@@ -19,8 +19,11 @@ const jwt = new JwtService({ secret: "test" });
 const apiKeys = {
   verify: (_ctx: unknown, key: string) => Promise.resolve({ id: key, appId: "app-1" }),
 } as unknown as ApiKeyService;
-const allowedOrigins = ["https://shop.com"];
-const apps = { findAllowedOrigins: () => Promise.resolve(allowedOrigins) } as unknown as AppService;
+/** An app whose client allows https://shop.com and servers (no Origin). */
+const apps = {
+  allowsOrigin: (_ctx: unknown, _id: string, origin?: string) =>
+    Promise.resolve(!origin || origin === "https://shop.com"),
+} as unknown as AppService;
 const guard = new AuthGuard(
   new Reflector(),
   new UserStrategy(jwt),
@@ -138,7 +141,7 @@ describe("AuthGuard", () => {
     );
   });
 
-  it("checks a browser's Origin against the app's allowedOrigins", async () => {
+  it("lets the app's client driver check a browser's Origin", async () => {
     const route = { cls: Private(AppTokenAuth()) };
     await expect(run(route, { ...appToken, origin: "https://shop.com" })).resolves.toMatchObject({ type: "appToken" });
     await expect(run(route, { ...appToken, origin: "https://evil.com" })).rejects.toBeInstanceOf(ForbiddenException);

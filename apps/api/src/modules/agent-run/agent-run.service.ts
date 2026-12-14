@@ -19,6 +19,7 @@ import { AgentMessageEntity } from "../agent-session/agent-message.entity.js";
 import { AgentSessionService, ownedBy } from "../agent-session/agent-session.service.js";
 import { sessionTitleOf } from "../agent-session/session-title.js";
 import { AgentService } from "../agent/agent.service.js";
+import { AppEntity } from "../app/app.entity.js";
 
 import { AgentRunEntity } from "./agent-run.entity.js";
 
@@ -71,7 +72,9 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
    * Stores the input and answers it in the background; follow the run's
    * events for the answer.
    */
-  async start(ctx: AppContext, { agentId, sessionId, input }: StartAgentRun): Promise<AgentRunEntity> {
+  async start(ctx: AppContext, dto: StartAgentRun): Promise<AgentRunEntity> {
+    const { sessionId, input } = dto;
+    const agentId = await this.agentIdOf(ctx, dto.agentId);
     const agent = await this.agents.findById(ctx, agentId);
     if (!agent.enabled) throw new BadRequestException("agent is disabled");
     await this.quotaService.check(ctx, "runsPerMonth");
@@ -103,6 +106,25 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     // Outlives the request: the runner gets the request's context, outside the transaction.
     void this.runner.run(ctx, agent, run);
     return run;
+  }
+
+  /**
+   * The agent a run talks to: an app's end users always talk to the app's
+   * one agent, anyone else names one.
+   */
+  private async agentIdOf(ctx: AppContext, requested: string | undefined): Promise<string> {
+    const { appId } = ctx.owner;
+    if (!appId) {
+      if (!requested) throw new BadRequestException("agentId is required");
+      return requested;
+    }
+    const app = await this.repositoryOf(ctx, AppEntity).findOne({
+      select: { id: true, agentId: true },
+      where: { id: appId },
+    });
+    if (!app?.agentId) throw new BadRequestException("the app has no agent");
+    if (requested && requested !== app.agentId) throw new BadRequestException("the app talks to another agent");
+    return app.agentId;
   }
 
   async cancel(ctx: AppContext, id: string): Promise<void> {

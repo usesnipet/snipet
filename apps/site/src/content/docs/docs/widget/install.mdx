@@ -7,7 +7,7 @@ import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 Use the widget version that matches your Snipet server: widget `x.y.z` for server `x.y.z`.
 
-To find `appId`, click the copy button on the app's card in **Apps**. Copy `agentId` the same way from the agent's menu in **Agents**.
+To find `appId`, click the copy button on the app's card in **Apps**. The widget talks to the agent you picked for the app.
 
 <Tabs>
   <TabItem label="Script tag">
@@ -17,7 +17,6 @@ To find `appId`, click the copy button on the app's card in **Apps**. Copy `agen
       SnipetWidget.init({
         apiUrl: "https://snipet.example.com",
         appId: "<your app id>",
-        agentId: "<your agent id>",
       });
     </script>
     ```
@@ -32,7 +31,7 @@ To find `appId`, click the copy button on the app's card in **Apps**. Copy `agen
     ```ts
     import { snipet } from "@snipet/widget";
 
-    snipet.init({ apiUrl: "https://snipet.example.com", appId: "<your app id>", agentId: "<your agent id>" });
+    snipet.init({ apiUrl: "https://snipet.example.com", appId: "<your app id>" });
     ```
 
     The package is a small loader: it fetches `widget.js` from unpkg and queues calls until it's ready, so `snipet.*` is safe to call right away. Hosting the script yourself? Pass its URL: `snipet.init(config, "/assets/widget.js")`.
@@ -50,7 +49,6 @@ To find `appId`, click the copy button on the app's card in **Apps**. Copy `agen
         <SnipetWidget
           apiUrl="https://snipet.example.com"
           appId="<your app id>"
-          agentId="<your agent id>"
         />
       );
     }
@@ -72,7 +70,6 @@ To find `appId`, click the copy button on the app's card in **Apps**. Copy `agen
         provideSnipet({
           apiUrl: "https://snipet.example.com",
           appId: "<your app id>",
-          agentId: "<your agent id>",
         }),
       ],
     };

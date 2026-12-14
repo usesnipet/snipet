@@ -14,6 +14,7 @@ import type {
   PublicApp,
   UpdateApp,
 } from "@snipet/shared";
+import type { AppManifest } from "@snipet/shared/core";
 import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions, ServicePutOptions } from "../http";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
@@ -26,6 +27,13 @@ export const useListApps = (
   useQuery({
     queryKey: [...listAppsQueryKey(), opts?.searchParams],
     queryFn: () => appService.list(opts),
+  });
+
+export const appManifestsQueryKey = () => [BASE_QUERY_KEY, "manifests"] as const;
+export const useAppManifests = (opts?: ServiceGetOptions<AppManifest[]>): UseQueryResult<AppManifest[], Error> =>
+  useQuery({
+    queryKey: appManifestsQueryKey(),
+    queryFn: () => appService.listManifests(opts),
   });
 
 export const appQueryKey = (id: string) => [BASE_QUERY_KEY, id] as const;

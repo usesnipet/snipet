@@ -1,5 +1,7 @@
 import { QuotaService } from "#src/modules/quota/quota.service.js";
 import { AppContext } from "#src/common/context/app-context.js";
+import { ConnectionService } from "#src/common/connection-sync/connection.service.js";
+import { AppDriverRegistry, AppManifestRegistry } from "#src/core/app/app.registry.js";
 import { env } from "#src/env.js";
 import { LayeredCache } from "#src/infra/cache/layered-cache.service.js";
 import {
@@ -10,20 +12,16 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { CrudService } from "@snipet/server-common";
-import { anonymousHasOrigins } from "@snipet/shared";
 import { createHmac, randomUUID } from "node:crypto";
-import { DeepPartial, EntityManager } from "typeorm";
+import { DeepPartial, EntityManager, QueryDeepPartialEntity } from "typeorm";
+
+import { AgentEntity } from "../agent/agent.entity.js";
 
 import { AppEntity } from "./app.entity.js";
 
-import type {
-  AnonymousTokenResponse,
-  AppTokenPayload,
-  AppTokenResponse,
-  issueAppTokenSchema,
-  UpdateApp,
-} from "@snipet/shared";
+import type { AnonymousTokenResponse, AppTokenPayload, AppTokenResponse, issueAppTokenSchema } from "@snipet/shared";
+import type { AppDrivers, ClientDriver } from "#src/core/app/driver.js";
+import type { AppManifest } from "@snipet/shared/core";
 import type { z } from "zod";
 export const APP_TOKEN_AUDIENCE = "app";
 
@@ -39,48 +37,58 @@ export const APP_TOKEN_SECRET = createHmac("sha256", env.JWT_SECRET).update("app
 const ANONYMOUS_TOKEN_TTL_SECONDS = 60 * 60; // 1 hour
 const ANONYMOUS_REFRESH_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days, renewed on every refresh
 
-/** Cache key of an app's allowedOrigins, cleared whenever the app changes. */
-const originsKey = (id: string) => `app:${id}:origins`;
+/** Cache key of an app's client options, cleared whenever the app changes. */
+const clientKey = (id: string) => `app:${id}:client`;
+
+/** An app's client driver with its options; null when the app has no client capability. */
+type AppClient = { driver: ClientDriver; options: unknown } | null;
+
+/** What the cache keeps of an app's client: the driver by key, the cache may be Redis and only holds JSON. */
+type CachedClient = { driverKey: string; options: unknown } | null;
 
 /** What an anonymous refresh token carries. */
 type AnonymousRefreshPayload = { sub: string; app: { id: string } };
 
 @Injectable()
-export class AppService extends CrudService<AppEntity, AppContext> {
+export class AppService extends ConnectionService<AppEntity, AppManifest, AppDrivers> {
+  protected readonly keyField = "appKey";
+
   constructor(
     manager: EntityManager,
+    appManifestRegistry: AppManifestRegistry,
+    appDriverRegistry: AppDriverRegistry,
     private readonly jwt: JwtService,
     private readonly cache: LayeredCache,
     private readonly quotaService: QuotaService,
   ) {
-    super(manager, AppEntity);
+    super(manager, AppEntity, appManifestRegistry, appDriverRegistry);
   }
 
   override async create(ctx: AppContext, dto: DeepPartial<AppEntity>): Promise<AppEntity> {
     await this.quotaService.check(ctx, "apps");
+    await this.checkAgent(ctx, dto.agentId!);
     return super.create(ctx, dto);
   }
 
-  /** The app's allowedOrigins, cached: checked on every browser request with an app token. */
-  findAllowedOrigins(ctx: AppContext, id: string): Promise<string[]> {
-    return this.cache.run(originsKey(id), async () => (await this.findById(ctx, id)).allowedOrigins);
+  /**
+   * Whether an app token of the app may be used from `origin`, asked of the
+   * app's client driver on every request with one. An app without a client
+   * capability takes no app tokens at all.
+   */
+  async allowsOrigin(ctx: AppContext, id: string, origin: string | undefined): Promise<boolean> {
+    const client = await this.findClient(ctx, id);
+    return !!client?.driver.allowsOrigin(origin, client.options);
   }
 
   override async deleteById(ctx: AppContext, id: string): Promise<void> {
     await super.deleteById(ctx, id);
-    await this.cache.del(originsKey(id));
+    await this.cache.del(clientKey(id));
   }
 
-  override async updateById(ctx: AppContext, id: string, dto: UpdateApp): Promise<void> {
-    // Either field alone can break the rule, so check against the stored app.
-    if (
-      (dto.allowAnonymous !== undefined || dto.allowedOrigins !== undefined) &&
-      !anonymousHasOrigins({ ...(await this.findById(ctx, id)), ...dto })
-    ) {
-      throw new BadRequestException("allowedOrigins is required when allowAnonymous is on");
-    }
+  override async updateById(ctx: AppContext, id: string, dto: QueryDeepPartialEntity<AppEntity>): Promise<void> {
+    if (dto.agentId !== undefined) await this.checkAgent(ctx, dto.agentId as string);
     await super.updateById(ctx, id, dto);
-    await this.cache.del(originsKey(id));
+    await this.cache.del(clientKey(id));
   }
 
   /** Signs a token for one of the API key's app's end users. */
@@ -91,6 +99,7 @@ export class AppService extends CrudService<AppEntity, AppContext> {
   ): Promise<AppTokenResponse> {
     if (dto.appId && dto.appId !== appId) throw new ForbiddenException("API key does not belong to this app");
     const app = await this.findById(ctx, appId);
+    if (!this.clientOf(ctx, app)) throw new BadRequestException("this app's end users don't use app tokens");
     return this.signAppToken(
       { sub: dto.externalUserId, user: { name: dto.name, email: dto.email, metadata: dto.metadata }, app },
       dto.expiresInSeconds,
@@ -98,14 +107,17 @@ export class AppService extends CrudService<AppEntity, AppContext> {
   }
 
   /**
-   * An app with allowAnonymous on, called from one of its allowed origins.
-   * Any other app is a 404, so private apps can't be probed.
+   * An app whose client lets end users in anonymously, called from an origin
+   * it allows. Any other app is a 404, so private apps can't be probed.
    */
   async findPublic(ctx: AppContext, id: string, origin: string | undefined): Promise<AppEntity> {
     // Unscoped: a public request has no tenant; the app is what tells it.
-    const app = await this.repository(ctx.unscoped()).findOneBy({ id, allowAnonymous: true });
-    if (!app) throw new NotFoundException("App not found");
-    if (!origin || !app.allowedOrigins.includes(origin)) throw new ForbiddenException("origin not allowed");
+    const app = await this.repository(ctx.unscoped()).findOneBy({ id });
+    const client = app && this.clientOf(ctx, app);
+    if (!app || !client?.driver.allowsAnonymous(client.options)) throw new NotFoundException("App not found");
+    if (!origin || !client.driver.allowsOrigin(origin, client.options)) {
+      throw new ForbiddenException("origin not allowed");
+    }
     return app;
   }
 
@@ -143,6 +155,27 @@ export class AppService extends CrudService<AppEntity, AppContext> {
       }),
     ]);
     return { ...access, refreshToken: nextRefreshToken };
+  }
+
+  /** The app's client, cached: asked on every request with an app token. Unscoped by the caller when it has no tenant yet. */
+  private async findClient(ctx: AppContext, id: string): Promise<AppClient> {
+    const cached = await this.cache.run(clientKey(id), async (): Promise<CachedClient> => {
+      const client = this.clientOf(ctx, await this.findById(ctx, id));
+      return client && { driverKey: client.driver.key, options: client.options };
+    });
+    return cached && { driver: this.drivers.get("client", cached.driverKey), options: cached.options };
+  }
+
+  private clientOf(_ctx: AppContext, app: AppEntity): AppClient {
+    const resolved = this.drivers.resolve(this.manifests.get(app.appKey), "client", app.config);
+    return resolved ? { driver: resolved.driver, options: resolved.options } : null;
+  }
+
+  /** The app's agent must be one of the tenant's. */
+  private async checkAgent(ctx: AppContext, agentId: string): Promise<void> {
+    if (!(await this.repositoryOf(ctx, AgentEntity).existsBy({ id: agentId }))) {
+      throw new NotFoundException("Agent not found");
+    }
   }
 
   private async signAppToken(

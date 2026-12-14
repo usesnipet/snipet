@@ -1,18 +1,18 @@
 import { z } from "zod";
 
-import { paginatedSchema, paginationParamsSchema } from "./pagination.js";
+import { jsonObjectSchema } from "../schemas/json.js";
 
-/** Bare origin ("https://app.example.com"): matched exactly against the Origin header. */
-const originSchema = z
-  .string()
-  .refine((s) => URL.canParse(s) && new URL(s).origin === s, "must be an origin like https://app.example.com");
+import { paginatedSchema, paginationParamsSchema } from "./pagination.js";
 
 export const appSchema = z.object({
   id: z.uuid(),
   name: z.string(),
-  allowedOrigins: z.array(z.string()),
-  /** Lets end users start sessions without an app-issued token. */
-  allowAnonymous: z.boolean(),
+  /** The app manifest it connects: web, telegram, ... */
+  appKey: z.string(),
+  /** The one agent the app's end users talk to; null once that agent is deleted, until another is picked. */
+  agentId: z.uuid().nullable(),
+  /** The manifest's connection fields; secret ones come back as placeholders. */
+  config: jsonObjectSchema,
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -20,32 +20,20 @@ export type App = z.infer<typeof appSchema>;
 
 export const paginatedAppSchema = paginatedSchema(appSchema);
 
-/** What GET /apps/:id/public shows anyone: only apps with allowAnonymous on. */
+/** What GET /apps/:id/public shows anyone: only apps open to anonymous end users. */
 export const publicAppSchema = appSchema.pick({ id: true, name: true });
 export type PublicApp = z.infer<typeof publicAppSchema>;
 
-/** Create/update fields, without the cross-field rule (zod forbids .partial() and .extend() after .refine()). */
-export const appBodySchema = z.object({
+export const createAppSchema = z.object({
   name: z.string().min(1).max(255),
-  allowedOrigins: z.array(originSchema).optional(),
-  allowAnonymous: z.boolean().optional(),
+  appKey: z.string().min(1).max(255),
+  agentId: z.uuid(),
+  config: jsonObjectSchema.optional(),
 });
+export type CreateApp = z.input<typeof createAppSchema>;
 
-/** Anonymous access is checked by Origin, so an app allowing it must list its origins. */
-export const anonymousHasOrigins = (app: { allowAnonymous?: boolean; allowedOrigins?: string[] }) =>
-  !app.allowAnonymous || !!app.allowedOrigins?.length;
-
-export const anonymousHasOriginsError = {
-  message: "Add at least one origin to allow anonymous users",
-  path: ["allowedOrigins"],
-};
-
-export const createAppSchema = appBodySchema.refine(anonymousHasOrigins, anonymousHasOriginsError);
-export type CreateApp = z.infer<typeof createAppSchema>;
-
-/** Partial, so the rule needs the stored app: the API checks it on update. */
-export const updateAppSchema = appBodySchema.partial();
-export type UpdateApp = z.infer<typeof updateAppSchema>;
+export const updateAppSchema = createAppSchema.partial();
+export type UpdateApp = z.input<typeof updateAppSchema>;
 
 export const findAppsParamsSchema = paginationParamsSchema.extend({
   name: z.string().optional(),

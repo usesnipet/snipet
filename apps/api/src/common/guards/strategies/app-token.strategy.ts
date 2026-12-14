@@ -11,10 +11,10 @@ import type { Request } from "express";
 import type { AuthStrategyHandler, RequestAuth } from "./auth-strategy.js";
 
 /**
- * An app's end users, e.g. the widget: a Bearer app token. From a browser
- * (Origin set) the origin must be one of the app's allowedOrigins, so a leaked
- * token can't be used from another site. Servers send no Origin and skip the
- * check; an app with no allowedOrigins isn't restricted.
+ * An app's end users, e.g. the widget: a Bearer app token. The app's client
+ * driver decides where the token may be used from (the browser driver checks
+ * Origin, so a leaked token can't be used from another site); an app without
+ * a client capability takes none.
  */
 @Injectable()
 export class AppTokenStrategy implements AuthStrategyHandler<"appToken"> {
@@ -31,14 +31,13 @@ export class AppTokenStrategy implements AuthStrategyHandler<"appToken"> {
       .catch(() => null);
     if (!payload) return null;
 
-    const origin = request.headers.origin;
-    if (origin) {
-      // Caught outside the cache, so a failed lookup (deleted app, DB down) is never cached.
-      // Unscoped: the request has no tenant until this strategy accepts the token.
-      const allowed = await this.apps.findAllowedOrigins(ctx.unscoped(), payload.app.id).catch(() => null);
-      if (!allowed) throw new UnauthorizedException("app no longer exists");
-      if (allowed.length && !allowed.includes(origin)) throw new ForbiddenException("origin not allowed");
-    }
+    // Caught outside the cache, so a failed lookup (deleted app, DB down) is never cached.
+    // Unscoped: the request has no tenant until this strategy accepts the token.
+    const isAllowed = await this.apps
+      .allowsOrigin(ctx.unscoped(), payload.app.id, request.headers.origin)
+      .catch(() => null);
+    if (isAllowed === null) throw new UnauthorizedException("app no longer exists");
+    if (!isAllowed) throw new ForbiddenException("origin not allowed");
     return { type: "appToken", token: payload };
   }
 }

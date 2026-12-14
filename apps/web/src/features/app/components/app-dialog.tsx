@@ -15,14 +15,15 @@ import { CreateApiKeyDialog } from "@/features/api-key/components/dialogs";
 import { useClipboard } from "@/hooks/use-clipboard";
 import { useDialog } from "@/lib/dialog";
 import { transitions } from "@/lib/motion";
-import { useListApiKey } from "@snipet/client";
+import { useAppManifests, useListAgents, useListApiKey } from "@snipet/client";
 import { MAX_TAKE } from "@snipet/shared";
 import { Copy } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { AppFormDialog } from "./dialogs";
 
-import type { App } from "@snipet/shared";
+import type { App, JsonObject } from "@snipet/shared";
+import type { AppManifest } from "@snipet/shared/core";
 import type { DialogInstanceProps } from "@/lib/dialog";
 
 type AppDialogProps = DialogInstanceProps<{
@@ -31,13 +32,36 @@ type AppDialogProps = DialogInstanceProps<{
   isNew?: boolean;
 }>;
 
-/** One app at a glance: its ID, where it runs, who can chat, and the API keys its backend uses. */
+/** A config value as text: lists joined, switches as On/Off. */
+const configValueText = (value: unknown): string => {
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "None";
+  if (typeof value === "boolean") return value ? "On" : "Off";
+  if (value === undefined || value === null || value === "") return "Not set";
+  return typeof value === "object" ? JSON.stringify(value) : String(value as string | number);
+};
+
+/** The app's config fields as its manifest names them; secret ones arrive masked. */
+function ConfigRows({ manifest, config }: { manifest: AppManifest; config: JsonObject }) {
+  const properties = (manifest.connection.properties ?? {}) as Record<string, { title?: string }>;
+  return Object.entries(properties).map(([field, property]) => (
+    <div key={field} className="contents">
+      <dt className="text-muted-foreground">{property.title ?? field}</dt>
+      <dd className="min-w-0 break-words">{configValueText(config[field])}</dd>
+    </div>
+  ));
+}
+
+/** One app at a glance: its ID, kind, agent, settings, and the API keys its backend uses. */
 export function AppDialog({ app, isNew }: AppDialogProps) {
   const { openDialog } = useDialog();
   const { copy } = useClipboard();
   const apiKeysQuery = useListApiKey({ searchParams: { appId: app.id, take: MAX_TAKE, skip: 0 } });
   const apiKeys = apiKeysQuery.data?.data ?? [];
   const isEmpty = apiKeysQuery.isSuccess && apiKeys.length === 0;
+  const { data: manifests } = useAppManifests();
+  const { data: agents } = useListAgents({ searchParams: { take: 500 } });
+  const manifest = manifests?.find((candidate) => candidate.key === app.appKey);
+  const agent = agents?.data.find((candidate) => candidate.id === app.agentId);
 
   const openEdit = () => openDialog({ component: AppFormDialog, props: { app } });
   const openCreateKey = () => openDialog({ component: CreateApiKeyDialog, props: { app } });
@@ -49,7 +73,7 @@ export function AppDialog({ app, isNew }: AppDialogProps) {
         <DialogDescription>
           {isNew
             ? "Next, create an API key for your backend, or copy the app ID for the widget."
-            : "Where the app runs, who can chat, and the keys your backend uses."}
+            : "The app's agent, its settings, and the keys your backend uses."}
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="flex flex-col gap-6">
@@ -68,24 +92,17 @@ export function AppDialog({ app, isNew }: AppDialogProps) {
               </Button>
             </IconAction>
           </dd>
-          <dt className="text-muted-foreground">Allowed origins</dt>
-          <dd className="min-w-0">
-            {app.allowedOrigins.length ? (
-              <ul className="flex flex-col gap-1">
-                {app.allowedOrigins.map((origin) => (
-                  <li key={origin} className="truncate">
-                    {origin}
-                  </li>
-                ))}
-              </ul>
+          <dt className="text-muted-foreground">Type</dt>
+          <dd>{manifest?.name ?? app.appKey}</dd>
+          <dt className="text-muted-foreground">Agent</dt>
+          <dd>
+            {app.agentId ? (
+              (agent?.name ?? "…")
             ) : (
-              <span className="text-amber-700 dark:text-amber-400">
-                Any site. Add origins to lock browser access to your sites.
-              </span>
+              <span className="text-amber-700 dark:text-amber-400">None. Pick one so the app can answer.</span>
             )}
           </dd>
-          <dt className="text-muted-foreground">Anonymous users</dt>
-          <dd>{app.allowAnonymous ? "Allowed, visitors chat without signing in" : "Off, users need a token"}</dd>
+          {manifest && <ConfigRows manifest={manifest} config={app.config} />}
         </dl>
 
         <section className="flex flex-col gap-2" aria-labelledby="app-api-keys">

@@ -20,7 +20,6 @@ export function App() {
       <SnipetWidget
         apiUrl="https://snipet.example.com"
         appId="<your app id>"
-        agentId="<your agent id>"
         theme="auto"
         onMessage={(message) => console.log(message.role, message.text)}
       />
@@ -46,7 +45,7 @@ function HelpButton() {
 ### Signed-in users
 
 ```tsx
-<SnipetWidget apiUrl={apiUrl} agentId={agentId} token={user?.snipetToken} getToken={refreshSnipetToken} />
+<SnipetWidget apiUrl={apiUrl} token={user?.snipetToken} getToken={refreshSnipetToken} />
 ```
 
 Issue tokens from your backend; see [signing in end users](https://github.com/usesnipet/snipet/tree/main/sdks/widget#signing-in-end-users).

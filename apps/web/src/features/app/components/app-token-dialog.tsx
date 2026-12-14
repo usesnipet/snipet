@@ -147,7 +147,6 @@ function WidgetSnippet({ token }: { token: string }) {
   const { copy } = useClipboard();
   const snippet = `SnipetWidget.init({
   apiUrl: "${window.location.origin}",
-  agentId: "<your agent id>",
   token: "${token}",
 });`;
 

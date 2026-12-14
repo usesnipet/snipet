@@ -1,7 +1,6 @@
 import { CatalogCard, CatalogList, CatalogListSkeleton } from "@/components/catalog";
 import { DeleteDialog } from "@/components/confirm-dialog";
 import { IconAction } from "@/components/icon-action";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,15 +12,16 @@ import {
 import { InputSearch } from "@/components/ui/input-search";
 import { useClipboard } from "@/hooks/use-clipboard";
 import { useDialog } from "@/lib/dialog";
-import { useDeleteApp, useListApiKey, useListApps } from "@snipet/client";
+import { Icon } from "@/components/icon";
+import { useAppManifests, useDeleteApp, useListAgents, useListApiKey, useListApps } from "@snipet/client";
 import { MAX_TAKE } from "@snipet/shared";
-import { AppWindow, Copy, KeyRound, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Copy, KeyRound, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
-import stc from "string-to-color";
 
 import { AppDialog, AppFormDialog, AppTokenDialog } from "./dialogs";
 
 import type { App } from "@snipet/shared";
+import type { AppManifest } from "@snipet/shared/core";
 
 /** Below this many apps the search box is noise: every card fits on screen. */
 const SEARCH_MIN_APPS = 7;
@@ -31,6 +31,8 @@ export function AppCatalog() {
   const appsQuery = useListApps({ searchParams: { take: 500 } });
   // One request for every app's key count instead of one per card.
   const apiKeysQuery = useListApiKey({ searchParams: { take: MAX_TAKE, skip: 0 } });
+  const { data: manifests = [] } = useAppManifests();
+  const { data: agents } = useListAgents({ searchParams: { take: 500 } });
   const [search, setSearch] = useState("");
 
   if (appsQuery.isLoading) {
@@ -92,7 +94,12 @@ export function AppCatalog() {
           containerClassName="h-full"
           emptyMessage="No apps match your search."
           renderItem={(app) => (
-            <AppCard app={app} apiKeyCount={apiKeysQuery.isSuccess ? (apiKeyCounts.get(app.id) ?? 0) : undefined} />
+            <AppCard
+              app={app}
+              manifest={manifests.find((manifest) => manifest.key === app.appKey)}
+              agentName={agents?.data.find((agent) => agent.id === app.agentId)?.name}
+              apiKeyCount={apiKeysQuery.isSuccess ? (apiKeyCounts.get(app.id) ?? 0) : undefined}
+            />
           )}
         />
       </div>
@@ -100,11 +107,17 @@ export function AppCatalog() {
   );
 }
 
-/** Origin without its scheme, e.g. "app.example.com". */
-const originHost = (origin: string) => origin.replace(/^https?:\/\//, "");
+type AppCardProps = {
+  app: App;
+  /** Undefined while manifests load, or when the app's kind left the catalog. */
+  manifest?: AppManifest;
+  agentName?: string;
+  /** Undefined while keys load. */
+  apiKeyCount?: number;
+};
 
-/** The app's origins and key count; `apiKeyCount` is undefined while keys load. */
-function AppCard({ app, apiKeyCount }: { app: App; apiKeyCount?: number }) {
+/** The app's kind, agent and key count. */
+function AppCard({ app, manifest, agentName, apiKeyCount }: AppCardProps) {
   const { openDialog } = useDialog();
   const { mutateAsync: deleteApp } = useDeleteApp();
   const { copy } = useClipboard();
@@ -128,38 +141,20 @@ function AppCard({ app, apiKeyCount }: { app: App; apiKeyCount?: number }) {
   const openDetails = () => openDialog({ component: AppDialog, props: { app } });
   const openEdit = () => openDialog({ component: AppFormDialog, props: { app } });
   const openTokenGenerate = () => openDialog({ component: AppTokenDialog, props: { app } });
-  const [firstOrigin, ...otherOrigins] = app.allowedOrigins;
+  // Only apps whose end users call the API directly take app tokens.
+  const takesTokens = !!manifest?.capabilities.client;
 
   return (
     <CatalogCard
-      icon={
-        <span
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-white"
-          style={{ backgroundColor: stc(app.name) }}
-        >
-          <AppWindow className="size-5" />
-        </span>
-      }
+      icon={<Icon name={manifest?.name ?? app.name} icon={manifest?.icon} />}
       title={app.name}
-      extraBadges={
-        app.allowAnonymous && (
-          <Badge variant="secondary" className="shrink-0 font-normal">
-            Anonymous
-          </Badge>
-        )
-      }
-      description={
-        firstOrigin ? `${originHost(firstOrigin)}${otherOrigins.length ? ` +${otherOrigins.length}` : ""}` : undefined
-      }
+      description={manifest?.name}
       meta={
         <span className="flex flex-wrap gap-x-3">
-          {!firstOrigin && (
-            <span
-              className="text-amber-700 dark:text-amber-400"
-              title="Tokens are accepted from any site. Add origins to lock it."
-            >
-              Any origin
-            </span>
+          {app.agentId ? (
+            <span>{agentName ?? "…"}</span>
+          ) : (
+            <span className="text-amber-700 dark:text-amber-400">No agent</span>
           )}
           {apiKeyCount !== undefined && (
             <span className={apiKeyCount ? undefined : "text-amber-700 dark:text-amber-400"}>
@@ -194,10 +189,12 @@ function AppCard({ app, apiKeyCount }: { app: App; apiKeyCount?: number }) {
                 <Pencil />
                 Edit
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={openTokenGenerate}>
-                <KeyRound />
-                Generate token
-              </DropdownMenuItem>
+              {takesTokens && (
+                <DropdownMenuItem onClick={openTokenGenerate}>
+                  <KeyRound />
+                  Generate token
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={openDelete}>
                 <Trash2 />

@@ -19,7 +19,6 @@ export const appConfig: ApplicationConfig = {
     provideSnipet({
       apiUrl: "https://snipet.example.com",
       appId: "<your app id>",
-      agentId: "<your agent id>",
       theme: "auto",
     }),
   ],

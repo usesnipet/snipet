@@ -18,11 +18,9 @@ type PendingInput = { sessionId: string | undefined; text: string; runId?: strin
 
 // Same flow as the web playground: history + the followed run's stream, merged by message id.
 export function Chat({
-  agentId,
   sessionId,
   onSessionStarted,
 }: {
-  agentId: string;
   sessionId: string | undefined;
   onSessionStarted: (id: string) => void;
 }) {
@@ -98,7 +96,8 @@ export function Chat({
   const send = (text: string) => {
     setPending({ sessionId, text });
     start.mutate(
-      { agentId, sessionId, input: text },
+      // No agentId: the app token's app has one agent, and the API picks it.
+      { sessionId, input: text },
       {
         onSuccess: (started) => {
           setPending({ sessionId: started.sessionId, text, runId: started.id });

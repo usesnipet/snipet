@@ -20,7 +20,6 @@
     <form id="auth" style="margin-top: 20px;">
       <input name="appId" placeholder="App id" size="36" />
       <input name="token" placeholder="App token" size="40" />
-      <input name="agentId" placeholder="Agent id" size="36" />
       <button type="submit">Apply</button>
     </form>
     <script type="module" src="/src/main.tsx"></script>
@@ -33,16 +32,13 @@
 
       const TOKEN_KEY = "@snipet/access-token";
       const APP_ID_KEY = "@snipet/app-id";
-      const AGENT_KEY = "@snipet/agent-id";
       const form = document.getElementById("auth");
       form.token.value = localStorage.getItem(TOKEN_KEY) ?? "";
       form.appId.value = localStorage.getItem(APP_ID_KEY) ?? "";
-      form.agentId.value = localStorage.getItem(AGENT_KEY) ?? "";
       const apply = () => {
         SnipetWidget.configure({
           token: form.token.value.trim() || undefined,
-          appId: form.appId.value.trim() || undefined,
-          agentId: form.agentId.value.trim() || undefined
+          appId: form.appId.value.trim() || undefined
         });
       }
       apply();
@@ -50,7 +46,6 @@
         event.preventDefault();
         localStorage.setItem(TOKEN_KEY, form.token.value.trim());
         localStorage.setItem(APP_ID_KEY, form.appId.value.trim());
-        localStorage.setItem(AGENT_KEY, form.agentId.value.trim());
         apply();
       });
     </script>

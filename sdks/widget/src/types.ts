@@ -7,10 +7,8 @@ export type Size = "sm" | "md" | "lg" | "full";
 export type WidgetConfig = {
   /** Snipet API base URL. */
   apiUrl: string;
-  /** App with allowAnonymous on: without a token, the widget signs in its own anonymous end user. */
+  /** Public app: without a token, the widget signs in its own anonymous end user. */
   appId?: string;
-  /** Agent the widget chats with. */
-  agentId?: string;
   /** End-user app token, from POST /apps/issue-token on the host's backend. */
   token?: string;
   /** Called when the token is rejected (e.g. expired); resolve a fresh one, or null to give up. */

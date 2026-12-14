@@ -22,6 +22,16 @@ export class AppController extends CrudController<AppEntity>({
     super(service);
   }
 
+  override serialize(ctx: AppContext, app: AppEntity) {
+    return this.service.mask(ctx, app);
+  }
+
+  /** The kinds of app that can be created: web, telegram, ... */
+  @Get("manifests")
+  listManifests(@Ctx() ctx: AppContext) {
+    return this.service.listManifests(ctx);
+  }
+
   @Private(ApiKeyAuth())
   @Post("issue-token")
   issueToken(
@@ -39,7 +49,7 @@ export class AppController extends CrudController<AppEntity>({
     return { id: app.id, name: app.name };
   }
 
-  /** The widget's own login for apps with allowAnonymous on; no host backend involved. */
+  /** The widget's own login for public apps; no host backend involved. */
   @Public()
   @Post(":id/anonymous-token")
   @RateLimit("anonymous-signup")

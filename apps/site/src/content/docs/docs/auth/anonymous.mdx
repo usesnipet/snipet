@@ -7,7 +7,7 @@ description: Let visitors chat without signing in.
 2. Pass only `appId` to the widget, no token:
 
    ```js
-   SnipetWidget.init({ apiUrl: "https://snipet.example.com", appId: "<your app id>", agentId: "<your agent id>" });
+   SnipetWidget.init({ apiUrl: "https://snipet.example.com", appId: "<your app id>" });
    ```
 
 The widget creates an anonymous user on the first visit and keeps it in the browser's `localStorage`. The same visitor gets their conversations back on later visits, until they clear their site data or switch browsers.

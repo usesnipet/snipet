@@ -10,6 +10,8 @@ import {
   publicAppSchema,
   updateAppSchema,
 } from "@snipet/shared";
+import { appManifestSchema } from "@snipet/shared/core";
+import { z } from "zod";
 
 import http from "../http";
 
@@ -25,9 +27,18 @@ import type {
   PublicApp,
   UpdateApp,
 } from "@snipet/shared";
+import type { AppManifest } from "@snipet/shared/core";
 import type { ServiceDeleteOptions, ServiceGetOptions, ServicePostOptions, ServicePutOptions } from "../http";
 
 const APP_URL = "/api/apps";
+
+/** The kinds of app that can be created: web, telegram, ... */
+const listManifests = async (opts: ServiceGetOptions<AppManifest[]> = {}): Promise<AppManifest[]> =>
+  http.get({
+    url: `${APP_URL}/manifests`,
+    schemas: { response: z.array(appManifestSchema) },
+    ...opts,
+  });
 
 const list = async (opts: ServiceGetOptions<Paginated<App>, Partial<FindAppsParams>> = {}): Promise<Paginated<App>> =>
   http.get({
@@ -89,7 +100,7 @@ const issueToken = async (
     ...opts,
   });
 
-/** Public info of an app with allowAnonymous on; the browser's Origin must be allowed. */
+/** Public info of a public app; the browser's Origin must be allowed. */
 const findPublic = async (id: string, opts: ServiceGetOptions<PublicApp> = {}): Promise<PublicApp> =>
   http.get({
     url: `${APP_URL}/{id}/public`,
@@ -118,6 +129,7 @@ const issueAnonymousToken = async (
   });
 
 export const appService = {
+  listManifests,
   list,
   findById,
   create,

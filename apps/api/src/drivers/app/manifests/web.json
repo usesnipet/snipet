@@ -1,0 +1,36 @@
+{
+  "key": "web",
+  "name": "Web widget",
+  "description": "Chat with your agents from your site, through the Snipet widget or your own client.",
+  "icon": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='#64748b'/><g transform='translate(6 6) scale(.8333)' fill='none' stroke='#fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='4' width='20' height='16' rx='2'/><path d='M2 9h20'/><path d='M6 6.5h.01'/><path d='M9 6.5h.01'/></g></svg>",
+  "tags": ["web"],
+  "connection": {
+    "type": "object",
+    "properties": {
+      "allowedOrigins": {
+        "type": "array",
+        "title": "Allowed origins",
+        "description": "Sites that can use this app from a browser, like https://app.example.com. Leave empty to allow any site.",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      },
+      "public": {
+        "type": "boolean",
+        "title": "Allow anonymous users",
+        "description": "Visitors chat without signing in; the widget creates a user per browser. Needs at least one origin.",
+        "default": false
+      }
+    }
+  },
+  "capabilities": {
+    "client": {
+      "driver": "browser",
+      "options": {
+        "allowedOrigins": "{{ connection.allowedOrigins }}",
+        "public": "{{ connection.public }}"
+      }
+    }
+  }
+}

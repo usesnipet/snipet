@@ -13,11 +13,10 @@ The widget is built on the same API you can call yourself. With an end-user [tok
 
 | Field | |
 | --- | --- |
-| `agentId` | The agent to talk to. |
 | `input` | The user's message. |
 | `sessionId` | Continue a conversation. Leave it out to start a new one. |
 
-It returns the run right away, with its `id` and `sessionId`. Keep the `sessionId` for the next message.
+It always talks to the app's agent, the one picked when the app was created. It returns the run right away, with its `id` and `sessionId`. Keep the `sessionId` for the next message.
 
 ## Stream the answer
 
@@ -53,7 +52,7 @@ Match a result to its call by `toolCallId`. A call with no result yet is still r
     ```sh
     curl -X POST https://snipet.example.com/api/agent-runs \
       -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-      -d '{ "agentId": "<agent id>", "input": "Where is my order?" }'
+      -d '{ "input": "Where is my order?" }'
     # { "id": "<run id>", "sessionId": "<session id>", "status": "running", ... }
 
     curl -N https://snipet.example.com/api/agent-runs/<run id>/events \
@@ -66,11 +65,11 @@ Match a result to its call by `toolCallId`. A call with no result yet is still r
     const api = "https://snipet.example.com/api";
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 
-    async function ask(agentId, input, sessionId, onText) {
+    async function ask(input, sessionId, onText) {
       const run = await fetch(`${api}/agent-runs`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ agentId, input, sessionId }),
+        body: JSON.stringify({ input, sessionId }),
       }).then((r) => r.json());
 
       const res = await fetch(`${api}/agent-runs/${run.id}/events`, { headers });
@@ -100,12 +99,12 @@ Match a result to its call by `toolCallId`. A call with no result yet is still r
 
     API = "https://snipet.example.com/api"
 
-    def ask(token, agent_id, text, session_id=None):
+    def ask(token, text, session_id=None):
         headers = {"Authorization": f"Bearer {token}"}
         run = requests.post(
             f"{API}/agent-runs",
             headers=headers,
-            json={"agentId": agent_id, "input": text, "sessionId": session_id},
+            json={"input": text, "sessionId": session_id},
             timeout=10,
         ).json()
 
@@ -128,7 +127,7 @@ Match a result to its call by `toolCallId`. A call with no result yet is still r
 
 | Endpoint | |
 | --- | --- |
-| `GET /api/agent-sessions` | The user's conversations. Filter by `agentId`. |
+| `GET /api/agent-sessions` | The user's conversations. |
 | `GET /api/agent-sessions/:id/messages` | A conversation's messages, newest first: `take` of them (100 by default, up to 500). Page back with `before=<message id>`. |
 | `DELETE /api/agent-sessions/:id` | Deletes a conversation. |
 | `GET /api/agent-runs?sessionId=<id>` | A conversation's runs, newest first. |
@@ -143,4 +142,4 @@ A run keeps going when the user leaves the page. To pick it back up, as the widg
 
 ### Which agent
 
-End-user tokens can't list agents: pass the `agentId` from your own configuration. Copy it from the agent's menu in **Agents**.
+Each app has one agent, picked in **Apps**. Every run of the app's users talks to it; to offer another agent, create another app.

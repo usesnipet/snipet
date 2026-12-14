@@ -19,7 +19,7 @@ export function Widget() {
 
   const [view, setView] = useState<View>("chat");
   const [sessionId, setSessionId] = useState<string>();
-  const ready = !!config.token && !!config.agentId;
+  const ready = !!config.token;
   const { data: app } = usePublicApp(config.appId);
 
   return (
@@ -49,8 +49,6 @@ export function Widget() {
 
               {!config.token ? (
                 <Empty>Sign in to chat.</Empty>
-              ) : !config.agentId ? (
-                <Empty>This chat isn't set up yet.</Empty>
               ) : view === "sessions" ? (
                 <Sessions
                   activeId={sessionId}
@@ -60,7 +58,7 @@ export function Widget() {
                   }}
                 />
               ) : (
-                <Chat agentId={config.agentId} sessionId={sessionId} onSessionStarted={setSessionId} />
+                <Chat sessionId={sessionId} onSessionStarted={setSessionId} />
               )}
             </div>
           )}

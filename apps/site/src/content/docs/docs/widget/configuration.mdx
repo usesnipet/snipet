@@ -9,7 +9,6 @@ Pass options to `init()`, as React props, or to `provideSnipet()`. Change them l
 | --- | --- | --- | --- |
 | `apiUrl` | `string` | required | Your Snipet server's URL. |
 | `appId` | `string` | | The app. Without a `token`, the widget signs in an [anonymous user](/docs/auth/anonymous/). |
-| `agentId` | `string` | | The agent to chat with. |
 | `token` | `string` | | An end-user token from your backend. See [identify your users](/docs/auth/). |
 | `getToken` | `() => Promise<string \| null>` | | Called when the token is rejected: return a fresh one, or `null` to sign out. |
 | `theme` | `"light" \| "dark" \| "auto"` | `"light"` | `auto` follows the visitor's system. |

@@ -16,7 +16,6 @@ Using React or Angular? Use [`@snipet/react-widget`](https://github.com/usesnipe
   SnipetWidget.init({
     apiUrl: "https://snipet.example.com",
     appId: "<your app id>",
-    agentId: "<your agent id>",
   });
 </script>
 ```
@@ -33,7 +32,7 @@ npm install @snipet/widget
 ```ts
 import { snipet } from "@snipet/widget";
 
-snipet.init({ apiUrl: "https://snipet.example.com", appId: "...", agentId: "..." });
+snipet.init({ apiUrl: "https://snipet.example.com", appId: "..." });
 snipet.open();
 ```
 
@@ -43,7 +42,7 @@ Self-hosting the script? Pass its URL: `snipet.init(config, "/assets/widget.js")
 
 ## Signing in end users
 
-The widget chats as an end user of a Snipet app. Two ways to get one:
+The widget chats as an end user of a Snipet app, with the app's agent. Two ways to get one:
 
 - **Anonymous:** turn on anonymous access for the app and pass only `appId`. The widget creates an
   anonymous user and keeps it in `localStorage`, so the same visitor gets their chats back.
@@ -59,7 +58,6 @@ The widget chats as an end user of a Snipet app. Two ways to get one:
   ```ts
   snipet.init({
     apiUrl,
-    agentId,
     token,
     // Called when the token expires: return a fresh one, or null to sign out.
     getToken: () =>
@@ -79,7 +77,6 @@ The API must allow your site's origin: set `CORS_ORIGINS` on the Snipet server.
 | ---------------------------------------------- | ------------------------------- | --------- | -------------------------------------------------------- |
 | `apiUrl`                                       | `string`                        | required  | Snipet server URL.                                       |
 | `appId`                                        | `string`                        |           | App id; enables anonymous mode when no `token` is given. |
-| `agentId`                                      | `string`                        |           | Agent to chat with.                                      |
 | `token`                                        | `string`                        |           | End-user app token.                                      |
 | `getToken`                                     | `() => Promise<string \| null>` |           | Renews `token` when it's rejected.                       |
 | `theme`                                        | `"light" \| "dark" \| "auto"`   | `"light"` | `auto` follows the OS.                                   |

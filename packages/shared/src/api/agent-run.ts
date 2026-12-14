@@ -32,9 +32,9 @@ export const findAgentRunsParamsSchema = paginationParamsSchema.extend({
 });
 export type FindAgentRunsParams = z.infer<typeof findAgentRunsParamsSchema>;
 
-/** No sessionId starts a new session. */
+/** No sessionId starts a new session. An app's end users always talk to the app's agent, so they leave agentId out. */
 export const startAgentRunSchema = z.object({
-  agentId: z.uuid(),
+  agentId: z.uuid().optional(),
   sessionId: z.uuid().optional(),
   input: z.string().trim().min(1),
 });
