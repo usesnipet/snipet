@@ -18,7 +18,7 @@ const update = (fields: Record<string, unknown> = {}) => ({
 describe("TelegramChannelDriver", () => {
   it("reads a private text message", () => {
     expect(driver.parse(update())).toEqual([
-      { providerMessageId: "7", chatId: "42", externalUserId: "tg:99", name: "Ada Lovelace", text: "hi" },
+      { providerMessageId: "42:1", chatId: "42", externalUserId: "tg:99", name: "Ada Lovelace", text: "hi" },
     ]);
   });
 
@@ -33,6 +33,21 @@ describe("TelegramChannelDriver", () => {
     expect(driver.verify({ "x-telegram-bot-api-secret-token": "s3cret" }, "s3cret")).toBe(true);
     expect(driver.verify({ "x-telegram-bot-api-secret-token": "nope" }, "s3cret")).toBe(false);
     expect(driver.verify({}, "s3cret")).toBe(false);
+  });
+
+  it("quotes the message in the reply's first part only", async () => {
+    const bodies: unknown[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (_url, init) => {
+      bodies.push(JSON.parse(init?.body as string));
+      return Promise.resolve(Response.json({ ok: true }));
+    };
+    const long = "a".repeat(4096);
+    await driver.send("42", `${long} b`, { botToken: "1:a" }, "42:1").finally(() => (globalThis.fetch = realFetch));
+    expect(bodies).toEqual([
+      { chat_id: "42", text: long, reply_parameters: { message_id: 1, allow_sending_without_reply: true } },
+      { chat_id: "42", text: "b" },
+    ]);
   });
 
   it("refuses a token that isn't a bot token", () => {

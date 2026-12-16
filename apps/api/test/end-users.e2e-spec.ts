@@ -13,6 +13,8 @@ const { DEFAULT_TENANT_ID } = await import("../src/common/tenant/tenant-owned-en
 const { MemoryProfileStore, MemoryScope } = await import("../src/core/store/memory-profile.store.js");
 const { MessageStore } = await import("../src/core/store/message.store.js");
 const { AgentMessageEntity } = await import("../src/modules/agent-session/agent-message.entity.js");
+const { AgentRunner } = await import("../src/core/run/agent.runner.js");
+const { AgentRunService } = await import("../src/modules/agent-run/agent-run.service.js");
 const { AgentRunEntity } = await import("../src/modules/agent-run/agent-run.entity.js");
 const { AgentEntity } = await import("../src/modules/agent/agent.entity.js");
 const { AgentSessionService } = await import("../src/modules/agent-session/agent-session.service.js");
@@ -42,7 +44,9 @@ describe("End users (e2e)", () => {
     await app.init();
     dataSource = app.get(DataSource);
     await dataSource.getRepository(AgentEntity).insert({ id: agentId, name: "E2E agent" });
-    await dataSource.getRepository(AppEntity).insert({ id: appId, name: "E2E app", appKey: "web", config: {} });
+    await dataSource
+      .getRepository(AppEntity)
+      .insert({ id: appId, name: "E2E app", appKey: "web", config: {}, agentId });
   });
 
   afterAll(async () => {
@@ -119,17 +123,85 @@ describe("End users (e2e)", () => {
     }
 
     const runId = randomUUID();
-    await dataSource.getRepository(AgentRunEntity).insert({ id: runId, sessionId, status: "completed" as never });
+    const run = await dataSource
+      .getRepository(AgentRunEntity)
+      .save({ id: runId, sessionId, status: "completed" as never });
     const messagesRepo = dataSource.getRepository(AgentMessageEntity);
     for (const { endUserId } of [ana, beto]) {
       await messagesRepo.insert({ sessionId, runId, endUserId, role: "user" as never, parts: [] });
     }
     const authorsOf = async () =>
-      (await app.get(MessageStore).listRecent(ana, sessionId, 5)).map(({ author }) => author?.name);
+      (await app.get(MessageStore).listRecent(ana, run, 5)).map(({ author }) => author?.name);
     await expect(authorsOf()).resolves.toEqual(["Ana", "Beto"]);
 
     // The chat keeps the messages of someone deleted.
     await dataSource.getRepository(EndUserEntity).delete(beto.endUserId!);
     await expect(authorsOf()).resolves.toEqual(["Ana", undefined]);
+  });
+
+  it("reads the finished runs grouped by run, then its own, and no other running one", async () => {
+    const ana = await callerOf("ana");
+    const { id: sessionId } = await app.get(AgentSessionService).create(ana, { agentId, title: "t" });
+    const startRun = (status: string, minute: number) =>
+      dataSource
+        .getRepository(AgentRunEntity)
+        .save({ id: randomUUID(), sessionId, status: status as never, createdAt: new Date(2026, 0, 1, 0, minute) });
+    const first = await startRun("completed", 1);
+    const second = await startRun("completed", 2);
+    const own = await startRun("running", 3);
+    // Started after it, and one of them already finished.
+    const later = await startRun("completed", 4);
+    const other = await startRun("running", 5);
+    const say = (runId: string, text: string) =>
+      dataSource
+        .getRepository(AgentMessageEntity)
+        .insert({ sessionId, runId, role: "user" as never, parts: [{ type: "text", text } as never] });
+    // Interleaved, as overlapping runs store them.
+    for (const [run, text] of [
+      [first, "1a"],
+      [second, "2a"],
+      [own, "own"],
+      [first, "1b"],
+      [other, "other"],
+      [later, "later"],
+      [second, "2b"],
+    ] as const)
+      await say(run.id, text);
+
+    const textsOf = async (previousRuns: number) =>
+      (await app.get(MessageStore).listRecent(ana, own, previousRuns)).map(
+        ({ parts }) => (parts[0] as { text: string }).text,
+      );
+    await expect(textsOf(5)).resolves.toEqual(["1a", "1b", "2a", "2b", "later", "own"]);
+    await expect(textsOf(1)).resolves.toEqual(["later", "own"]);
+  });
+
+  it("runs a chat's messages at the same time, and anyone else's one at a time", async () => {
+    const runService = app.get(AgentRunService);
+    const [ana, sessionService] = [await callerOf("ana"), app.get(AgentSessionService)];
+    const chat = ctx.withAuth({
+      type: "channel",
+      app: { id: appId, tenantId: DEFAULT_TENANT_ID },
+      externalUserId: "ana",
+      endUserId: ana.endUserId!,
+      chatId: "parallel",
+      name: null,
+    });
+    const startTwice = async (caller: typeof ana, sessionId: string) => {
+      const started = await Promise.allSettled([1, 2].map(() => runService.start(caller, { sessionId, input: "hi" })));
+      return started.map((result) => result.status).sort();
+    };
+    // The runs never end: the runner is the only thing that would finish them.
+    const runner = app.get(AgentRunner);
+    const run = runner.run.bind(runner);
+    runner.run = () => Promise.resolve();
+    try {
+      const chatSessionId = await sessionService.ensureChat(chat, agentId, "hi");
+      await expect(startTwice(chat, chatSessionId)).resolves.toEqual(["fulfilled", "fulfilled"]);
+      const { id: ownSessionId } = await sessionService.create(ana, { agentId, title: "t" });
+      await expect(startTwice(ana, ownSessionId)).resolves.toEqual(["fulfilled", "rejected"]);
+    } finally {
+      runner.run = run;
+    }
   });
 });

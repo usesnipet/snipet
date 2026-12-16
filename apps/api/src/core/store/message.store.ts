@@ -7,8 +7,13 @@ export type HistoryMessage = AgentMessage & { author: { id: string; name: string
 
 /** Where a run reads its session's history and stores the messages it produces. */
 export abstract class MessageStore {
-  /** The messages of the session's last `runs` runs, oldest first. */
-  abstract listRecent(ctx: CoreContext, sessionId: string, runs: number): Promise<HistoryMessage[]>;
+  /**
+   * The messages of the session's last `previousRuns` finished runs, oldest
+   * run first, then the run's own. Runs going at the same time are left out,
+   * their answers being incomplete; each run's messages come together, as
+   * runs that overlapped stored theirs interleaved.
+   */
+  abstract listRecent(ctx: CoreContext, run: AgentRun, previousRuns: number): Promise<HistoryMessage[]>;
 
   /** Stores a message of the run; `model` is the "llm/model" that wrote an assistant message. */
   abstract add(ctx: CoreContext, run: AgentRun, message: LLMMessage, model: string | null): Promise<AgentMessage>;

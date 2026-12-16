@@ -39,6 +39,7 @@ function setup({
 }: { events?: RunEvent[]; startError?: Error } = {}) {
   const takenIds = new Set<string>();
   const sent: string[] = [];
+  const quoted: (string | undefined)[] = [];
   let resolveSent!: () => void;
   const sentOnce = new Promise<void>((resolve) => (resolveSent = resolve));
   const starts: { sessionId?: string; input: string }[] = [];
@@ -55,8 +56,9 @@ function setup({
   const driver = {
     verify: (headers: Record<string, unknown>) => headers.secret === "s",
     parse: () => [inbound],
-    send: (_chatId: string, text: string) => {
+    send: (_chatId: string, text: string, _options: unknown, replyTo?: string) => {
       sent.push(text);
+      quoted.push(replyTo);
       resolveSent();
       return Promise.resolve();
     },
@@ -82,7 +84,7 @@ function setup({
   const endUserService = { ensure: () => Promise.resolve("end-user-1") } as unknown as EndUserService;
   const manager = { getRepository: () => repo } as unknown as EntityManager;
   const service = new AppChannelService(manager, appService, agentRunService, agentSessionService, endUserService);
-  return { service, sent, sentOnce, starts };
+  return { service, sent, quoted, sentOnce, starts };
 }
 
 const ctx = AppContext.create("test");
@@ -124,12 +126,13 @@ describe("AppChannelService.receive", () => {
     expect(sent).toEqual(["Sorry, I couldn't answer that. Please try again."]);
   });
 
-  it("asks to wait while the previous message is still answered", async () => {
-    const { service, sent, sentOnce } = setup({ startError: Object.assign(new Error("busy"), { status: 409 }) });
+  it("says so when the run can't start, quoting the message", async () => {
+    const { service, sent, quoted, sentOnce } = setup({ startError: new Error("agent is disabled") });
 
     await service.receive(ctx, app.id, { secret: "s" }, {});
     await sentOnce;
 
-    expect(sent[0]).toMatch(/still answering/);
+    expect(sent).toEqual(["Sorry, I couldn't answer that. Please try again."]);
+    expect(quoted).toEqual([inbound.providerMessageId]);
   });
 });

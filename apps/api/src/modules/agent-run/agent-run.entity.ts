@@ -6,7 +6,6 @@ import { Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 import { AgentSessionEntity } from "../agent-session/agent-session.entity.js";
 
 @Entity("agent_runs")
-@Index(["sessionId"], { unique: true, where: `"status" = 'running'` })
 // For counting a tenant's runs this month (QuotaService).
 @Index("IDX_agent_runs_tenant_created", ["tenantId", "createdAt"])
 export class AgentRunEntity extends TenantOwnedEntity implements AgentRun {

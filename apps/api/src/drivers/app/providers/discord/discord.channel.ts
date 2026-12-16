@@ -7,7 +7,7 @@ import { z } from "zod";
 import { splitText } from "../../../shared/split-text.js";
 
 import type { ChannelDriver, InboundMessage } from "#src/core/app/driver.js";
-import type { GatewayMessageCreateDispatchData } from "discord-api-types/v10";
+import type { GatewayMessageCreateDispatchData, RESTPostAPIChannelMessageJSONBody } from "discord-api-types/v10";
 
 /** Longest text one Discord message holds. */
 const DISCORD_MESSAGE_LIMIT = 2000;
@@ -80,11 +80,13 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
     };
   }
 
-  async send(chatId: string, text: string, { botToken }: DiscordOptions): Promise<void> {
+  async send(chatId: string, text: string, { botToken }: DiscordOptions, replyTo?: string): Promise<void> {
     const rest = this.rest(botToken);
-    for (const content of splitText(text, DISCORD_MESSAGE_LIMIT)) {
+    for (const [i, content] of splitText(text, DISCORD_MESSAGE_LIMIT).entries()) {
       // No pings from the agent's text: an "@everyone" in a reply stays plain text.
-      await rest.post(Routes.channelMessages(chatId), { body: { content, allowed_mentions: { parse: [] } } });
+      const body: RESTPostAPIChannelMessageJSONBody = { content, allowed_mentions: { parse: [] } };
+      if (replyTo && i === 0) body.message_reference = { message_id: replyTo, fail_if_not_exists: false };
+      await rest.post(Routes.channelMessages(chatId), { body });
     }
   }
 

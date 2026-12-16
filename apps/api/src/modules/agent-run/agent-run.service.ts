@@ -82,16 +82,19 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     if (sessionId) {
       const session = await this.sessionService.findById(ctx, sessionId);
       if (session.agentId !== agentId) throw new BadRequestException("the session belongs to another agent");
-      if (await this.repositoryOf(ctx, AgentRunEntity).existsBy({ sessionId, status: AgentRunStatus.RUNNING })) {
-        throw new ConflictException("the session already has a running run");
-      }
     }
 
     const run = await this.transaction(ctx, async (ctx) => {
       const runsRepo = this.repositoryOf(ctx, AgentRunEntity);
       let id = sessionId;
-      if (id) await this.sessionService.updateById(ctx, id, { updatedAt: new Date() });
-      else ({ id } = await this.sessionService.create(ctx, { agentId, title: sessionTitleOf(input) }));
+      if (id) {
+        // Also locks the session's row: a start at the same time waits here, then sees this one's run.
+        await this.sessionService.updateById(ctx, id, { updatedAt: new Date() });
+        // A chat has many people asking at once; anywhere else one person waits for their answer.
+        if (!ctx.chatId && (await runsRepo.existsBy({ sessionId: id, status: AgentRunStatus.RUNNING }))) {
+          throw new ConflictException("the session already has a running run");
+        }
+      } else ({ id } = await this.sessionService.create(ctx, { agentId, title: sessionTitleOf(input) }));
       const run = await runsRepo.save({ sessionId: id, status: AgentRunStatus.RUNNING });
       await this.repositoryOf(ctx, AgentMessageEntity).save({
         sessionId: id,

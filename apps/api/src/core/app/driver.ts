@@ -42,8 +42,12 @@ export interface ChannelDriver<Opts = unknown> extends BaseDriver<Opts> {
    * the returned function closes it. Rejects when it can't open (a bad token).
    */
   listen?(options: Opts, onMessage: (message: InboundMessage) => void): Promise<() => Promise<void>>;
-  /** Sends text to a chat, formatted for the platform and split to its length limit. */
-  send(chatId: string, text: string, options: Opts): Promise<void>;
+  /**
+   * Sends text to a chat, formatted for the platform and split to its length
+   * limit, quoting the message `replyTo` (a providerMessageId) when the
+   * platform can. A message deleted meanwhile doesn't keep the text from going.
+   */
+  send(chatId: string, text: string, options: Opts, replyTo?: string): Promise<void>;
 }
 
 /** Lets end users call Snipet's API directly with app tokens, and says from where. */

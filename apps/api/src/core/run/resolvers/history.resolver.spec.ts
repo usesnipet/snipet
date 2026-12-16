@@ -32,8 +32,8 @@ const toolResult = (toolCallId: string, content: string) => ({
 /** A resolver over `messages`, recording what it was asked for. */
 function resolverOf(messages: HistoryMessage[], asked: unknown[] = []) {
   const store = {
-    listRecent: (_ctx: CoreContext, sessionId: string, runs: number) => {
-      asked.push({ sessionId, runs });
+    listRecent: (_ctx: CoreContext, { id }: AgentRun, previousRuns: number) => {
+      asked.push({ id, previousRuns });
       return Promise.resolve(messages);
     },
   } as MessageStore;
@@ -44,10 +44,10 @@ const agent = { historyRuns: 2 } as Agent;
 const run = { id: "r3", sessionId: "s1" } as AgentRun;
 
 describe("HistoryResolver", () => {
-  it("asks for the current run and the agent's historyRuns before it", async () => {
+  it("asks for the agent's historyRuns before the current run", async () => {
     const asked: unknown[] = [];
     await resolverOf([], asked).resolve(ctx, { agent, run });
-    expect(asked).toEqual([{ sessionId: "s1", runs: 3 }]);
+    expect(asked).toEqual([{ id: "r3", previousRuns: 2 }]);
   });
 
   it("omits tool results older than the last two runs and drops unpaired calls and results", async () => {

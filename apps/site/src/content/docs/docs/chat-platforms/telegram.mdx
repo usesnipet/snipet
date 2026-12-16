@@ -24,6 +24,6 @@ Open your bot in Telegram and send it a message.
 - Private chats with the bot. Group messages are ignored for now.
 - Text messages. Photos, voice notes and files are ignored for now.
 - One conversation per person: every message continues it, and the agent's memory keeps what matters across conversations.
-- A message sent while the agent is still answering the previous one gets a short reply asking to send it again.
+- Several messages at once: each gets its own answer, quoting the message. An answer doesn't take into account the ones still being written.
 
 Deleting the app removes the bot's webhook, and the bot stops answering.

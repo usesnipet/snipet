@@ -1,4 +1,6 @@
-import { toInboundMessage } from "./discord.channel.js";
+import { REST } from "@discordjs/rest";
+
+import { DiscordChannelDriver, toInboundMessage } from "./discord.channel.js";
 
 import type { GatewayMessageCreateDispatchData } from "discord-api-types/v10";
 
@@ -54,5 +56,28 @@ describe("toInboundMessage", () => {
       toInboundMessage(dm({ author: { id: "5555", username: "bot", global_name: null, bot: true } as never }), BOT),
     ).toBeUndefined();
     expect(toInboundMessage(dm({ content: "" }), BOT)).toBeUndefined();
+  });
+});
+
+describe("DiscordChannelDriver.send", () => {
+  it("quotes the message in the reply's first part only, pinging no one", async () => {
+    const bodies: unknown[] = [];
+    const realPost = Object.getOwnPropertyDescriptor(REST.prototype, "post")!;
+    REST.prototype.post = (_route, request) => {
+      bodies.push(request?.body);
+      return Promise.resolve({});
+    };
+    const long = "a".repeat(2000);
+    await new DiscordChannelDriver()
+      .send("2222", `${long} b`, { botToken: "t" }, "1111")
+      .finally(() => Object.defineProperty(REST.prototype, "post", realPost));
+    expect(bodies).toEqual([
+      {
+        content: long,
+        allowed_mentions: { parse: [] },
+        message_reference: { message_id: "1111", fail_if_not_exists: false },
+      },
+      { content: "b", allowed_mentions: { parse: [] } },
+    ]);
   });
 });

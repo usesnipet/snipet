@@ -29,14 +29,14 @@ function withAuthorName({ parts, author }: HistoryMessage): LLMMessagePart[] {
 
 /**
  * The conversation the models see: the current run and the agent's
- * historyRuns before it, ending with the run's user message. When several
+ * historyRuns finished before it, ending with the run's user message. When several
  * people wrote in it, each one's messages start with their name.
  */
 export class HistoryResolver {
   constructor(private readonly messageStore: MessageStore) {}
 
   async resolve(ctx: CoreContext, { agent, run }: HistoryResolverOptions): Promise<LLMMessage[]> {
-    const messages = await this.messageStore.listRecent(ctx, run.sessionId, agent.historyRuns + 1);
+    const messages = await this.messageStore.listRecent(ctx, run, agent.historyRuns);
     const runIds = [...new Set(messages.map((m) => m.runId))];
     const fullToolRuns = new Set(runIds.slice(-FULL_TOOL_RUNS));
     // Providers reject calls without results and results without calls; a

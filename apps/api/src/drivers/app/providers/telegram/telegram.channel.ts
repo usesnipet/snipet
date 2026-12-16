@@ -19,9 +19,9 @@ type TelegramOptions = z.infer<typeof optionsSchema>;
 
 /** The parts of an Update read here; anything else is ignored. */
 const updateSchema = z.object({
-  update_id: z.number(),
   message: z
     .object({
+      message_id: z.number(),
       chat: z.object({ id: z.number(), type: z.string() }),
       from: z
         .object({ id: z.number(), first_name: z.string().optional(), last_name: z.string().optional() })
@@ -63,7 +63,8 @@ export class TelegramChannelDriver extends Driver(optionsSchema) implements Chan
     const name = [message.from.first_name, message.from.last_name].filter(Boolean).join(" ");
     return [
       {
-        providerMessageId: String(update.data.update_id),
+        // With the chat: a message_id alone is only unique within it.
+        providerMessageId: `${message.chat.id}:${message.message_id}`,
         chatId: String(message.chat.id),
         externalUserId: `tg:${message.from.id}`,
         name: name || null,
@@ -72,9 +73,12 @@ export class TelegramChannelDriver extends Driver(optionsSchema) implements Chan
     ];
   }
 
-  async send(chatId: string, text: string, options: TelegramOptions): Promise<void> {
-    for (const chunk of splitText(text, TELEGRAM_MESSAGE_LIMIT)) {
-      await this.call(options, "sendMessage", { chat_id: chatId, text: chunk });
+  async send(chatId: string, text: string, options: TelegramOptions, replyTo?: string): Promise<void> {
+    const quote = replyTo && {
+      reply_parameters: { message_id: Number(replyTo.split(":").at(-1)), allow_sending_without_reply: true },
+    };
+    for (const [i, chunk] of splitText(text, TELEGRAM_MESSAGE_LIMIT).entries()) {
+      await this.call(options, "sendMessage", { chat_id: chatId, text: chunk, ...(i === 0 && quote) });
     }
   }
 
