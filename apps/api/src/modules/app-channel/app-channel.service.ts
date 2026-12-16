@@ -7,8 +7,8 @@ import { LLMMessagePartType, LLMRole } from "@snipet/shared/core";
 import { EntityManager, LessThan, QueryFailedError } from "typeorm";
 
 import { AgentRunService } from "../agent-run/agent-run.service.js";
-import { AgentSessionEntity } from "../agent-session/agent-session.entity.js";
-import { ownedBy } from "../agent-session/agent-session.service.js";
+import { AgentSessionService } from "../agent-session/agent-session.service.js";
+import { sessionTitleOf } from "../agent-session/session-title.js";
 import { AppService } from "../app/app.service.js";
 import { EndUserService } from "../end-user/end-user.service.js";
 
@@ -41,7 +41,7 @@ const textOf = (message: AgentMessage) =>
 
 /**
  * Chat platform apps' messages: each verified, taken once, answered by the
- * app's agent in the end user's one session, the replies sent back through
+ * app's agent in the chat's one session, the replies sent back through
  * the app's channel driver.
  */
 @Injectable()
@@ -52,6 +52,7 @@ export class AppChannelService extends BaseService<AppContext> {
     manager: EntityManager,
     private readonly appService: AppService,
     private readonly agentRunService: AgentRunService,
+    private readonly agentSessionService: AgentSessionService,
     private readonly endUserService: EndUserService,
   ) {
     super(manager);
@@ -85,7 +86,7 @@ export class AppChannelService extends BaseService<AppContext> {
    */
   async handle(ctx: AppContext, channel: AppChannel, message: InboundMessage): Promise<void> {
     const { app } = channel;
-    const { externalUserId, name } = message;
+    const { externalUserId, chatId, name } = message;
     const endUserId = await this.endUserService.ensure(ctx.withTenant(app.tenantId), {
       appId: app.id,
       externalId: externalUserId,
@@ -96,6 +97,7 @@ export class AppChannelService extends BaseService<AppContext> {
       app: { id: app.id, tenantId: app.tenantId },
       externalUserId,
       endUserId,
+      chatId,
       name,
     });
     if (!(await this.take(messageCtx, app.id, message.providerMessageId))) return;
@@ -124,13 +126,16 @@ export class AppChannelService extends BaseService<AppContext> {
     }
   }
 
-  /** Runs the message in the user's session and sends each assistant text as it's stored. */
+  /** Runs the message in the chat's session and sends each assistant text as it's stored. */
   private async answer(ctx: AppContext, { app, driver, options }: AppChannel, message: InboundMessage): Promise<void> {
     const send = (text: string) => driver.send(message.chatId, text, options);
     let run;
     try {
       run = await this.agentRunService.start(ctx, {
-        sessionId: await this.findSessionId(ctx, app.agentId),
+        // Without an agent, start says so.
+        sessionId: app.agentId
+          ? await this.agentSessionService.ensureChat(ctx, app.agentId, sessionTitleOf(message.text))
+          : undefined,
         input: message.text,
       });
     } catch (error) {
@@ -148,16 +153,5 @@ export class AppChannelService extends BaseService<AppContext> {
         await send(FAILED_REPLY);
       }
     }
-  }
-
-  /** The user's latest session with the app's agent; undefined starts the first one. */
-  private async findSessionId(ctx: AppContext, agentId: string | null): Promise<string | undefined> {
-    if (!agentId) return undefined;
-    const session = await this.repositoryOf(ctx, AgentSessionEntity).findOne({
-      select: { id: true },
-      where: { agentId, ...ownedBy(ctx) },
-      order: { updatedAt: "DESC" },
-    });
-    return session?.id;
   }
 }

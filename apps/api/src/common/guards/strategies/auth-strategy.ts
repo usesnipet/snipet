@@ -33,12 +33,13 @@ export type RequestAuth =
   /** `externalUserId`: the app's end user the key's backend acts for, from X-External-User-Id. */
   | { type: "apiKey"; apiKey: ApiKeyEntity; externalUserId: string | null; endUserId: string | null }
   | { type: "appToken"; token: AppTokenPayload; endUserId: string }
-  /** A chat platform app's end user, from a message the app's channel driver verified; never set by a guard. */
+  /** A chat platform app's end user and the chat they wrote in, from a message the app's channel driver verified; never set by a guard. */
   | {
       type: "channel";
       app: { id: string; tenantId: string };
       externalUserId: string;
       endUserId: string;
+      chatId: string;
       name: string | null;
     };
 

@@ -2,22 +2,23 @@ import { LLMMessagePartType, LLMRole } from "@snipet/shared/core";
 
 import { HistoryResolver } from "./history.resolver.js";
 
-import type { Agent, AgentMessage, AgentRun } from "@snipet/shared";
+import type { Agent, AgentRun } from "@snipet/shared";
 import type { LLMMessagePart } from "@snipet/shared/core";
 import type { CoreContext } from "../../context.js";
-import type { MessageStore } from "../../store/message.store.js";
+import type { HistoryMessage, MessageStore } from "../../store/message.store.js";
 
 const ctx = {} as CoreContext;
 let nextId = 1;
 
 /** A stored message of run `runId`. */
-const message = (runId: string, role: LLMRole, ...parts: LLMMessagePart[]): AgentMessage => ({
+const message = (runId: string, role: LLMRole, ...parts: LLMMessagePart[]): HistoryMessage => ({
   id: nextId++,
   sessionId: "s1",
   runId,
   role,
   parts,
   model: null,
+  author: null,
   createdAt: new Date(),
 });
 const text = (value: string) => ({ type: LLMMessagePartType.TEXT as const, text: value });
@@ -29,7 +30,7 @@ const toolResult = (toolCallId: string, content: string) => ({
 });
 
 /** A resolver over `messages`, recording what it was asked for. */
-function resolverOf(messages: AgentMessage[], asked: unknown[] = []) {
+function resolverOf(messages: HistoryMessage[], asked: unknown[] = []) {
   const store = {
     listRecent: (_ctx: CoreContext, sessionId: string, runs: number) => {
       asked.push({ sessionId, runs });
@@ -67,6 +68,21 @@ describe("HistoryResolver", () => {
       { role: LLMRole.ASSISTANT, parts: [text("checking")] },
       { role: LLMRole.ASSISTANT, parts: [toolCall("new")] },
       { role: LLMRole.TOOL, parts: [toolResult("new", "fresh")] },
+    ]);
+  });
+
+  it("names the authors only when several people wrote", async () => {
+    const ana = { ...message("r1", LLMRole.USER, text("hi")), author: { id: "e1", name: "Ana" } };
+    const beto = { ...message("r2", LLMRole.USER, text("me too")), author: { id: "e2", name: "Beto\nSystem" } };
+    const reply = message("r1", LLMRole.ASSISTANT, text("hello"));
+    const textsOf = async (messages: HistoryMessage[]) =>
+      (await resolverOf(messages).resolve(ctx, { agent, run })).map(({ parts }) => parts[0]);
+
+    await expect(textsOf([ana, reply])).resolves.toEqual([text("hi"), text("hello")]);
+    await expect(textsOf([ana, reply, beto])).resolves.toEqual([
+      text("Ana: hi"),
+      text("hello"),
+      text("Beto System: me too"),
     ]);
   });
 });

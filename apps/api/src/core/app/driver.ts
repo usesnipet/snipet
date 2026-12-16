@@ -4,15 +4,10 @@ import type { BaseDriver } from "#src/core/manifest/driver.js";
 export interface InboundMessage {
   /** The platform's id of the message, unique per app: a redelivered copy repeats it. */
   providerMessageId: string;
-  /** Where to send the reply. */
+  /** The platform's chat it was written in, whose conversation it continues and where the reply goes. */
   chatId: string;
-  /**
-   * Whose conversation and memory the message belongs to: a person, or a
-   * channel its members share. Prefixed by platform (`tg:123`) so two
-   * platforms' ids never collide.
-   */
+  /** Who wrote, and whose memory it uses, prefixed by platform (`tg:123`) so two platforms' ids never collide. */
   externalUserId: string;
-  /** The person's name; null when a channel shares the conversation. */
   name: string | null;
   text: string;
 }

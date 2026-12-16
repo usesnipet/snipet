@@ -96,6 +96,8 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
       await this.repositoryOf(ctx, AgentMessageEntity).save({
         sessionId: id,
         runId: run.id,
+        userId: ctx.owner.userId,
+        endUserId: ctx.endUserId,
         role: LLMRole.USER,
         parts: [{ type: LLMMessagePartType.TEXT as const, text: input }],
         model: null,

@@ -9,6 +9,7 @@ import type { ChannelDriver, InboundMessage } from "#src/core/app/driver.js";
 import type { RunEvent } from "@snipet/shared";
 import type { EntityManager } from "typeorm";
 import type { AgentRunService } from "../agent-run/agent-run.service.js";
+import type { AgentSessionService } from "../agent-session/agent-session.service.js";
 import type { AppEntity } from "../app/app.entity.js";
 import type { AppService } from "../app/app.service.js";
 import type { EndUserService } from "../end-user/end-user.service.js";
@@ -50,7 +51,6 @@ function setup({
       takenIds.add(providerMessageId);
       return Promise.resolve({});
     },
-    findOne: () => Promise.resolve({ id: "session-1" }),
   };
   const driver = {
     verify: (headers: Record<string, unknown>) => headers.secret === "s",
@@ -76,22 +76,25 @@ function setup({
     },
   } as unknown as AgentRunService;
 
+  const agentSessionService = {
+    ensureChat: (ctx: AppContext) => Promise.resolve(`session-of-${ctx.chatId}`),
+  } as unknown as AgentSessionService;
   const endUserService = { ensure: () => Promise.resolve("end-user-1") } as unknown as EndUserService;
   const manager = { getRepository: () => repo } as unknown as EntityManager;
-  const service = new AppChannelService(manager, appService, agentRunService, endUserService);
+  const service = new AppChannelService(manager, appService, agentRunService, agentSessionService, endUserService);
   return { service, sent, sentOnce, starts };
 }
 
 const ctx = AppContext.create("test");
 
 describe("AppChannelService.receive", () => {
-  it("answers in the user's session and sends the agent's text back", async () => {
+  it("answers in the chat's session and sends the agent's text back", async () => {
     const { service, sent, sentOnce, starts } = setup();
 
     await service.receive(ctx, app.id, { secret: "s" }, {});
     await sentOnce;
 
-    expect(starts).toEqual([{ sessionId: "session-1", input: "hi" }]);
+    expect(starts).toEqual([{ sessionId: "session-of-42", input: "hi" }]);
     expect(sent).toEqual(["hello!"]);
   });
 

@@ -118,6 +118,12 @@ export class AppContext extends BaseContext implements CoreContext {
     return auth.type === "user" ? null : auth.endUserId;
   }
 
+  /** The chat platform's chat the request came from, which owns its session; null outside chat platforms. */
+  get chatId(): string | null {
+    const auth = this.authOf();
+    return auth.type === "channel" ? auth.chatId : null;
+  }
+
   /**
    * The tenant the credential was issued for. A user may be in none yet. App
    * tokens from before tenants carry none and can only come from a self-hosted

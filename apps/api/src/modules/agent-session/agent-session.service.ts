@@ -1,5 +1,5 @@
 import { RunEvents } from "#src/core/run/run.events.js";
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common";
 import { CrudService } from "@snipet/server-common";
 import { AgentRunStatus } from "@snipet/shared";
 import { EntityManager, IsNull, LessThan } from "typeorm";
@@ -14,14 +14,26 @@ import type { AppContext } from "#src/common/context/app-context.js";
 import type { FilterQuery } from "@snipet/server-common";
 import type { DeepPartial } from "typeorm";
 
-/** Where clause matching the caller's sessions, a null owner column matching only null. */
-export const ownedBy = (ctx: AppContext) => ({
-  userId: ctx.owner.userId ?? IsNull(),
-  appId: ctx.owner.appId ?? IsNull(),
-  endUserId: ctx.endUserId ?? IsNull(),
+/** The owner columns of the caller's sessions. A chat's session belongs to the chat, not to who wrote. */
+const ownerColumnsOf = (ctx: AppContext) => ({
+  userId: ctx.owner.userId,
+  appId: ctx.owner.appId,
+  endUserId: ctx.chatId ? null : ctx.endUserId,
+  chatId: ctx.chatId,
 });
 
-/** The caller's sessions and their messages: every read and write is scoped to ctx.owner. */
+/** Where clause matching the caller's sessions, a null owner column matching only null. */
+export const ownedBy = (ctx: AppContext) => {
+  const { userId, appId, endUserId, chatId } = ownerColumnsOf(ctx);
+  return {
+    userId: userId ?? IsNull(),
+    appId: appId ?? IsNull(),
+    endUserId: endUserId ?? IsNull(),
+    chatId: chatId ?? IsNull(),
+  };
+};
+
+/** The caller's sessions and their messages: every read and write is scoped to the owner in ctx. */
 @Injectable()
 export class AgentSessionService extends CrudService<AgentSessionEntity, AppContext> {
   constructor(
@@ -47,9 +59,24 @@ export class AgentSessionService extends CrudService<AgentSessionEntity, AppCont
 
   /** A session of the caller: the owner always comes from ctx, never from dto. */
   override async create(ctx: AppContext, dto: DeepPartial<AgentSessionEntity>): Promise<AgentSessionEntity> {
-    const { userId, appId } = ctx.owner;
-    const session = await super.create(ctx, { ...dto, userId, appId, endUserId: ctx.endUserId });
+    const session = await super.create(ctx, { ...dto, ...ownerColumnsOf(ctx) });
     return this.withExternalUserId(ctx, session);
+  }
+
+  /** The id of the chat's one session with the agent, created by its first message. */
+  async ensureChat(ctx: AppContext, agentId: string, title: string): Promise<string> {
+    if (!ctx.chatId) throw new InternalServerErrorException("not called from a chat");
+    const where = { agentId, ...ownedBy(ctx) };
+    const session = await this.repository(ctx).findOne({ select: { id: true }, where });
+    if (session) return session.id;
+    // Two first messages at once: one inserts, both read its row.
+    await this.repository(ctx)
+      .createQueryBuilder()
+      .insert()
+      .values({ ...ownerColumnsOf(ctx), tenantId: ctx.tenantId, agentId, title })
+      .orIgnore()
+      .execute();
+    return (await this.repository(ctx).findOneOrFail({ select: { id: true }, where })).id;
   }
 
   /**
@@ -81,8 +108,8 @@ export class AgentSessionService extends CrudService<AgentSessionEntity, AppCont
     return { data, total, take, skip: 0 };
   }
 
-  /** The caller only reaches their own sessions, so the end user's external id is the caller's. */
+  /** The caller only reaches their own sessions, so the end user's external id is the caller's; a chat's has none. */
   private withExternalUserId(ctx: AppContext, session: AgentSessionEntity): AgentSessionEntity {
-    return Object.assign(session, { externalUserId: ctx.owner.externalUserId });
+    return Object.assign(session, { externalUserId: session.endUserId && ctx.owner.externalUserId });
   }
 }
