@@ -11,6 +11,7 @@ import type { EntityManager } from "typeorm";
 import type { AgentRunService } from "../agent-run/agent-run.service.js";
 import type { AppEntity } from "../app/app.entity.js";
 import type { AppService } from "../app/app.service.js";
+import type { EndUserService } from "../end-user/end-user.service.js";
 
 const app = { id: "app-1", tenantId: "tenant-1", agentId: "agent-1", appKey: "chat", config: {} } as AppEntity;
 const inbound: InboundMessage = {
@@ -75,8 +76,9 @@ function setup({
     },
   } as unknown as AgentRunService;
 
+  const endUserService = { ensure: () => Promise.resolve("end-user-1") } as unknown as EndUserService;
   const manager = { getRepository: () => repo } as unknown as EntityManager;
-  const service = new AppChannelService(manager, appService, agentRunService);
+  const service = new AppChannelService(manager, appService, agentRunService, endUserService);
   return { service, sent, sentOnce, starts };
 }
 

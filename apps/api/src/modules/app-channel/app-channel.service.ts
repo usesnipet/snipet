@@ -10,6 +10,7 @@ import { AgentRunService } from "../agent-run/agent-run.service.js";
 import { AgentSessionEntity } from "../agent-session/agent-session.entity.js";
 import { ownedBy } from "../agent-session/agent-session.service.js";
 import { AppService } from "../app/app.service.js";
+import { EndUserService } from "../end-user/end-user.service.js";
 
 import { AppInboundMessageEntity } from "./app-inbound-message.entity.js";
 
@@ -51,6 +52,7 @@ export class AppChannelService extends BaseService<AppContext> {
     manager: EntityManager,
     private readonly appService: AppService,
     private readonly agentRunService: AgentRunService,
+    private readonly endUserService: EndUserService,
   ) {
     super(manager);
   }
@@ -83,11 +85,18 @@ export class AppChannelService extends BaseService<AppContext> {
    */
   async handle(ctx: AppContext, channel: AppChannel, message: InboundMessage): Promise<void> {
     const { app } = channel;
+    const { externalUserId, name } = message;
+    const endUserId = await this.endUserService.ensure(ctx.withTenant(app.tenantId), {
+      appId: app.id,
+      externalId: externalUserId,
+      name,
+    });
     const messageCtx = ctx.withAuth({
       type: "channel",
       app: { id: app.id, tenantId: app.tenantId },
-      externalUserId: message.externalUserId,
-      name: message.name,
+      externalUserId,
+      endUserId,
+      name,
     });
     if (!(await this.take(messageCtx, app.id, message.providerMessageId))) return;
     void this.answer(messageCtx, channel, message).catch((error: unknown) => {
@@ -146,7 +155,7 @@ export class AppChannelService extends BaseService<AppContext> {
     if (!agentId) return undefined;
     const session = await this.repositoryOf(ctx, AgentSessionEntity).findOne({
       select: { id: true },
-      where: { agentId, ...ownedBy(ctx.owner) },
+      where: { agentId, ...ownedBy(ctx) },
       order: { updatedAt: "DESC" },
     });
     return session?.id;

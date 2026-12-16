@@ -14,6 +14,7 @@ import { UserStrategy } from "./strategies/user.strategy.js";
 
 import type { ApiKeyService } from "#src/modules/api-key/api-key.service.js";
 import type { AppService } from "#src/modules/app/app.service.js";
+import type { EndUserService } from "#src/modules/end-user/end-user.service.js";
 
 const jwt = new JwtService({ secret: "test" });
 const apiKeys = {
@@ -24,11 +25,15 @@ const apps = {
   allowsOrigin: (_ctx: unknown, _id: string, origin?: string) =>
     Promise.resolve(!origin || origin === "https://shop.com"),
 } as unknown as AppService;
+const endUsers = {
+  ensure: (_ctx: unknown, { appId, externalId }: { appId: string; externalId: string }) =>
+    Promise.resolve(`${appId}/${externalId}`),
+} as unknown as EndUserService;
 const guard = new AuthGuard(
   new Reflector(),
   new UserStrategy(jwt),
-  new ApiKeyStrategy(apiKeys),
-  new AppTokenStrategy(jwt, apps),
+  new ApiKeyStrategy(apiKeys, endUsers),
+  new AppTokenStrategy(jwt, apps, endUsers),
 );
 
 // Builds a route from class/method decorators and runs the guard with headers.
@@ -102,6 +107,7 @@ describe("AuthGuard", () => {
     await expect(run({ cls: Private(UserAuth(), ApiKeyAuth()) }, { "x-api-key": "k" })).resolves.toMatchObject({
       type: "apiKey",
       externalUserId: null,
+      endUserId: null,
     });
   });
 
@@ -109,6 +115,7 @@ describe("AuthGuard", () => {
     const route = { cls: Private(ApiKeyAuth()) };
     await expect(run(route, { "x-api-key": "k", "x-external-user-id": "eu-1" })).resolves.toMatchObject({
       externalUserId: "eu-1",
+      endUserId: "app-1/eu-1",
     });
     await expect(run(route, { "x-api-key": "k", "x-external-user-id": "" })).rejects.toBeInstanceOf(
       BadRequestException,
@@ -131,6 +138,7 @@ describe("AuthGuard", () => {
     await expect(run({ cls: Private(UserAuth(Role.Admin), AppTokenAuth()) }, appToken)).resolves.toMatchObject({
       type: "appToken",
       token: { sub: "end-user", app: { id: "app-1" } },
+      endUserId: "app-1/end-user",
     });
   });
 

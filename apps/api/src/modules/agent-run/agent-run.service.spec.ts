@@ -23,6 +23,7 @@ const endUser = AppContext.create("test")
   .withAuth({
     type: "appToken",
     token: { sub: "u-1", user: {}, app: { id: "app-1", name: "Shop" } },
+    endUserId: "end-user-1",
   })
   .unscoped();
 const panelUser = AppContext.create("test").withAuth({

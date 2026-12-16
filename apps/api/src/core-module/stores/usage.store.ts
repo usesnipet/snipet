@@ -22,7 +22,7 @@ export class DatabaseUsageStore extends BaseService<AppContext> implements Usage
   }
 
   async record(ctx: AppContext, agent: Agent, run: AgentRun, { connectionId, model, usage }: LLMCall): Promise<void> {
-    const { userId, appId, externalUserId } = ctx.owner;
+    const { userId, appId } = ctx.owner;
     const price = this.modelPricesService.find(model);
     await this.repositoryOf(ctx, UsageRecordEntity).insert({
       agentId: agent.id,
@@ -30,7 +30,7 @@ export class DatabaseUsageStore extends BaseService<AppContext> implements Usage
       runId: run.id,
       userId,
       appId,
-      externalUserId,
+      endUserId: ctx.endUserId,
       connectionId,
       model,
       inputTokens: usage.inputTokens,

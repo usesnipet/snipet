@@ -32,8 +32,8 @@ export class UsageRecordEntity implements UsageRecord {
   @Column({ type: "uuid", nullable: true })
   appId: string | null;
 
-  @Column({ type: "varchar", length: 255, nullable: true })
-  externalUserId: string | null;
+  @Column({ type: "uuid", nullable: true })
+  endUserId: string | null;
 
   @Column({ type: "uuid" })
   connectionId: string;

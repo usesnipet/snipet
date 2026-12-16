@@ -112,6 +112,12 @@ export class AppContext extends BaseContext implements CoreContext {
     }
   }
 
+  /** Our id of the end user the request acts for; null for a panel user or an app acting for itself. */
+  get endUserId(): string | null {
+    const auth = this.authOf();
+    return auth.type === "user" ? null : auth.endUserId;
+  }
+
   /**
    * The tenant the credential was issued for. A user may be in none yet. App
    * tokens from before tenants carry none and can only come from a self-hosted

@@ -11,5 +11,7 @@ export type Owner =
  */
 export interface CoreContext {
   readonly owner: Owner;
+  /** Our id of the owner's end user, which externalUserId names outside; null when there is none. */
+  readonly endUserId: string | null;
   readonly requestId: string;
 }

@@ -10,8 +10,8 @@ export enum MemoryScope {
 /** All scopes, in order of precedence. */
 export const ALL_SCOPES = [MemoryScope.USER, MemoryScope.AGENT];
 
-/** Where a memory lives: the session fields that name the agent, the app and the end user. */
-export type MemoryTarget = Pick<AgentSession, "agentId" | "appId" | "userId" | "externalUserId">;
+/** Where a memory lives: the agent, and the panel user or the app's end user it talks to, if any. */
+export type MemoryTarget = Pick<AgentSession, "agentId" | "userId"> & { endUserId: string | null };
 
 /** One scope's fixed memory: a short block injected into every run. */
 export interface MemoryProfile {

@@ -4,12 +4,13 @@ import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 
 import { AgentEntity } from "../agent/agent.entity.js";
 import { AppEntity } from "../app/app.entity.js";
+import { EndUserEntity } from "../end-user/end-user.entity.js";
 import { UserEntity } from "../user/user.entity.js";
 
 @Entity("agent_sessions")
-@Index(["appId", "externalUserId"])
+@Index(["appId", "endUserId"])
 @Check("CHK_agent_sessions_owner", `("userId" IS NULL) <> ("appId" IS NULL)`)
-@Check("CHK_agent_sessions_external_user", `"externalUserId" IS NULL OR "appId" IS NOT NULL`)
+@Check("CHK_agent_sessions_end_user", `"endUserId" IS NULL OR "appId" IS NOT NULL`)
 export class AgentSessionEntity extends TenantOwnedEntity implements AgentSession {
   @Index()
   @Column({ type: "uuid" })
@@ -34,7 +35,16 @@ export class AgentSessionEntity extends TenantOwnedEntity implements AgentSessio
   @JoinColumn({ name: "appId" })
   app?: AppEntity;
 
-  @Column({ type: "varchar", length: 255, nullable: true })
+  /** The app's end user; null when the session is the app's own. */
+  @Index()
+  @Column({ type: "uuid", nullable: true })
+  endUserId: string | null;
+
+  @ManyToOne(() => EndUserEntity, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "endUserId" })
+  endUser?: EndUserEntity;
+
+  /** Not stored: the end user's externalId, filled by AgentSessionService for the API's response. */
   externalUserId: string | null;
 
   @Column({ length: 255 })

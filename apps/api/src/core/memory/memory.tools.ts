@@ -103,6 +103,6 @@ export function memoryToolsOf(
   target: MemoryTarget,
   memoryProfileStore: MemoryProfileStore,
 ): PluginTool[] {
-  const hasUser = target.appId ? !!target.externalUserId : !!target.userId;
+  const hasUser = !!(target.userId ?? target.endUserId);
   return hasUser ? [memoryTool(ctx, target, memoryProfileStore)] : [];
 }

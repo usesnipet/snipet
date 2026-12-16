@@ -61,7 +61,7 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
     const run = await this.repositoryOf(ctx, AgentRunEntity).findOne({
       where: {
         id,
-        session: ownedBy(ctx.owner),
+        session: ownedBy(ctx),
       },
     });
     if (!run) throw new NotFoundException("AgentRun not found");

@@ -28,8 +28,7 @@ export class MemoryResolver {
 
   async resolve(ctx: CoreContext, agent: Agent): Promise<RunMemory> {
     // The owner is the session's, so no session read is needed.
-    const { userId, appId, externalUserId } = ctx.owner;
-    const target: MemoryTarget = { agentId: agent.id, userId, appId, externalUserId };
+    const target: MemoryTarget = { agentId: agent.id, userId: ctx.owner.userId, endUserId: ctx.endUserId };
     let profiles: MemoryProfile[] = [];
     try {
       profiles = await this.memoryProfileStore.get(ctx, target);

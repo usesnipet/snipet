@@ -12,6 +12,7 @@ import { AppChannelModule } from "#src/modules/app-channel/app-channel.module.js
 import { AppGatewayModule } from "#src/modules/app-channel/app-gateway.module.js";
 import { env } from "#src/env.js";
 import { AuthModule } from "#src/modules/auth/auth.module.js";
+import { EndUserModule } from "#src/modules/end-user/end-user.module.js";
 import { FilesModule } from "#src/modules/files/files.module.js";
 import { KnowledgeHttpModule } from "#src/modules/knowledge/knowledge-http.module.js";
 import { LlmConnectionModule } from "#src/modules/llm-connection/llm-connection.module.js";
@@ -41,6 +42,7 @@ import { sharedImports } from "./shared.imports.js";
     AppsModule,
     AppChannelModule,
     AuthModule,
+    EndUserModule,
     FilesModule,
     KnowledgeHttpModule,
     LlmConnectionModule,

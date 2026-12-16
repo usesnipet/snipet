@@ -11,15 +11,14 @@ import { AgentSessionEntity } from "./agent-session.entity.js";
 
 import type { FindAgentMessagesParams, Paginated } from "@snipet/shared";
 import type { AppContext } from "#src/common/context/app-context.js";
-import type { Owner } from "#src/core/context.js";
 import type { FilterQuery } from "@snipet/server-common";
 import type { DeepPartial } from "typeorm";
 
-/** Where clause matching the sessions of `owner`, a null owner field matching only null. */
-export const ownedBy = (owner: Owner) => ({
-  userId: owner.userId ?? IsNull(),
-  appId: owner.appId ?? IsNull(),
-  externalUserId: owner.externalUserId ?? IsNull(),
+/** Where clause matching the caller's sessions, a null owner column matching only null. */
+export const ownedBy = (ctx: AppContext) => ({
+  userId: ctx.owner.userId ?? IsNull(),
+  appId: ctx.owner.appId ?? IsNull(),
+  endUserId: ctx.endUserId ?? IsNull(),
 });
 
 /** The caller's sessions and their messages: every read and write is scoped to ctx.owner. */
@@ -32,19 +31,25 @@ export class AgentSessionService extends CrudService<AgentSessionEntity, AppCont
     super(manager, AgentSessionEntity);
   }
 
-  override filter(ctx: AppContext, query: FilterQuery<AgentSessionEntity>): Promise<Paginated<AgentSessionEntity>> {
-    return super.filter(ctx, { ...query, where: { ...query.where, ...ownedBy(ctx.owner) } });
+  override async filter(
+    ctx: AppContext,
+    query: FilterQuery<AgentSessionEntity>,
+  ): Promise<Paginated<AgentSessionEntity>> {
+    const page = await super.filter(ctx, { ...query, where: { ...query.where, ...ownedBy(ctx) } });
+    return { ...page, data: page.data.map((session) => this.withExternalUserId(ctx, session)) };
   }
 
   override async findById(ctx: AppContext, id: string): Promise<AgentSessionEntity> {
-    const session = await this.repository(ctx).findOneBy({ id, ...ownedBy(ctx.owner) });
+    const session = await this.repository(ctx).findOneBy({ id, ...ownedBy(ctx) });
     if (!session) throw new NotFoundException("AgentSession not found");
-    return session;
+    return this.withExternalUserId(ctx, session);
   }
 
   /** A session of the caller: the owner always comes from ctx, never from dto. */
-  override create(ctx: AppContext, dto: DeepPartial<AgentSessionEntity>): Promise<AgentSessionEntity> {
-    return super.create(ctx, { ...dto, ...ctx.owner });
+  override async create(ctx: AppContext, dto: DeepPartial<AgentSessionEntity>): Promise<AgentSessionEntity> {
+    const { userId, appId } = ctx.owner;
+    const session = await super.create(ctx, { ...dto, userId, appId, endUserId: ctx.endUserId });
+    return this.withExternalUserId(ctx, session);
   }
 
   /**
@@ -74,5 +79,10 @@ export class AgentSessionService extends CrudService<AgentSessionEntity, AppCont
       take,
     });
     return { data, total, take, skip: 0 };
+  }
+
+  /** The caller only reaches their own sessions, so the end user's external id is the caller's. */
+  private withExternalUserId(ctx: AppContext, session: AgentSessionEntity): AgentSessionEntity {
+    return Object.assign(session, { externalUserId: ctx.owner.externalUserId });
   }
 }

@@ -4,8 +4,8 @@ import type { CoreContext } from "../context.js";
 import type { MemoryProfileStore, MemoryTarget } from "../store/memory-profile.store.js";
 
 const ctx = { owner: { userId: "u1", appId: null, externalUserId: null, name: null }, requestId: "q1" } as CoreContext;
-const panelUser: MemoryTarget = { agentId: "a1", userId: "u1", appId: null, externalUserId: null };
-const apiKey: MemoryTarget = { agentId: "a1", userId: null, appId: "app1", externalUserId: null };
+const panelUser: MemoryTarget = { agentId: "a1", userId: "u1", endUserId: null };
+const apiKey: MemoryTarget = { agentId: "a1", userId: null, endUserId: null };
 
 /** A store whose fixed memory starts as `content`. */
 function setup(content = "") {

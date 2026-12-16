@@ -15,7 +15,7 @@ export const usageRecordSchema = z.object({
   runId: z.uuid(),
   userId: z.uuid().nullable(),
   appId: z.uuid().nullable(),
-  externalUserId: z.string().nullable(),
+  endUserId: z.uuid().nullable(),
   connectionId: z.uuid(),
   model: z.string(),
   inputTokens: z.number().int(),

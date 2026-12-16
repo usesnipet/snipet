@@ -9,7 +9,7 @@ import { EntityManager, IsNull } from "typeorm";
 import type { MemoryProfile, MemoryTarget } from "#src/core/store/memory-profile.store.js";
 
 /** The owner columns of one scope's row. */
-type Owner = Pick<MemoryProfileEntity, "agentId" | "userId" | "appId" | "externalUserId">;
+type Owner = Pick<MemoryProfileEntity, "agentId" | "userId" | "endUserId">;
 
 /** The core's MemoryProfileStore on the memory_profiles table. */
 @Injectable()
@@ -26,7 +26,7 @@ export class DatabaseMemoryProfileStore extends BaseService<AppContext> implemen
     if (!owners.length) return [];
     const rows = await this.repositoryOf(ctx, MemoryProfileEntity).findBy(owners);
     return rows.map((row) => ({
-      scope: row.userId || row.appId ? MemoryScope.USER : MemoryScope.AGENT,
+      scope: row.userId || row.endUserId ? MemoryScope.USER : MemoryScope.AGENT,
       content: row.content,
       updatedAt: row.updatedAt,
     }));
@@ -63,11 +63,10 @@ export class DatabaseMemoryProfileStore extends BaseService<AppContext> implemen
 
   /** The owner columns of `scope`, or null when the target has no such scope (an API key call without an end user). */
   private ownerOf(_ctx: AppContext, target: MemoryTarget, scope: MemoryScope): Owner | null {
-    const none = { agentId: target.agentId, userId: null, appId: null, externalUserId: null };
+    const none = { agentId: target.agentId, userId: null, endUserId: null };
     if (scope === MemoryScope.AGENT) return none;
-    if (!target.appId) return { ...none, userId: target.userId };
-    if (!target.externalUserId) return null;
-    return { ...none, appId: target.appId, externalUserId: target.externalUserId };
+    if (target.userId) return { ...none, userId: target.userId };
+    return target.endUserId ? { ...none, endUserId: target.endUserId } : null;
   }
 
   /** The owner as a where clause: a null column has to match IS NULL, not `= NULL`. */
@@ -75,8 +74,7 @@ export class DatabaseMemoryProfileStore extends BaseService<AppContext> implemen
     return {
       agentId: owner.agentId,
       userId: owner.userId ?? IsNull(),
-      appId: owner.appId ?? IsNull(),
-      externalUserId: owner.externalUserId ?? IsNull(),
+      endUserId: owner.endUserId ?? IsNull(),
     };
   }
 }

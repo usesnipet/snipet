@@ -1,7 +1,9 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 
+import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-owned-entity.js";
 import { APP_TOKEN_AUDIENCE, APP_TOKEN_SECRET, AppService } from "#src/modules/app/app.service.js";
+import { EndUserService } from "#src/modules/end-user/end-user.service.js";
 
 import { bearerToken } from "./auth-strategy.js";
 
@@ -20,7 +22,8 @@ import type { AuthStrategyHandler, RequestAuth } from "./auth-strategy.js";
 export class AppTokenStrategy implements AuthStrategyHandler<"appToken"> {
   constructor(
     private readonly jwt: JwtService,
-    private readonly apps: AppService,
+    private readonly appService: AppService,
+    private readonly endUserService: EndUserService,
   ) {}
 
   async authenticate(ctx: AppContext, request: Request): Promise<RequestAuth | null> {
@@ -33,11 +36,17 @@ export class AppTokenStrategy implements AuthStrategyHandler<"appToken"> {
 
     // Caught outside the cache, so a failed lookup (deleted app, DB down) is never cached.
     // Unscoped: the request has no tenant until this strategy accepts the token.
-    const isAllowed = await this.apps
+    const isAllowed = await this.appService
       .allowsOrigin(ctx.unscoped(), payload.app.id, request.headers.origin)
       .catch(() => null);
     if (isAllowed === null) throw new UnauthorizedException("app no longer exists");
     if (!isAllowed) throw new ForbiddenException("origin not allowed");
-    return { type: "appToken", token: payload };
+    // Tokens from before tenants carry none: see AppContext.credentialTenantId.
+    const endUserId = await this.endUserService.ensure(ctx.withTenant(payload.tid ?? DEFAULT_TENANT_ID), {
+      appId: payload.app.id,
+      externalId: payload.sub,
+      name: payload.user.name,
+    });
+    return { type: "appToken", token: payload, endUserId };
   }
 }
