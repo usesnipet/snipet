@@ -20,6 +20,8 @@ type DiscordOptions = z.infer<typeof optionsSchema>;
 /**
  * A message for the bot as an InboundMessage: a direct message, or a server
  * message that mentions the bot (its mention taken out of the text).
+ * The channel is the end user, so everyone in it shares one conversation and
+ * memory; a server message starts with its author's name to tell them apart.
  * Undefined for anything else: other server messages, bots (the bot itself
  * included), no text.
  */
@@ -30,12 +32,14 @@ export function toInboundMessage(data: GatewayMessageCreateDispatchData, botId: 
   // <@id>, or <@!id> from older clients.
   const text = data.content.replaceAll(new RegExp(`<@!?${botId}>`, "g"), " ").trim();
   if (!text) return undefined;
+  const authorName = data.author.global_name ?? data.author.username;
   return {
     providerMessageId: data.id,
     chatId: data.channel_id,
-    externalUserId: `dc:${data.author.id}`,
-    name: data.author.global_name ?? data.author.username,
-    text,
+    externalUserId: `dc:${data.channel_id}`,
+    // A server channel has no single user to name.
+    name: data.guild_id ? null : authorName,
+    text: data.guild_id ? `${authorName}: ${text}` : text,
   };
 }
 

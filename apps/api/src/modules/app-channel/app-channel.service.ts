@@ -22,8 +22,8 @@ const INBOUND_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Sent when a run fails: the error itself may hold details the end user shouldn't see. */
 const FAILED_REPLY = "Sorry, I couldn't answer that. Please try again.";
-/** Sent while the user's previous message is still being answered. */
-const BUSY_REPLY = "I'm still answering your previous message. Send this one again once I reply.";
+/** Sent while the conversation's previous message, maybe someone else's, is still being answered. */
+const BUSY_REPLY = "I'm still answering the previous message. Send this one again once I reply.";
 
 /** Postgres' unique violation: the message id was already taken. */
 const isUniqueViolation = (error: unknown) =>

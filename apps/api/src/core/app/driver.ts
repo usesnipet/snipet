@@ -6,8 +6,13 @@ export interface InboundMessage {
   providerMessageId: string;
   /** Where to send the reply. */
   chatId: string;
-  /** Who wrote, prefixed by platform (`tg:123`) so two platforms' ids never collide. */
+  /**
+   * Whose conversation and memory the message belongs to: a person, or a
+   * channel its members share. Prefixed by platform (`tg:123`) so two
+   * platforms' ids never collide.
+   */
   externalUserId: string;
+  /** The person's name; null when a channel shares the conversation. */
   name: string | null;
   text: string;
 }

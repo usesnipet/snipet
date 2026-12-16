@@ -21,7 +21,7 @@ describe("toInboundMessage", () => {
     expect(toInboundMessage(dm(), BOT)).toEqual({
       providerMessageId: "1111",
       chatId: "2222",
-      externalUserId: "dc:3333",
+      externalUserId: "dc:2222",
       name: "Ada",
       text: "hi",
     });
@@ -33,11 +33,17 @@ describe("toInboundMessage", () => {
     ).toBe("ada");
   });
 
-  it("reads a server message that mentions the bot, without the mention", () => {
+  it("reads a server message that mentions the bot, scoped to its channel and led by the author's name", () => {
     const mention = { id: BOT, username: "snipet" } as never;
     expect(
-      toInboundMessage(dm({ guild_id: "4444", content: "<@9999> hi <@!9999>", mentions: [mention] }), BOT)?.text,
-    ).toBe("hi");
+      toInboundMessage(dm({ guild_id: "4444", content: "<@9999> hi <@!9999>", mentions: [mention] }), BOT),
+    ).toEqual({
+      providerMessageId: "1111",
+      chatId: "2222",
+      externalUserId: "dc:2222",
+      name: null,
+      text: "Ada: hi",
+    });
   });
 
   it("ignores other server messages, bots (itself included) and messages without text", () => {
