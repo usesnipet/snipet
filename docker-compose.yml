@@ -1,6 +1,6 @@
 services:
   app:
-    image: snipet/snipet:0.5.0
+    image: snipet/snipet:0.8.0
     ports:
       - "8852:8852"
     environment:
