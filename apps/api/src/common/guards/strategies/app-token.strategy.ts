@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 
 import { DEFAULT_TENANT_ID } from "#src/common/tenant/tenant-owned-entity.js";
@@ -20,6 +20,8 @@ import type { AuthStrategyHandler, RequestAuth } from "./auth-strategy.js";
  */
 @Injectable()
 export class AppTokenStrategy implements AuthStrategyHandler<"appToken"> {
+  private readonly logger = new Logger(AppTokenStrategy.name);
+
   constructor(
     private readonly jwt: JwtService,
     private readonly appService: AppService,
@@ -38,7 +40,16 @@ export class AppTokenStrategy implements AuthStrategyHandler<"appToken"> {
     // Unscoped: the request has no tenant until this strategy accepts the token.
     const isAllowed = await this.appService
       .allowsOrigin(ctx.unscoped(), payload.app.id, request.headers.origin)
-      .catch(() => null);
+      .catch((error: unknown) => {
+        // Only a deleted app is expected; anything else (DB down) reaches the client as one too.
+        if (!(error instanceof NotFoundException)) {
+          this.logger.error(
+            `app ${payload.app.id}: looking it up for an app token failed: ${String(error)}`,
+            error instanceof Error ? error.stack : undefined,
+          );
+        }
+        return null;
+      });
     if (isAllowed === null) throw new UnauthorizedException("app no longer exists");
     if (!isAllowed) throw new ForbiddenException("origin not allowed");
     // Tokens from before tenants carry none: see AppContext.credentialTenantId.

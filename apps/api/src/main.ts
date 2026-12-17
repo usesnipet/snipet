@@ -84,6 +84,7 @@ async function startAll() {
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.once(signal, () => {
       isStopping = true;
+      logger.log(`received ${signal}, shutting down`);
       if (signal === "SIGTERM") worker.kill(signal);
       // The worker finishes its round before exiting; wait for it, or the container stops it mid-round.
       void Promise.all([app.close(), workerExit]).then(() => process.exit(0));

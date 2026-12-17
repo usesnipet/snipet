@@ -33,7 +33,8 @@ export class MemoryResolver {
     try {
       profiles = await this.memoryProfileStore.get(ctx, target);
     } catch (err) {
-      this.logger.warn(`memory of agent ${agent.id}: ${String(err)}`);
+      const { userId, endUserId } = target;
+      this.logger.warn(`memory of agent ${agent.id} with user ${userId}, end user ${endUserId}: ${String(err)}`);
     }
     const tools = memoryToolsOf(ctx, target, this.memoryProfileStore);
     const canWrite = tools.some(({ tool }) => tool.name === "memory");

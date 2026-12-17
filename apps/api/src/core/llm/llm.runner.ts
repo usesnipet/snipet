@@ -169,6 +169,10 @@ export class LLMRunner {
             toolCalls.push({ type: LLMMessagePartType.TOOL_CALL, ...event.data.call });
           yield event;
         }
+      } catch (error) {
+        // Too late to fail over. Whoever catches it only has the client-safe message, so the cause is logged here.
+        if (error instanceof LLMError && !signal?.aborted) this.logAttempt(target, error);
+        throw error;
       } finally {
         // Closes the driver's stream when the consumer stops early, so the provider connection doesn't leak.
         await iterator.return?.();

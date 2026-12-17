@@ -22,6 +22,7 @@ type Listener = {
 };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const errorStack = (error: unknown) => (error instanceof Error ? error.stack : undefined);
 
 /**
  * Keeps a connection open to the platform of every chat platform app that
@@ -51,6 +52,7 @@ export class AppGatewayService implements OnApplicationBootstrap, OnApplicationS
 
   async onApplicationShutdown(): Promise<void> {
     clearInterval(this.timer);
+    this.logger.log(`shutting down, closing the connections of ${this.listeners.size} apps`);
     await this.reconciling;
     await Promise.all([...this.listeners.keys()].map((appId) => this.stop(appId)));
   }
@@ -74,19 +76,26 @@ export class AppGatewayService implements OnApplicationBootstrap, OnApplicationS
   private scheduleReconcile(): void {
     this.reconciling = this.reconciling
       .then(() => this.reconcile())
-      .catch((error: unknown) => this.logger.error(`reconciling connections failed: ${errorMessage(error)}`));
+      .catch((error: unknown) => {
+        this.logger.error(`reconciling connections failed: ${errorMessage(error)}`, errorStack(error));
+      });
   }
 
   private async start(channel: AppChannel): Promise<void> {
     const { app, driver, options } = channel;
     const listener: Listener = { version: app.updatedAt.getTime() };
     this.listeners.set(app.id, listener);
+    // Before it opens: one that hangs holds every other app's connection back.
+    this.logger.log(`app ${app.id} (tenant ${app.tenantId}): connecting to ${app.appKey}`);
     try {
       listener.close = await driver.listen!(options, (message) => {
         // Not unscoped: the message's context gets the app's tenant from its auth.
         const ctx = AppContext.create(`gateway:${app.id}`);
         this.appChannelService.handle(ctx, channel, message).catch((error: unknown) => {
-          this.logger.error(`app ${app.id}: handling a message failed: ${errorMessage(error)}`);
+          this.logger.error(
+            `app ${app.id}: handling message ${message.providerMessageId} failed: ${errorMessage(error)}`,
+            errorStack(error),
+          );
         });
       });
       this.logger.log(`app ${app.id}: connected to ${app.appKey}`);
@@ -99,8 +108,9 @@ export class AppGatewayService implements OnApplicationBootstrap, OnApplicationS
   private async stop(appId: string): Promise<void> {
     const listener = this.listeners.get(appId);
     this.listeners.delete(appId);
-    await listener?.close?.().catch((error: unknown) => {
-      this.logger.warn(`app ${appId}: closing its connection failed: ${errorMessage(error)}`);
-    });
+    await listener?.close?.().then(
+      () => this.logger.log(`app ${appId}: connection closed`),
+      (error: unknown) => this.logger.warn(`app ${appId}: closing its connection failed: ${errorMessage(error)}`),
+    );
   }
 }

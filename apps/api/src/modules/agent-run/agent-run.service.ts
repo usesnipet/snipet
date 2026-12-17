@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   OnApplicationBootstrap,
 } from "@nestjs/common";
@@ -26,6 +27,8 @@ import { AgentRunEntity } from "./agent-run.entity.js";
 import type { FindAgentRunsParams, Paginated, StartAgentRun } from "@snipet/shared";
 @Injectable()
 export class AgentRunService extends BaseService<AppContext> implements OnApplicationBootstrap {
+  private readonly logger = new Logger(AgentRunService.name);
+
   constructor(
     manager: EntityManager,
     private readonly agents: AgentService,
@@ -40,10 +43,11 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
   async onApplicationBootstrap() {
     // Every tenant's runs: a restart interrupted all of them.
     const ctx = AppContext.create("bootstrap:agent-runs").unscoped();
-    await this.repositoryOf(ctx, AgentRunEntity).update(
+    const { affected } = await this.repositoryOf(ctx, AgentRunEntity).update(
       { status: AgentRunStatus.RUNNING },
       { status: AgentRunStatus.FAILED, error: "interrupted by a server restart", finishedAt: new Date() },
     );
+    if (affected) this.logger.warn(`${affected} runs left running by a restart marked failed`);
   }
 
   async findRuns(ctx: AppContext, { sessionId, take, skip }: FindAgentRunsParams): Promise<Paginated<AgentRunEntity>> {
@@ -108,8 +112,16 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
       return runsRepo.findOneByOrFail({ id: run.id });
     });
 
+    this.logger.debug(
+      `run ${run.id}: started in session ${run.sessionId} with agent ${agentId} (tenant ${agent.tenantId})`,
+    );
     // Outlives the request: the runner gets the request's context, outside the transaction.
-    void this.runner.run(ctx, agent, run);
+    void this.runner.run(ctx, agent, run).catch((error: unknown) => {
+      this.logger.error(
+        `run ${run.id}: the runner crashed: ${String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    });
     return run;
   }
 
@@ -141,7 +153,8 @@ export class AgentRunService extends BaseService<AppContext> implements OnApplic
         status: AgentRunStatus.CANCELLED,
         finishedAt: new Date(),
       });
-    }
+      this.logger.log(`run ${id}: cancelled, it wasn't live in this process`);
+    } else this.logger.log(`run ${id}: cancel requested`);
   }
 
   /**

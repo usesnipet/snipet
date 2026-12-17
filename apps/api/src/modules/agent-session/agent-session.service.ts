@@ -1,5 +1,5 @@
 import { RunEvents } from "#src/core/run/run.events.js";
-import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common";
+import { Injectable, InternalServerErrorException, Logger, NotFoundException } from "@nestjs/common";
 import { CrudService } from "@snipet/server-common";
 import { AgentRunStatus } from "@snipet/shared";
 import { EntityManager, IsNull, LessThan } from "typeorm";
@@ -36,6 +36,8 @@ export const ownedBy = (ctx: AppContext) => {
 /** The caller's sessions and their messages: every read and write is scoped to the owner in ctx. */
 @Injectable()
 export class AgentSessionService extends CrudService<AgentSessionEntity, AppContext> {
+  private readonly logger = new Logger(AgentSessionService.name);
+
   constructor(
     manager: EntityManager,
     private readonly runEvents: RunEvents,
@@ -76,7 +78,9 @@ export class AgentSessionService extends CrudService<AgentSessionEntity, AppCont
       .values({ ...ownerColumnsOf(ctx), tenantId: ctx.tenantId, agentId, title })
       .orIgnore()
       .execute();
-    return (await this.repository(ctx).findOneOrFail({ select: { id: true }, where })).id;
+    const { id } = await this.repository(ctx).findOneOrFail({ select: { id: true }, where });
+    this.logger.log(`session ${id}: created for chat ${ctx.chatId} of app ${ctx.owner.appId}, agent ${agentId}`);
+    return id;
   }
 
   /**
@@ -92,6 +96,7 @@ export class AgentSessionService extends CrudService<AgentSessionEntity, AppCont
     });
     for (const run of runningRuns) this.runEvents.abort(run.id);
     await super.deleteById(ctx, id);
+    this.logger.log(`session ${id}: deleted, ${runningRuns.length} running runs aborted`);
   }
 
   async findMessages(

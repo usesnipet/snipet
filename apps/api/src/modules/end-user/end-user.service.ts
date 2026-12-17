@@ -1,5 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { BaseService } from "@snipet/server-common";
 import { EntityManager } from "typeorm";
 
@@ -10,6 +10,8 @@ type EndUserIdentity = Pick<EndUserEntity, "appId" | "externalId"> & { name?: st
 
 @Injectable()
 export class EndUserService extends BaseService<AppContext> {
+  private readonly logger = new Logger(EndUserService.name);
+
   constructor(manager: EntityManager) {
     super(manager);
   }
@@ -35,6 +37,9 @@ export class EndUserService extends BaseService<AppContext> {
       .values({ tenantId: ctx.tenantId, appId, externalId, name: name || null })
       .orIgnore()
       .execute();
-    return (await this.repo(ctx).findOneByOrFail({ appId, externalId })).id;
+    const { id } = await this.repo(ctx).findOneByOrFail({ appId, externalId });
+    // Without the external id: a host app may use emails.
+    this.logger.debug(`end user ${id}: first seen by app ${appId}`);
+    return id;
   }
 }

@@ -14,7 +14,7 @@ import { TelegramChannelDriver } from "./providers/telegram/telegram.channel.js"
       provide: AppDriverRegistry,
       useFactory: () =>
         new AppDriverRegistry({
-          channel: [new TelegramChannelDriver(), new DiscordChannelDriver()],
+          channel: [new TelegramChannelDriver(), new DiscordChannelDriver(new Logger(DiscordChannelDriver.name))],
           client: [new BrowserClientDriver()],
         }),
     },

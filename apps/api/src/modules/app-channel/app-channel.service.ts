@@ -1,5 +1,5 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { HttpException, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { BaseService } from "@snipet/server-common";
 import { AgentRunStatus, RunEventType } from "@snipet/shared";
@@ -27,6 +27,9 @@ const FAILED_REPLY = "Sorry, I couldn't answer that. Please try again.";
 /** Postgres' unique violation: the message id was already taken. */
 const isUniqueViolation = (error: unknown) =>
   error instanceof QueryFailedError && (error.driverError as { code?: string }).code === "23505";
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const errorStack = (error: unknown) => (error instanceof Error ? error.stack : undefined);
 
 /** The text of an assistant message, or "" when it only calls tools. */
 const textOf = (message: AgentMessage) =>
@@ -68,13 +71,19 @@ export class AppChannelService extends BaseService<AppContext> {
   ): Promise<void> {
     const channel = await this.appService.findChannel(ctx, appId);
     // A listening platform never posts: its messages come through the gateway.
-    if (!channel?.driver.verify || !channel.driver.parse) throw new NotFoundException("App not found");
+    if (!channel?.driver.verify || !channel.driver.parse) {
+      // E.g. a deleted app whose webhook couldn't be removed.
+      this.logger.debug(`app ${appId}: webhook call dropped, no such app with a webhook`);
+      throw new NotFoundException("App not found");
+    }
     const { app, driver, options } = channel;
     if (!channel.driver.verify(headers, this.appService.webhookSecretOf(ctx, app.id), options)) {
+      this.logger.warn(`app ${app.id}: webhook call refused, invalid secret`);
       throw new UnauthorizedException("invalid webhook secret");
     }
-    for (const message of channel.driver.parse(body, options))
-      await this.handle(ctx, { app, driver, options }, message);
+    const messages = channel.driver.parse(body, options);
+    if (!messages.length) this.logger.debug(`app ${app.id}: webhook call ignored, no message to answer`);
+    for (const message of messages) await this.handle(ctx, { app, driver, options }, message);
   }
 
   /**
@@ -98,9 +107,15 @@ export class AppChannelService extends BaseService<AppContext> {
       chatId,
       name,
     });
-    if (!(await this.take(messageCtx, app.id, message.providerMessageId))) return;
+    if (!(await this.take(messageCtx, app.id, message.providerMessageId))) {
+      this.logger.log(`app ${app.id}: message ${message.providerMessageId} dropped, already taken`);
+      return;
+    }
     void this.answer(messageCtx, channel, message).catch((error: unknown) => {
-      this.logger.error(`app ${app.id}: answering a message failed: ${String(error)}`);
+      this.logger.error(
+        `app ${app.id}: answering message ${message.providerMessageId} failed: ${errorMessage(error)}`,
+        errorStack(error),
+      );
     });
   }
 
@@ -108,9 +123,15 @@ export class AppChannelService extends BaseService<AppContext> {
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async pruneInbound(): Promise<void> {
     const ctx = AppContext.create("cron:app-inbound-prune").unscoped();
+    const startedAt = Date.now();
     await this.repositoryOf(ctx, AppInboundMessageEntity)
       .delete({ createdAt: LessThan(new Date(Date.now() - INBOUND_RETENTION_MS)) })
-      .catch((error: unknown) => this.logger.error(`pruning inbound messages failed: ${String(error)}`));
+      .then(({ affected }) => {
+        if (affected) this.logger.log(`pruned ${affected} inbound messages in ${Date.now() - startedAt}ms`);
+      })
+      .catch((error: unknown) => {
+        this.logger.error(`pruning inbound messages failed: ${errorMessage(error)}`, errorStack(error));
+      });
   }
 
   /** Records the message id; false when it was already taken, so a redelivered copy is dropped. */
@@ -140,17 +161,32 @@ export class AppChannelService extends BaseService<AppContext> {
         input: message.text,
       });
     } catch (error) {
-      this.logger.warn(`app ${app.id}: starting a run failed: ${String(error)}`);
+      const failure = `app ${app.id}: starting a run for message ${message.providerMessageId} failed: ${errorMessage(error)}`;
+      // A refusal (disabled agent, quota) is the tenant's to fix; anything else is ours.
+      if (error instanceof HttpException) this.logger.warn(failure);
+      else this.logger.error(failure, errorStack(error));
       return send(FAILED_REPLY);
     }
+    this.logger.debug(
+      `app ${app.id} (tenant ${app.tenantId}): message ${message.providerMessageId} in chat ${message.chatId} ` +
+        `from end user ${ctx.endUserId} started run ${run.id}`,
+    );
 
     // Outlives any request: nothing aborts it but the run finishing.
+    let sentCount = 0;
     for await (const event of this.agentRunService.follow(ctx, run, 0, new AbortController().signal)) {
       if (event.event === RunEventType.MESSAGE) {
         const text = textOf(event.data.message);
-        if (text) await send(text);
-      } else if (event.event === RunEventType.RUN_FINISHED && event.data.run.status === AgentRunStatus.FAILED) {
-        await send(FAILED_REPLY);
+        if (text) {
+          await send(text);
+          sentCount++;
+        }
+      } else if (event.event === RunEventType.RUN_FINISHED) {
+        const { status } = event.data.run;
+        const outcome = `app ${app.id}: run ${run.id} finished as ${status}, ${sentCount} texts sent`;
+        if (status === AgentRunStatus.COMPLETED && sentCount) this.logger.debug(outcome);
+        else this.logger.warn(outcome);
+        if (status === AgentRunStatus.FAILED) await send(FAILED_REPLY);
       }
     }
   }

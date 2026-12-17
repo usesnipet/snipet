@@ -79,7 +79,9 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
     const id = randomUUID();
     const { appKey, config } = this.checkCreate(ctx, dto) as { appKey: string; config: JsonObject };
     await this.connectChannel(ctx, { id, appKey, config });
-    return super.create(ctx, { ...dto, id });
+    const app = await super.create(ctx, { ...dto, id });
+    this.logger.log(`app ${app.id}: created as ${app.appKey} in tenant ${app.tenantId}, with agent ${app.agentId}`);
+    return app;
   }
 
   /**
@@ -99,6 +101,7 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
       this.logger.warn(`app ${id}: disconnecting its channel failed: ${errorMessage(error)}`);
     });
     await super.deleteById(ctx, id);
+    this.logger.log(`app ${id}: deleted`);
     await this.cache.del(clientKey(id));
   }
 
@@ -111,6 +114,7 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
       await this.connectChannel(ctx, { id, appKey, config: checked.config as JsonObject });
     }
     await super.updateById(ctx, id, dto);
+    this.logger.log(`app ${id}: updated (${Object.keys(dto).join(", ")})`);
     await this.cache.del(clientKey(id));
   }
 
@@ -250,6 +254,9 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
       webhook = { url: `${env.PUBLIC_URL}/api/apps/${app.id}/webhook`, secret: this.webhookSecretOf(ctx, app.id) };
     }
     await channel.driver.connect(channel.options, webhook).catch((error: unknown) => {
+      this.logger.warn(
+        `app ${app.id} (tenant ${ctx.tenantId}): connecting to ${app.appKey} failed: ${errorMessage(error)}`,
+      );
       throw new BadRequestException(errorMessage(error));
     });
   }
@@ -271,6 +278,7 @@ export class AppService extends ConnectionService<AppEntity, AppManifest, AppDri
       audience: APP_TOKEN_AUDIENCE,
       expiresIn: expiresInSeconds,
     });
+    this.logger.debug(`app ${app.id}: issued an end user token for ${expiresInSeconds}s`);
     return { token, expiresAt: new Date(Date.now() + expiresInSeconds * 1000) };
   }
 }

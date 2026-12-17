@@ -1,5 +1,5 @@
 import { Driver } from "#src/core/manifest/driver.js";
-import { REST } from "@discordjs/rest";
+import { REST, RESTEvents } from "@discordjs/rest";
 import { WebSocketManager, WebSocketShardEvents } from "@discordjs/ws";
 import { GatewayDispatchEvents, GatewayIntentBits, Routes } from "discord-api-types/v10";
 import { z } from "zod";
@@ -7,6 +7,7 @@ import { z } from "zod";
 import { splitText } from "../../../shared/split-text.js";
 
 import type { ChannelDriver, InboundMessage } from "#src/core/app/driver.js";
+import type { Logger } from "#src/core/logger.js";
 import type { GatewayMessageCreateDispatchData, RESTPostAPIChannelMessageJSONBody } from "discord-api-types/v10";
 
 /** Longest text one Discord message holds. */
@@ -48,6 +49,11 @@ export function toInboundMessage(data: GatewayMessageCreateDispatchData, botId: 
 export class DiscordChannelDriver extends Driver(optionsSchema) implements ChannelDriver<DiscordOptions> {
   readonly key = "discord";
 
+  /** Gets the gateway connection's ups and downs, and the rate limits hit. */
+  constructor(private readonly logger?: Logger) {
+    super();
+  }
+
   /** Only checks the token: the gateway process opens the connection. */
   async connect({ botToken }: DiscordOptions): Promise<void> {
     await this.rest(botToken)
@@ -68,6 +74,18 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
     });
     // Set by READY, which comes before any message.
     let botId = "";
+    let isClosing = false;
+    // No listener for Error here: one would also keep it from being thrown.
+    manager.on(WebSocketShardEvents.Ready, ({ user, guilds }) => {
+      this.logger?.log(`discord bot ${user.id}: connection ready, in ${guilds.length} servers`);
+    });
+    manager.on(WebSocketShardEvents.Resumed, () => this.logger?.log(`discord bot ${botId}: connection resumed`));
+    manager.on(WebSocketShardEvents.Closed, (code) => {
+      if (!isClosing) this.logger?.warn(`discord bot ${botId}: connection closed with code ${code}`);
+    });
+    manager.on(WebSocketShardEvents.SocketError, (error) => {
+      this.logger?.warn(`discord bot ${botId}: connection error: ${error.message}`);
+    });
     manager.on(WebSocketShardEvents.Dispatch, (payload) => {
       if (payload.t === GatewayDispatchEvents.Ready) botId = payload.d.user.id;
       if (payload.t !== GatewayDispatchEvents.MessageCreate || !botId) return;
@@ -76,6 +94,7 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
     });
     await manager.connect();
     return async () => {
+      isClosing = true;
       await manager.destroy();
     };
   }
@@ -91,6 +110,12 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
   }
 
   private rest(botToken: string): REST {
-    return new REST().setToken(botToken);
+    const rest = new REST().setToken(botToken);
+    rest.on(RESTEvents.RateLimited, ({ method, route, majorParameter, scope, retryAfter }) => {
+      this.logger?.warn(
+        `discord rate limit (${scope}) on ${method} ${route} of ${majorParameter}, retrying in ${retryAfter}ms`,
+      );
+    });
+    return rest;
   }
 }
