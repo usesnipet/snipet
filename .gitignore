@@ -72,3 +72,6 @@ apps/api/storage
 plan/
 
 apps/api/plugins/
+
+# Audit reports (may describe unfixed vulnerabilities; this repo is public)
+/audit/
