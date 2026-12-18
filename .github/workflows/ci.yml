@@ -20,9 +20,38 @@ jobs:
         continue-on-error: true
       - run: pnpm test
 
+  # The API against a real Postgres: tenant and end user isolation, accounts, migrations.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Only the packages the API imports: ts-jest compiles the API itself.
+      - run: pnpm --filter "@snipet/api^..." build
+      - run: pnpm --filter @snipet/api test:e2e
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
   # Overwrites the dev tag on every develop push, so the dev environment always runs the latest build.
   docker:
-    needs: check
+    needs: [check, e2e]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

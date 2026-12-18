@@ -8,9 +8,6 @@ import { DataSource } from "typeorm";
 import type { AuthResponse } from "@snipet/shared";
 import type { App as HttpApp } from "supertest/types.js";
 
-// Runs against DATABASE_URL: use a dedicated database.
-process.env.ROOT_USERNAME ||= "admin";
-process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
 const { AppContext } = await import("../src/common/context/app-context.js");
 const { UserService } = await import("../src/modules/user/user.service.js");
@@ -61,10 +58,10 @@ describe("Tenant isolation (e2e)", () => {
       const res = await http().post(`/api/${route}`).set("Authorization", authA).send(body).expect(201);
       ownedByA[route] = (res.body as { id: string }).id;
     };
-    await create("apps", { name: "A's app" });
-    await create("api-keys", { appId: ownedByA.apps, name: "A's key" });
     await create("llm-connections", { name: "A's LLM", llmKey: "ollama", config: { baseUrl: "http://127.0.0.1:1" } });
     await create("agents", { name: "A's agent", llms: [{ model: "m", connectionId: ownedByA["llm-connections"] }] });
+    await create("apps", { name: "A's app", appKey: "web", agentId: ownedByA.agents });
+    await create("api-keys", { appId: ownedByA.apps, name: "A's key" });
     const members = await http().get("/api/members").set("Authorization", authA).expect(200);
     ownedByA.members = (members.body as { data: { id: string }[] }).data[0].id;
   });
@@ -96,6 +93,11 @@ describe("Tenant isolation (e2e)", () => {
   );
 
   it("B can't point its rows at A's", async () => {
+    await http()
+      .post("/api/apps")
+      .set("Authorization", authB)
+      .send({ name: "B's app on A's agent", appKey: "web", agentId: ownedByA.agents })
+      .expect(404);
     await http()
       .post("/api/api-keys")
       .set("Authorization", authB)

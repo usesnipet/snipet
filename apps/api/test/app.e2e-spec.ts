@@ -4,9 +4,6 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { App } from "supertest/types.js";
 
-// Runs against DATABASE_URL: use a dedicated database. The root user is
-// created with this password when the users table is empty.
-process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
 
 describe("App (e2e)", () => {
@@ -25,7 +22,7 @@ describe("App (e2e)", () => {
   const login = async () => {
     const res = await http()
       .post("/api/auth/login")
-      .send({ username: process.env.ROOT_USERNAME ?? "admin", password: process.env.ROOT_PASSWORD })
+      .send({ username: process.env.ROOT_USERNAME, password: process.env.ROOT_PASSWORD })
       .expect(200);
     return res.body as AuthResponse;
   };

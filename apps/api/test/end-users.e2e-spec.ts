@@ -4,9 +4,6 @@ import { DataSource } from "typeorm";
 
 import type { INestApplication } from "@nestjs/common";
 
-// Runs against DATABASE_URL: use a dedicated database.
-process.env.ROOT_USERNAME ||= "admin";
-process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
 const { AppContext } = await import("../src/common/context/app-context.js");
 const { DEFAULT_TENANT_ID } = await import("../src/common/tenant/tenant-owned-entity.js");

@@ -8,9 +8,8 @@ import { DataSource } from "typeorm";
 import type { AuthResponse, TenantMember } from "@snipet/shared";
 import type { App as HttpApp } from "supertest/types.js";
 
-// Runs against DATABASE_URL: use a dedicated database. Enterprise on, so tenants are many.
+// Enterprise on, so tenants are many.
 process.env.EE_LICENSE_KEY = "e2e";
-process.env.ROOT_PASSWORD ||= "e2e-root-password";
 const { ApiModule } = await import("../src/roots/api.module.js");
 const { MailService } = await import("../src/infra/mail/mail.service.js");
 const { LicenseService } = await import("../src/ee/license/license.service.js");
@@ -319,8 +318,14 @@ describe("Cloud accounts (e2e)", () => {
       usage: { apps: 0, members: 1 },
     });
 
-    await http().post("/api/apps").set("Authorization", auth).send({ name: "One" }).expect(201);
-    const refused = await http().post("/api/apps").set("Authorization", auth).send({ name: "Two" }).expect(403);
+    const agentId = randomUUID();
+    await app
+      .get(DataSource)
+      .query(`INSERT INTO agents ("id", "tenantId", "name") VALUES ($1, $2, 'Agent')`, [agentId, tenantId]);
+    const createApp = (name: string) =>
+      http().post("/api/apps").set("Authorization", auth).send({ name, appKey: "web", agentId });
+    await createApp("One").expect(201);
+    const refused = await createApp("Two").expect(403);
     expect(refused.body).toMatchObject({ code: "quota_exceeded", resource: "apps", limit: 1 });
 
     // The root and two pending invites fill the 3 seats; re-sending one replaces it.
@@ -332,7 +337,7 @@ describe("Cloud accounts (e2e)", () => {
     await invite(`seat2-${run}@example.com`).expect(204);
 
     await app.get(DataSource).query(`UPDATE tenants SET plan = 'pro' WHERE id = $1`, [tenantId]);
-    await http().post("/api/apps").set("Authorization", auth).send({ name: "Two" }).expect(201);
+    await createApp("Two").expect(201);
     await invite(`seat3-${run}@example.com`).expect(204);
   });
 });

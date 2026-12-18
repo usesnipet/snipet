@@ -2,6 +2,11 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": ".",
   "testEnvironment": "node",
+  "testTimeout": 60000,
+  "workerIdleMemoryLimit": "1MB",
+  "globalSetup": "<rootDir>/global-setup.mjs",
+  "globalTeardown": "<rootDir>/global-teardown.mjs",
+  "setupFiles": ["<rootDir>/setup-env.mjs"],
   "testRegex": ".e2e-spec.ts$",
   "extensionsToTreatAsEsm": [".ts"],
   "transform": {
