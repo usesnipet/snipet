@@ -5,7 +5,7 @@ description: Where your users meet your agents.
 
 An app is a place where people talk to one of your agents: your website, your product, a Telegram bot. Every conversation of an end user belongs to an app, and every app has one agent.
 
-Create apps in **Apps**: pick the type, the agent, and fill in the type's settings. Click an app to see its ID, its settings and, if its type uses them, its API keys.
+**Apps** lists the types you can connect. Click **Connect** on one, pick the agent and fill in the type's settings. Once a type has apps, **Manage** lists them: click an app's name to see its ID, its settings and, if its type uses them, its API keys. The **Connected** tab shows only the types you already use.
 
 ## Types
 
@@ -31,7 +31,7 @@ Turn on **Allow anonymous users** to let visitors chat without signing in. The [
 
 API keys are for apps your users reach through your own product, where your backend says who is signed in. Chat platforms like Telegram and Discord already identify the person, so their apps have no API keys.
 
-Your backend uses an app's API key to [issue tokens](/docs/auth/issue-tokens/) for your signed-in users. In **Apps**, click the app and choose **New API key**. The key is shown once: keep it on your servers.
+Your backend uses an app's API key to [issue tokens](/docs/auth/issue-tokens/) for your signed-in users. In **Apps**, click **Manage** on the app's type, then the app's name, and choose **New API key**. The key is shown once: keep it on your servers.
 
 From the same place you can update a key's expiration, roll it (a new secret replaces the old one right away) or delete it.
 

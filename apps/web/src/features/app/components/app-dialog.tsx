@@ -1,27 +1,20 @@
 import { IconAction } from "@/components/icon-action";
 import { Button } from "@/components/ui/button";
-import {
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiKeyRow } from "@/features/api-key/components/api-key-row";
 import { CreateApiKeyDialog } from "@/features/api-key/components/dialogs";
 import { useClipboard } from "@/hooks/use-clipboard";
 import { useDialog } from "@/lib/dialog";
 import { transitions } from "@/lib/motion";
-import { useAppManifests, useListAgents, useListApiKey } from "@snipet/client";
+import { useApp, useListAgents, useListApiKey } from "@snipet/client";
 import { MAX_TAKE } from "@snipet/shared";
 import { Copy } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { takesApiKeys } from "../capabilities";
 
+import { AppDialogHeader } from "./app-dialog-header";
 import { AppFormDialog } from "./dialogs";
 
 import type { App, JsonObject } from "@snipet/shared";
@@ -30,6 +23,7 @@ import type { DialogInstanceProps } from "@/lib/dialog";
 
 type AppDialogProps = DialogInstanceProps<{
   app: App;
+  manifest: AppManifest;
   /** Opened right after creating the app: the title says so and points to the next step. */
   isNew?: boolean;
 }>;
@@ -66,27 +60,28 @@ function descriptionOf(hasApiKeys: boolean, isNew?: boolean): string {
 }
 
 /** One app at a glance: its ID, kind, agent, settings, and the API keys its backend uses, if its kind takes them. */
-export function AppDialog({ app, isNew }: AppDialogProps) {
+export function AppDialog({ app: openedApp, manifest, isNew }: AppDialogProps) {
+  // Refetched after an edit, which opens on top of this dialog.
+  const { data: app = openedApp } = useApp(openedApp.id);
   const { openDialog } = useDialog();
   const { copy } = useClipboard();
   const apiKeysQuery = useListApiKey({ searchParams: { appId: app.id, take: MAX_TAKE, skip: 0 } });
   const apiKeys = apiKeysQuery.data?.data ?? [];
   const isEmpty = apiKeysQuery.isSuccess && apiKeys.length === 0;
-  const { data: manifests } = useAppManifests();
   const { data: agents } = useListAgents({ searchParams: { take: 500 } });
-  const manifest = manifests?.find((candidate) => candidate.key === app.appKey);
   const hasApiKeys = takesApiKeys(manifest);
   const agent = agents?.data.find((candidate) => candidate.id === app.agentId);
 
-  const openEdit = () => openDialog({ component: AppFormDialog, props: { app } });
+  const openEdit = () => openDialog({ component: AppFormDialog, props: { app, manifest } });
   const openCreateKey = () => openDialog({ component: CreateApiKeyDialog, props: { app } });
 
   return (
     <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
-      <DialogHeader>
-        <DialogTitle>{isNew ? `${app.name} created` : app.name}</DialogTitle>
-        <DialogDescription>{descriptionOf(hasApiKeys, isNew)}</DialogDescription>
-      </DialogHeader>
+      <AppDialogHeader
+        manifest={manifest}
+        title={isNew ? `${app.name} created` : app.name}
+        description={descriptionOf(hasApiKeys, isNew)}
+      />
       <DialogBody className="flex flex-col gap-6">
         <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 text-sm">
           <dt className="text-muted-foreground">App ID</dt>
@@ -104,7 +99,7 @@ export function AppDialog({ app, isNew }: AppDialogProps) {
             </IconAction>
           </dd>
           <dt className="text-muted-foreground">Type</dt>
-          <dd>{manifest?.name ?? app.appKey}</dd>
+          <dd>{manifest.name}</dd>
           <dt className="text-muted-foreground">Agent</dt>
           <dd>
             {app.agentId ? (
@@ -113,7 +108,7 @@ export function AppDialog({ app, isNew }: AppDialogProps) {
               <span className="text-amber-700 dark:text-amber-400">None. Pick one so the app can answer.</span>
             )}
           </dd>
-          {manifest && <ConfigRows manifest={manifest} config={app.config} />}
+          <ConfigRows manifest={manifest} config={app.config} />
         </dl>
 
         {hasApiKeys && (

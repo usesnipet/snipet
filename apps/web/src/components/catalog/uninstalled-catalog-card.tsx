@@ -11,12 +11,19 @@ type UninstalledCatalogCardProps = {
   view: RegistryView<{ id: string; name: string }>;
   /** Singular display name used mid-sentence, e.g. "plugin" or "LLM". */
   noun: string;
+  /** What else deleting them does, as a sentence in the confirmation. */
+  deleteConsequence?: string;
   /** Deletes one connection by id. */
   onDelete: (id: string) => Promise<unknown>;
 };
 
 /** A registry key that still has connections but whose manifest is gone: they can't run, only be removed. */
-export function UninstalledCatalogCard({ view, noun, onDelete }: UninstalledCatalogCardProps) {
+export function UninstalledCatalogCard({
+  view,
+  noun,
+  deleteConsequence = "Agents using them lose access.",
+  onDelete,
+}: UninstalledCatalogCardProps) {
   const { openDialog } = useDialog();
   const count = view.connectionCount;
   const connectionsLabel = `${count} connection${count === 1 ? "" : "s"}`;
@@ -32,7 +39,7 @@ export function UninstalledCatalogCard({ view, noun, onDelete }: UninstalledCata
             <span className="font-medium text-foreground">
               {view.instances.map((connection) => connection.name).join(", ")}
             </span>
-            . Agents using them lose access. This action cannot be undone.
+            . {deleteConsequence} This action cannot be undone.
           </>
         ),
         confirmLabel: "Remove",
