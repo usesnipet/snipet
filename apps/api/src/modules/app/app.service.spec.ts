@@ -26,18 +26,20 @@ const ctx = AppContext.create("test");
 /** A manager whose every repository is `repo`. */
 const managerOf = (repo: object) => ({ getRepository: () => repo }) as unknown as EntityManager;
 
-/** The real web manifest on the real browser driver, and "chat": a chat platform app on a stand-in driver. */
+/** One of the app manifests Snipet ships. */
+const shippedManifest = (key: string): unknown =>
+  JSON.parse(readFileSync(resolve(import.meta.dirname, `../../drivers/app/manifests/${key}.json`), "utf8"));
+
+/** The real web and backend manifests on the real browser driver, and "chat": a chat platform app on a stand-in driver. */
 async function appRegistries() {
-  const web: unknown = JSON.parse(
-    readFileSync(resolve(import.meta.dirname, "../../drivers/app/manifests/web.json"), "utf8"),
-  );
   const chat = { key: "chat", name: "Chat", capabilities: { channel: { driver: "fake" } } };
   const fakeDriver = { key: "fake", validateOptions: (options: unknown) => options } as ChannelDriver;
   const driverRegistry = new AppDriverRegistry({ channel: [fakeDriver], client: [new BrowserClientDriver()] });
   const manifestRegistry = new AppManifestRegistry(
     "app",
     () => [
-      { source: "web", raw: web },
+      { source: "web", raw: shippedManifest("web") },
+      { source: "backend", raw: shippedManifest("backend") },
       { source: "chat", raw: chat },
     ],
     appManifestSchema,
@@ -129,9 +131,9 @@ describe("AppService.issueToken", () => {
     await expect(service.issueToken(ctx, appId, dto)).rejects.toThrow("API key does not belong to this app");
   });
 
-  it("refuses an app whose end users don't use app tokens", async () => {
+  it.each(["chat", "backend"])("refuses a %s app, whose end users don't use app tokens", async (appKey) => {
     const { service } = await setup();
-    service.findById = (_ctx: AppContext, id: string) => Promise.resolve(chatApp(id));
+    service.findById = (_ctx: AppContext, id: string) => Promise.resolve({ ...chatApp(id), appKey });
 
     await expect(service.issueToken(ctx, appId, issueAppTokenSchema.parse({ externalUserId: "u-42" }))).rejects.toThrow(
       "don't use app tokens",

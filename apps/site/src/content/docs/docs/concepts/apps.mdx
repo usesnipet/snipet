@@ -10,6 +10,7 @@ An app is a place where people talk to one of your agents: your website, your pr
 ## Types
 
 - **Web widget**: your site or product, through the [chat widget](/docs/widget/) or [your own client](/docs/auth/custom-ui/). Its settings are the allowed origins and anonymous users below.
+- **Backend**: your server, [calling the API](/docs/auth/custom-ui/#call-it-from-a-backend) with an API key. It has no settings besides the agent.
 - **[Telegram](/docs/chat-platforms/telegram/)**: a Telegram bot.
 - **[Discord](/docs/chat-platforms/discord/)**: a Discord bot, in direct messages and servers.
 
@@ -21,7 +22,7 @@ The agent every conversation of the app talks to. To offer another agent, create
 
 ## Allowed origins (web widget)
 
-The sites that may use the app from a browser, like `https://app.example.com`. Requests from other origins are rejected. Left empty, any site is accepted, so only leave it empty if the app is called from servers.
+The sites that may use the app from a browser, like `https://app.example.com`. Requests from other origins are rejected. Left empty, any site is accepted, so if only your servers call Snipet, use a **Backend** app instead.
 
 ## Anonymous users (web widget)
 
@@ -29,13 +30,13 @@ Turn on **Allow anonymous users** to let visitors chat without signing in. The [
 
 ## API keys
 
-API keys are for apps your users reach through your own product, where your backend says who is signed in. Chat platforms like Telegram and Discord already identify the person, so their apps have no API keys.
+API keys are for apps your users reach through your own product, where your backend calls Snipet or says who is signed in. Chat platforms like Telegram and Discord already identify the person, so their apps have no API keys.
 
-Your backend uses an app's API key to [issue tokens](/docs/auth/issue-tokens/) for your signed-in users. In **Apps**, click **Manage** on the app's type, then the app's name, and choose **New API key**. The key is shown once: keep it on your servers.
+With a web widget app, your backend uses the API key to [issue tokens](/docs/auth/issue-tokens/) for your signed-in users. With a backend app, it [calls the API](/docs/auth/custom-ui/#call-it-from-a-backend) with the key itself. In **Apps**, click **Manage** on the app's type, then the app's name, and choose **New API key**. The key is shown once: keep it on your servers.
 
 From the same place you can update a key's expiration, roll it (a new secret replaces the old one right away) or delete it.
 
-To try a key, open the app's menu and choose **Generate token**. It issues a token for a test user, the same call your backend makes, and shows the widget snippet to use it.
+To try a web widget app's key, open the app's menu and choose **Generate token**. It issues a token for a test user, the same call your backend makes, and shows the widget snippet to use it.
 
 ## One app or several
 

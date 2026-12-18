@@ -12,8 +12,6 @@ import { MAX_TAKE } from "@snipet/shared";
 import { Copy } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
-import { takesApiKeys } from "../capabilities";
-
 import { AppDialogHeader } from "./app-dialog-header";
 import { AppFormDialog } from "./dialogs";
 
@@ -48,8 +46,11 @@ function ConfigRows({ manifest, config }: { manifest: AppManifest; config: JsonO
 }
 
 /** What the dialog shows, or what to do next right after creating the app. */
-function descriptionOf(hasApiKeys: boolean, isNew?: boolean): string {
-  if (hasApiKeys) {
+function descriptionOf(manifest: AppManifest, isNew?: boolean): string {
+  if (manifest.issuesApiKeys) {
+    if (isNew && !manifest.issuesTokens) {
+      return "Next, create an API key. Your backend sends it in the X-API-Key header.";
+    }
     return isNew
       ? "Next, create an API key for your backend, or copy the app ID to connect your client."
       : "The app's agent, its settings, and the keys your backend uses.";
@@ -69,7 +70,6 @@ export function AppDialog({ app: openedApp, manifest, isNew }: AppDialogProps) {
   const apiKeys = apiKeysQuery.data?.data ?? [];
   const isEmpty = apiKeysQuery.isSuccess && apiKeys.length === 0;
   const { data: agents } = useListAgents({ searchParams: { take: 500 } });
-  const hasApiKeys = takesApiKeys(manifest);
   const agent = agents?.data.find((candidate) => candidate.id === app.agentId);
 
   const openEdit = () => openDialog({ component: AppFormDialog, props: { app, manifest } });
@@ -80,7 +80,7 @@ export function AppDialog({ app: openedApp, manifest, isNew }: AppDialogProps) {
       <AppDialogHeader
         manifest={manifest}
         title={isNew ? `${app.name} created` : app.name}
-        description={descriptionOf(hasApiKeys, isNew)}
+        description={descriptionOf(manifest, isNew)}
       />
       <DialogBody className="flex flex-col gap-6">
         <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 text-sm">
@@ -111,7 +111,7 @@ export function AppDialog({ app: openedApp, manifest, isNew }: AppDialogProps) {
           <ConfigRows manifest={manifest} config={app.config} />
         </dl>
 
-        {hasApiKeys && (
+        {manifest.issuesApiKeys && (
           <section className="flex flex-col gap-2" aria-labelledby="app-api-keys">
             <h3 id="app-api-keys" className="text-sm font-medium">
               API keys
@@ -135,9 +135,7 @@ export function AppDialog({ app: openedApp, manifest, isNew }: AppDialogProps) {
               <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-6 text-center">
                 <div>
                   <p className="font-medium">No API keys</p>
-                  <p className="text-muted-foreground text-sm">
-                    Your backend needs one to issue tokens for signed-in users.
-                  </p>
+                  <p className="text-muted-foreground text-sm">Your backend needs one to call Snipet.</p>
                 </div>
                 <Button type="button" size="sm" onClick={openCreateKey}>
                   New API key
@@ -175,7 +173,7 @@ export function AppDialog({ app: openedApp, manifest, isNew }: AppDialogProps) {
         <Button type="button" variant="outline" onClick={openEdit}>
           Edit app
         </Button>
-        {hasApiKeys && !isEmpty && (
+        {manifest.issuesApiKeys && !isEmpty && (
           <Button type="button" onClick={openCreateKey}>
             New API key
           </Button>

@@ -5,7 +5,7 @@ description: Chat with an agent from your own interface, through the API.
 
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
-The widget is built on the same API you can call yourself. With an end-user [token](/docs/auth/issue-tokens/), send it as `Authorization: Bearer <token>`. From a backend you can also call these endpoints with the app's `X-API-Key`; the conversations then belong to the app itself rather than to one user.
+The widget is built on the same API you can call yourself. With an end-user [token](/docs/auth/issue-tokens/), send it as `Authorization: Bearer <token>`. From a backend, [use the API key](#call-it-from-a-backend) instead of a token.
 
 ## Send a message
 
@@ -122,6 +122,23 @@ Match a result to its call by `toolCallId`. A call with no result yet is still r
     ```
   </TabItem>
 </Tabs>
+
+## Call it from a backend
+
+When your server talks to Snipet and no browser does, create a **Backend** app in **Apps** and send its API key in the `X-API-Key` header instead of a token. Every endpoint on this page takes it.
+
+Add `X-External-User-Id` with your id for the user, and the conversation and the agent's memory are that user's, the same as with a token. Leave it out for your own jobs, like a nightly summary: the conversation then belongs to the app itself.
+
+```sh
+curl -X POST https://snipet.example.com/api/agent-runs \
+  -H "X-API-Key: $SNIPET_API_KEY" -H "X-External-User-Id: user-123" \
+  -H "Content-Type: application/json" \
+  -d '{ "input": "Where is my order?" }'
+```
+
+Send the same `X-External-User-Id` to stream the answer, continue the conversation or list the user's conversations.
+
+A backend app issues no tokens. If your users chat from a page, use a **Web widget** app.
 
 ## Conversations
 

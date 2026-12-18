@@ -72,8 +72,8 @@ export function CreateApiKeyDialog({ app, close }: CreateApiKeyDialogProps) {
       <DialogHeader>
         <DialogTitle>New API key</DialogTitle>
         <DialogDescription>
-          Your backend uses it to issue tokens for <span className="font-medium text-foreground">{app.name}</span>{" "}
-          users. The secret is shown only once.
+          Your backend uses it to call Snipet for <span className="font-medium text-foreground">{app.name}</span>. The
+          secret is shown only once.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>

@@ -15,8 +15,6 @@ import { useDeleteApp, useListAgents, useListApiKey, useListApps } from "@snipet
 import { MAX_TAKE } from "@snipet/shared";
 import { Copy, Info, KeyRound, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
-import { takesApiKeys } from "../capabilities";
-
 import { AppDialogHeader } from "./app-dialog-header";
 import { AppDialog, AppFormDialog, AppTokenDialog } from "./dialogs";
 
@@ -87,7 +85,6 @@ function AppRow({ app, manifest, agentName, apiKeyCount }: AppRowProps) {
   const { openDialog } = useDialog();
   const { mutateAsync: deleteApp } = useDeleteApp();
   const { copy } = useClipboard();
-  const hasApiKeys = takesApiKeys(manifest);
 
   const openDetails = () => openDialog({ component: AppDialog, props: { app, manifest } });
   const openEdit = () => openDialog({ component: AppFormDialog, props: { app, manifest } });
@@ -100,7 +97,7 @@ function AppRow({ app, manifest, agentName, apiKeyCount }: AppRowProps) {
         description: (
           <>
             <span className="font-medium text-foreground">{app.name}</span> and all its{" "}
-            {hasApiKeys ? "API keys and chats" : "chats"} will be deleted. This action cannot be undone.
+            {manifest.issuesApiKeys ? "API keys and chats" : "chats"} will be deleted. This action cannot be undone.
           </>
         ),
         confirmLabel: "Delete",
@@ -146,7 +143,7 @@ function AppRow({ app, manifest, agentName, apiKeyCount }: AppRowProps) {
                 <Pencil />
                 Edit
               </DropdownMenuItem>
-              {hasApiKeys && (
+              {manifest.issuesTokens && (
                 <DropdownMenuItem onClick={openTokenGenerate}>
                   <KeyRound />
                   Generate token
@@ -167,7 +164,7 @@ function AppRow({ app, manifest, agentName, apiKeyCount }: AppRowProps) {
         ) : (
           <span className="text-amber-700 dark:text-amber-400">No agent</span>
         )}
-        {hasApiKeys && apiKeyCount !== undefined && (
+        {manifest.issuesApiKeys && apiKeyCount !== undefined && (
           <span className={apiKeyCount ? undefined : "text-amber-700 dark:text-amber-400"}>
             {apiKeyCount ? `${apiKeyCount} API ${apiKeyCount === 1 ? "key" : "keys"}` : "No API keys"}
           </span>

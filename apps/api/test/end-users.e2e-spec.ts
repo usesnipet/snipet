@@ -16,6 +16,7 @@ const { AgentRunEntity } = await import("../src/modules/agent-run/agent-run.enti
 const { AgentEntity } = await import("../src/modules/agent/agent.entity.js");
 const { AgentSessionService } = await import("../src/modules/agent-session/agent-session.service.js");
 const { AppEntity } = await import("../src/modules/app/app.entity.js");
+const { ApiKeyService } = await import("../src/modules/api-key/api-key.service.js");
 const { EndUserEntity } = await import("../src/modules/end-user/end-user.entity.js");
 const { EndUserService } = await import("../src/modules/end-user/end-user.service.js");
 
@@ -50,6 +51,17 @@ describe("End users (e2e)", () => {
     await dataSource.getRepository(AppEntity).delete(appId);
     await dataSource.getRepository(AgentEntity).delete(agentId);
     await app.close();
+  });
+
+  it("issues API keys only for kinds of app that use them", async () => {
+    const keyFor = async (appKey: string) => {
+      const id = randomUUID();
+      await dataSource.getRepository(AppEntity).insert({ id, name: appKey, appKey, config: {}, agentId });
+      return app.get(ApiKeyService).create(ctx, { appId: id, name: "Key" });
+    };
+    for (const appKey of ["web", "backend"]) await expect(keyFor(appKey)).resolves.toHaveProperty("key");
+    // Telegram: the gateway would try to connect a Discord one.
+    await expect(keyFor("telegram")).rejects.toThrow("this app doesn't use API keys");
   });
 
   it("creates one row for simultaneous first requests, and keeps the last name given", async () => {
