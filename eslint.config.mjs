@@ -7,10 +7,10 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-/** Core code never imports enterprise code: only src/ee itself and the roots that compose the app may. */
+/** Core code never imports enterprise code: only src/ee itself and src/edition, which picks the edition, may. */
 const eeBoundary = {
   regex: "^(#src/|(\\.\\./)+)ee(/|$)",
-  message: "only src/ee and src/roots may import from src/ee (see src/ee/LICENSE).",
+  message: "only src/ee and src/edition may import from src/ee (see src/ee/LICENSE).",
 };
 
 export default defineConfig([
@@ -23,7 +23,7 @@ export default defineConfig([
 
   {
     files: ["apps/api/src/**/*.ts"],
-    ignores: ["apps/api/src/ee/**", "apps/api/src/roots/**", "apps/api/src/core/**"],
+    ignores: ["apps/api/src/ee/**", "apps/api/src/edition/**", "apps/api/src/core/**"],
     rules: { "no-restricted-imports": ["error", { patterns: [eeBoundary] }] },
   },
 

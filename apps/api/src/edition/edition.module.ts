@@ -10,7 +10,7 @@ import { Global, Module } from "@nestjs/common";
 /** Enterprise runs with a license key (see src/ee/LICENSE), which LicenseModule verifies offline at boot; without one, self-host. */
 export const enterprise = Boolean(env.EE_LICENSE_KEY);
 
-/** The edition's policies and the QuotaService on them, for every module of both roots: Enterprise's with a license key, else self-host's. */
+/** The edition's policies and the QuotaService on them, for every module of every root: Enterprise's with a license key, else self-host's. */
 @Global()
 @Module({
   imports: enterprise ? [LicenseModule] : [],

@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { AppContext } from "../common/context/app-context.js";
 
 /**
- * The infrastructure both roots run on. The scheduler is in both: a process's
+ * The infrastructure every root runs on. The scheduler is in all of them: a process's
  * own refreshes (model prices) are crons too, so jobs that write shared state
  * belong to providers only the worker root imports.
  */

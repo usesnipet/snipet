@@ -5,7 +5,7 @@ import type { UserEntity } from "../user/user.entity.js";
 /**
  * What the edition allows around tenants. This one is self-host's: a single
  * tenant whose admin creates and manages every account. Enterprise provides
- * its own in place of it (see roots/api.module.ts).
+ * its own in place of it (see edition/edition.module.ts).
  */
 @Injectable()
 export class TenantPolicy {

@@ -1,10 +1,10 @@
+import { EditionModule } from "#src/edition/edition.module.js";
 import { KnowledgeWorkerModule } from "#src/modules/knowledge/knowledge-worker.module.js";
 import { Module } from "@nestjs/common";
 
-import { EditionModule } from "./edition.module.js";
 import { sharedImports } from "./shared.imports.js";
 
-/** The background process*/
+/** The worker process: knowledge sync and indexing. No HTTP server. */
 @Module({
   imports: [...sharedImports, EditionModule, KnowledgeWorkerModule],
 })

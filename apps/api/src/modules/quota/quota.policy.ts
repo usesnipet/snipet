@@ -6,7 +6,7 @@ import type { AppContext } from "#src/common/context/app-context.js";
 /**
  * Which plan's limits a tenant is held to. This one is self-host's: always
  * SelfHost, so nothing is limited. Enterprise provides its own in place of it,
- * reading the tenant's plan (see roots/edition.module.ts).
+ * reading the tenant's plan (see edition/edition.module.ts).
  */
 @Injectable()
 export class QuotaPolicy {

@@ -12,7 +12,7 @@ import { LinkTokenModule } from "../link-token/link-token.module.js";
 import { CloudTenantController } from "./cloud-tenant.controller.js";
 import { CloudTenantService } from "./cloud-tenant.service.js";
 
-/** A user's tenants: create, rename, delete, switch, leave, invite. Its CloudTenantPolicy is picked by the API root. */
+/** A user's tenants: create, rename, delete, switch, leave, invite. Its CloudTenantPolicy is picked by EditionModule. */
 @Module({
   imports: [
     AuthModule,
