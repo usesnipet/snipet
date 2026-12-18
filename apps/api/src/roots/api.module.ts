@@ -10,6 +10,7 @@ import { AgentModule } from "#src/modules/agent/agent.module.js";
 import { ApiKeyModule } from "#src/modules/api-key/api-key.module.js";
 import { AppsModule } from "#src/modules/app/app.module.js";
 import { AppChannelModule } from "#src/modules/app-channel/app-channel.module.js";
+import { AppGatewayModule } from "#src/modules/app-channel/gateway/app-gateway.module.js";
 import { AuthModule } from "#src/modules/auth/auth.module.js";
 import { EndUserModule } from "#src/modules/end-user/end-user.module.js";
 import { FilesModule } from "#src/modules/files/files.module.js";
@@ -28,7 +29,7 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 
 import { sharedImports } from "./shared.imports.js";
 
-/** The HTTP API: every module's routes, behind the auth guard and the rate limits. */
+/** The API: every module's routes, behind the auth guard and the rate limits, and the chat platforms' connections. */
 @Module({
   imports: [
     ...sharedImports,
@@ -40,6 +41,7 @@ import { sharedImports } from "./shared.imports.js";
     ApiKeyModule,
     AppsModule,
     AppChannelModule,
+    AppGatewayModule,
     AuthModule,
     EndUserModule,
     FilesModule,

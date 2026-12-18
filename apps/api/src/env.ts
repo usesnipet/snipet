@@ -69,9 +69,9 @@ const envSchema = z
     KNOWLEDGE_SYNC_CONCURRENCY: z.coerce.number().int().positive().default(2),
     KNOWLEDGE_MAX_FILE_MB: z.coerce.number().positive().default(50),
 
-    // api serves HTTP, worker runs the background jobs, gateway keeps chat platforms' connections (Discord) open,
-    // all runs them all: the API and the gateway here, the worker in a child process. Run one gateway only.
-    ROLE: z.enum(["api", "worker", "gateway", "all"]).default("all"),
+    // api serves HTTP and keeps chat platforms' connections (Discord) open, worker runs the background jobs,
+    // all runs both: the API here, the worker in a child process.
+    ROLE: z.enum(["api", "worker", "all"]).default("all"),
 
     JWT_SECRET: z.string().min(32).default("change-me"),
     JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(900), // 15 minutes

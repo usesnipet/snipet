@@ -8,12 +8,9 @@ import { join } from "node:path";
 
 import { CoreErrorFilter } from "./common/filter/core-error.filter.js";
 import { env } from "./env.js";
-import { AllModule } from "./roots/all.module.js";
 import { ApiModule } from "./roots/api.module.js";
-import { GatewayModule } from "./roots/gateway.module.js";
 import { WorkerModule } from "./roots/worker.module.js";
 
-import type { Type } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { ChildProcess } from "node:child_process";
 import type { NextFunction, Request, Response } from "express";
@@ -27,17 +24,10 @@ async function startWorker() {
   logger.log("Worker started");
 }
 
-/** The gateway root: chat platforms' connections, no HTTP server. */
-async function startGateway() {
-  const app = await NestFactory.createApplicationContext(GatewayModule);
-  app.enableShutdownHooks();
-  logger.log("Gateway started");
-}
-
-/** A root with the HTTP API (ApiModule or AllModule), with the web app's files when they are built. */
-async function startApi(root: Type) {
+/** The API root, with the web app's files when they are built. */
+async function startApi() {
   const webDir = env.WEB_DIR;
-  const app = await NestFactory.create<NestExpressApplication>(root);
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule);
   app.setGlobalPrefix("api");
   if (env.TRUST_PROXY !== undefined) app.set("trust proxy", env.TRUST_PROXY);
   if (env.CORS_ORIGINS) app.enableCors({ origin: env.CORS_ORIGINS });
@@ -63,8 +53,8 @@ async function startApi(root: Type) {
 }
 
 /**
- * ROLE=all: the API and the gateway in this process, and the worker in a child process, so heavy indexing never blocks
- * the API's event loop. Either one dying takes the other down, for the
+ * ROLE=all: the API in this process and the worker in a child process, so heavy
+ * indexing never blocks the API's event loop. Either one dying takes the other down, for the
  * supervisor to restart both.
  */
 async function startAll() {
@@ -78,7 +68,7 @@ async function startAll() {
     logger.error(`worker exited with code ${code}`);
     process.exit(code || 1);
   });
-  const app = await startApi(AllModule).catch((error: unknown) => {
+  const app = await startApi().catch((error: unknown) => {
     worker.kill("SIGTERM");
     throw error;
   });
@@ -96,8 +86,7 @@ async function startAll() {
 
 async function bootstrap() {
   if (env.ROLE === "worker") return startWorker();
-  if (env.ROLE === "gateway") return startGateway();
-  if (env.ROLE === "api") return (await startApi(ApiModule)).enableShutdownHooks();
+  if (env.ROLE === "api") return (await startApi()).enableShutdownHooks();
   return startAll();
 }
 

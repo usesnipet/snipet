@@ -22,7 +22,7 @@ export interface ChannelWebhook {
  * Translates one chat platform's messages; sessions, runs and replies are
  * core's. A platform delivers messages one of two ways: posting them to a
  * webhook (verify + parse) or over a connection Snipet keeps open (listen,
- * run only by the gateway process).
+ * run by the API).
  */
 export interface ChannelDriver<Opts = unknown> extends BaseDriver<Opts> {
   /**

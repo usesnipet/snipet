@@ -5,7 +5,7 @@ description: Let people chat with an agent through a Discord bot, in direct mess
 
 A Discord app connects one bot to one agent. Each channel has its own conversation, shared by everyone who talks to the bot there. A direct message is a channel of its own, private to that person. What the agent remembers about a person follows them everywhere.
 
-Discord has no webhook for chat messages, so Snipet keeps a connection open to Discord for each bot. That's the gateway's job: it runs inside the server by default (`ROLE=all`). If you split the server into processes, run exactly one with `ROLE=gateway`; two would answer every message twice.
+Discord has no webhook for chat messages, so Snipet keeps a connection open to Discord for each bot. The API does this (`ROLE=all` or `ROLE=api`). With several API replicas, each one connects, and each message is still answered once.
 
 ## Create the bot
 
@@ -20,7 +20,7 @@ The bot only reads messages meant for it, so it needs no privileged intent.
 1. In Snipet, open **Apps** and click **Create app**.
 2. Pick **Discord** as the type, choose the agent, and paste the bot token.
 
-Snipet checks the token with Discord when you save, and the gateway connects the bot within 30 seconds. Then open the bot's profile in Discord and send it a message.
+Snipet checks the token with Discord when you save, and connects the bot within 30 seconds. Then open the bot's profile in Discord and send it a message.
 
 ## What it handles
 

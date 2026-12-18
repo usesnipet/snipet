@@ -5,7 +5,7 @@ import { AppChannelModule } from "../app-channel.module.js";
 
 import { AppGatewayService } from "./app-gateway.service.js";
 
-/** The connections to chat platforms without webhooks; for exactly one process (see AppGatewayService). */
+/** The connections to chat platforms without webhooks. */
 @Module({
   imports: [AppsModule, AppChannelModule],
   providers: [AppGatewayService],

@@ -26,8 +26,8 @@ const errorStack = (error: unknown) => (error instanceof Error ? error.stack : u
 /**
  * Keeps a connection open to the platform of every chat platform app that
  * has no webhook (Discord), and hands its messages to AppChannelService.
- * Runs in one process only (ROLE=gateway, or the API with ROLE=all): two
- * would receive, and answer, every message twice.
+ * Every API replica connects and receives every message; only the one that
+ * records a message's id first (AppChannelService.handle) answers it.
  */
 @Injectable()
 export class AppGatewayService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -45,7 +45,6 @@ export class AppGatewayService implements OnApplicationBootstrap, OnApplicationS
 
   onApplicationBootstrap(): void {
     this.scheduleReconcile();
-    // Not unref'd: with ROLE=gateway this timer is what keeps the process up while no app is connected.
     this.timer = setInterval(() => this.scheduleReconcile(), RECONCILE_INTERVAL_MS);
   }
 

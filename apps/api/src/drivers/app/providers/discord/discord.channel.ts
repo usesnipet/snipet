@@ -42,7 +42,7 @@ export function toInboundMessage(data: GatewayMessageCreateDispatchData, botId: 
 
 /**
  * Discord bots over the Gateway: Discord has no webhook for chat messages,
- * so the gateway process keeps a connection open per bot. It answers direct
+ * so the API keeps a connection open per bot. It answers direct
  * messages and server messages that mention it: Discord sends the text of
  * those without the privileged Message Content intent.
  */
@@ -54,7 +54,7 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
     super();
   }
 
-  /** Only checks the token: the gateway process opens the connection. */
+  /** Only checks the token: AppGatewayService opens the connection. */
   async connect({ botToken }: DiscordOptions): Promise<void> {
     await this.rest(botToken)
       .get(Routes.user())
