@@ -4,8 +4,9 @@ import { MigrationInterface, QueryRunner } from "typeorm";
 /**
  * Apps become connections to an app manifest. Every existing app is a web
  * widget: its origins and anonymous switch move into its sealed config.
- * agentId is the one agent the app's end users talk to; existing apps get
- * none and answer nothing until one is picked.
+ * agentId is the one agent the app's end users talk to. Until now each request
+ * named one, so an app whose sessions all used the same agent keeps it; any
+ * other (several agents, or no sessions) answers nothing until one is picked.
  */
 export class AppManifests1797400000000 implements MigrationInterface {
   name = "AppManifests1797400000000";
@@ -14,6 +15,17 @@ export class AppManifests1797400000000 implements MigrationInterface {
     await queryRunner.query(`ALTER TABLE "apps" ADD "appKey" character varying(255) NOT NULL DEFAULT 'web'`);
     await queryRunner.query(`ALTER TABLE "apps" ALTER COLUMN "appKey" DROP DEFAULT`);
     await queryRunner.query(`ALTER TABLE "apps" ADD "agentId" uuid`);
+    await queryRunner.query(
+      `UPDATE "apps" a SET "agentId" = s."agentId"
+       FROM (
+         SELECT "appId", (array_agg("agentId"))[1] AS "agentId"
+         FROM "agent_sessions"
+         WHERE "appId" IS NOT NULL
+         GROUP BY "appId"
+         HAVING COUNT(DISTINCT "agentId") = 1
+       ) s
+       WHERE s."appId" = a."id"`,
+    );
     await queryRunner.query(`ALTER TABLE "apps" ADD "config" text`);
     // Sealed here, not in SQL: the key is the app's.
     const apps = (await queryRunner.query(`SELECT "id", "allowedOrigins", "allowAnonymous" FROM "apps"`)) as {
