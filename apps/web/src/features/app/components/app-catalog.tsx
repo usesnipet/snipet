@@ -18,6 +18,8 @@ import { MAX_TAKE } from "@snipet/shared";
 import { Copy, KeyRound, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { takesApiKeys } from "../capabilities";
+
 import { AppDialog, AppFormDialog, AppTokenDialog } from "./dialogs";
 
 import type { App } from "@snipet/shared";
@@ -116,11 +118,12 @@ type AppCardProps = {
   apiKeyCount?: number;
 };
 
-/** The app's kind, agent and key count. */
+/** The app's kind and agent, and its key count when it uses API keys. */
 function AppCard({ app, manifest, agentName, apiKeyCount }: AppCardProps) {
   const { openDialog } = useDialog();
   const { mutateAsync: deleteApp } = useDeleteApp();
   const { copy } = useClipboard();
+  const hasApiKeys = takesApiKeys(manifest);
 
   const openDelete = () =>
     openDialog({
@@ -129,8 +132,8 @@ function AppCard({ app, manifest, agentName, apiKeyCount }: AppCardProps) {
         title: "Delete app?",
         description: (
           <>
-            <span className="font-medium text-foreground">{app.name}</span> and all its API keys and chats will be
-            deleted. This action cannot be undone.
+            <span className="font-medium text-foreground">{app.name}</span> and all its{" "}
+            {hasApiKeys ? "API keys and chats" : "chats"} will be deleted. This action cannot be undone.
           </>
         ),
         confirmLabel: "Delete",
@@ -141,8 +144,6 @@ function AppCard({ app, manifest, agentName, apiKeyCount }: AppCardProps) {
   const openDetails = () => openDialog({ component: AppDialog, props: { app } });
   const openEdit = () => openDialog({ component: AppFormDialog, props: { app } });
   const openTokenGenerate = () => openDialog({ component: AppTokenDialog, props: { app } });
-  // Only apps whose end users call the API directly take app tokens.
-  const takesTokens = !!manifest?.capabilities.client;
 
   return (
     <CatalogCard
@@ -156,7 +157,7 @@ function AppCard({ app, manifest, agentName, apiKeyCount }: AppCardProps) {
           ) : (
             <span className="text-amber-700 dark:text-amber-400">No agent</span>
           )}
-          {apiKeyCount !== undefined && (
+          {hasApiKeys && apiKeyCount !== undefined && (
             <span className={apiKeyCount ? undefined : "text-amber-700 dark:text-amber-400"}>
               {apiKeyCount ? `${apiKeyCount} API ${apiKeyCount === 1 ? "key" : "keys"}` : "No API keys"}
             </span>
@@ -189,7 +190,7 @@ function AppCard({ app, manifest, agentName, apiKeyCount }: AppCardProps) {
                 <Pencil />
                 Edit
               </DropdownMenuItem>
-              {takesTokens && (
+              {hasApiKeys && (
                 <DropdownMenuItem onClick={openTokenGenerate}>
                   <KeyRound />
                   Generate token
