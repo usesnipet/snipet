@@ -1,4 +1,6 @@
 import { AppContext } from "#src/common/context/app-context.js";
+import { env } from "#src/env.js";
+import { ThrottlerStorageService } from "@nestjs/throttler";
 import { AgentRunStatus, RunEventType } from "@snipet/shared";
 import { LLMMessagePartType, LLMRole } from "@snipet/shared/core";
 import { QueryFailedError } from "typeorm";
@@ -32,11 +34,12 @@ const finished = (status: AgentRunStatus): RunEvent => ({
   data: { run: { status } as never },
 });
 
-/** The service on stand-ins; `startError` is what starting the run throws. */
+/** The service on stand-ins; `startError` is what starting the run throws, and runs finish once `untilFinish` does. */
 function setup({
   events = [assistantSays("hello!"), finished(AgentRunStatus.COMPLETED)],
   startError,
-}: { events?: RunEvent[]; startError?: Error } = {}) {
+  untilFinish,
+}: { events?: RunEvent[]; startError?: Error; untilFinish?: Promise<void> } = {}) {
   const takenIds = new Set<string>();
   const sent: string[] = [];
   const quoted: (string | undefined)[] = [];
@@ -72,8 +75,8 @@ function setup({
       starts.push(dto);
       return startError ? Promise.reject(startError) : Promise.resolve({ id: "run-1" });
     },
-    // eslint-disable-next-line @typescript-eslint/require-await
     follow: async function* () {
+      await untilFinish;
       yield* events;
     },
   } as unknown as AgentRunService;
@@ -81,10 +84,20 @@ function setup({
   const agentSessionService = {
     ensureChat: (ctx: AppContext) => Promise.resolve(`session-of-${ctx.chatId}`),
   } as unknown as AgentSessionService;
-  const endUserService = { ensure: () => Promise.resolve("end-user-1") } as unknown as EndUserService;
+  const endUserService = {
+    ensure: (_ctx: AppContext, { externalId }: { externalId: string }) => Promise.resolve(`end-user-of-${externalId}`),
+  } as unknown as EndUserService;
   const manager = { getRepository: () => repo } as unknown as EntityManager;
-  const service = new AppChannelService(manager, appService, agentRunService, agentSessionService, endUserService);
-  return { service, sent, quoted, sentOnce, starts };
+  const service = new AppChannelService(
+    manager,
+    appService,
+    agentRunService,
+    agentSessionService,
+    endUserService,
+    new ThrottlerStorageService(),
+  );
+  const channel = { app, driver, options: {} };
+  return { service, channel, sent, quoted, sentOnce, starts };
 }
 
 const ctx = AppContext.create("test");
@@ -134,5 +147,45 @@ describe("AppChannelService.receive", () => {
 
     expect(sent).toEqual(["Sorry, I couldn't answer that. Please try again."]);
     expect(quoted).toEqual([inbound.providerMessageId]);
+  });
+});
+
+/** Lets the answers started in the background get as far as they can. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("AppChannelService.handle limits", () => {
+  it("refuses an end user over their runs per minute, saying so once", async () => {
+    const { service, channel, sent, starts } = setup({ events: [] });
+    const limit = env.AGENT_RUNS_PER_END_USER_PER_MINUTE;
+
+    for (let i = 0; i < limit + 3; i++) await service.handle(ctx, channel, { ...inbound, providerMessageId: `a${i}` });
+    await settle();
+
+    expect(starts).toHaveLength(limit);
+    expect(sent).toEqual(["You're sending messages too fast. Please wait a minute and try again."]);
+
+    await service.handle(ctx, channel, { ...inbound, providerMessageId: "b", externalUserId: "tg:100" });
+    await settle();
+    expect(starts).toHaveLength(limit + 1);
+  });
+
+  it("refuses messages over the app's runs at once, until some finish", async () => {
+    let finish!: () => void;
+    const untilFinish = new Promise<void>((resolve) => (finish = resolve));
+    const { service, channel, sent, starts } = setup({ events: [], untilFinish });
+    const limit = env.CONCURRENT_CHAT_RUNS_PER_APP;
+    // Each from someone else, so only the app's limit counts.
+    const messageOf = (i: number) => ({ ...inbound, providerMessageId: `${i}`, externalUserId: `tg:${i}` });
+
+    for (let i = 0; i <= limit; i++) await service.handle(ctx, channel, messageOf(i));
+    await settle();
+    expect(starts).toHaveLength(limit);
+    expect(sent).toEqual(["I'm answering too many messages right now. Please try again in a moment."]);
+
+    finish();
+    await settle();
+    await service.handle(ctx, channel, messageOf(limit + 1));
+    await settle();
+    expect(starts).toHaveLength(limit + 1);
   });
 });

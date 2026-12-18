@@ -1,6 +1,8 @@
 import { AppContext } from "#src/common/context/app-context.js";
-import { HttpException, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { env } from "#src/env.js";
+import { HttpException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
+import { ThrottlerStorage } from "@nestjs/throttler";
 import { BaseService } from "@snipet/server-common";
 import { AgentRunStatus, RunEventType } from "@snipet/shared";
 import { LLMMessagePartType, LLMRole } from "@snipet/shared/core";
@@ -23,6 +25,14 @@ const INBOUND_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Sent when a run fails: the error itself may hold details the end user shouldn't see. */
 const FAILED_REPLY = "Sorry, I couldn't answer that. Please try again.";
+
+/** Sent when an end user goes over their runs per minute. */
+const TOO_FAST_REPLY = "You're sending messages too fast. Please wait a minute and try again.";
+
+/** Sent when the app already has all the runs it can have at once. */
+const BUSY_REPLY = "I'm answering too many messages right now. Please try again in a moment.";
+
+const MINUTE_MS = 60_000;
 
 /** Postgres' unique violation: the message id was already taken. */
 const isUniqueViolation = (error: unknown) =>
@@ -48,6 +58,9 @@ const textOf = (message: AgentMessage) =>
 @Injectable()
 export class AppChannelService extends BaseService<AppContext> {
   private readonly logger = new Logger(AppChannelService.name);
+  // ponytail: counted in this process, like the rate limits; share it once the API runs more than one.
+  /** Messages being answered, by app id. */
+  private readonly activeCounts = new Map<string, number>();
 
   constructor(
     manager: EntityManager,
@@ -55,6 +68,7 @@ export class AppChannelService extends BaseService<AppContext> {
     private readonly agentRunService: AgentRunService,
     private readonly agentSessionService: AgentSessionService,
     private readonly endUserService: EndUserService,
+    @Inject(ThrottlerStorage) private readonly throttlerStorage: ThrottlerStorage,
   ) {
     super(manager);
   }
@@ -111,7 +125,7 @@ export class AppChannelService extends BaseService<AppContext> {
       this.logger.log(`app ${app.id}: message ${message.providerMessageId} dropped, already taken`);
       return;
     }
-    void this.answer(messageCtx, channel, message).catch((error: unknown) => {
+    void this.answerWithinLimits(messageCtx, endUserId, channel, message).catch((error: unknown) => {
       this.logger.error(
         `app ${app.id}: answering message ${message.providerMessageId} failed: ${errorMessage(error)}`,
         errorStack(error),
@@ -146,11 +160,55 @@ export class AppChannelService extends BaseService<AppContext> {
   }
 
   /**
+   * Answers the message unless its author, or the app as a whole, is over the
+   * limit: anyone can write to a bot, and each run costs the tenant LLM calls.
+   */
+  private async answerWithinLimits(
+    ctx: AppContext,
+    endUserId: string,
+    channel: AppChannel,
+    message: InboundMessage,
+  ): Promise<void> {
+    const { app } = channel;
+    if (!(await this.countHit(`chat-run:${endUserId}`, env.AGENT_RUNS_PER_END_USER_PER_MINUTE))) {
+      this.logger.warn(`app ${app.id}: message ${message.providerMessageId} refused, end user ${endUserId} over limit`);
+      // Said once a minute: a reply to each message would flood the chat too.
+      if (await this.countHit(`chat-run-notice:${endUserId}`, 1)) await this.reply(channel, message, TOO_FAST_REPLY);
+      return;
+    }
+    const activeCount = this.activeCounts.get(app.id) ?? 0;
+    if (activeCount >= env.CONCURRENT_CHAT_RUNS_PER_APP) {
+      this.logger.warn(`app ${app.id}: message ${message.providerMessageId} refused, ${activeCount} being answered`);
+      return this.reply(channel, message, BUSY_REPLY);
+    }
+    this.activeCounts.set(app.id, activeCount + 1);
+    try {
+      await this.answer(ctx, channel, message);
+    } finally {
+      const remainingCount = this.activeCounts.get(app.id)! - 1;
+      if (remainingCount) this.activeCounts.set(app.id, remainingCount);
+      else this.activeCounts.delete(app.id);
+    }
+  }
+
+  /** Counts one more hit on `key`; false when it's over `limit` for the minute. */
+  private async countHit(key: string, limit: number): Promise<boolean> {
+    const { isBlocked } = await this.throttlerStorage.increment(key, MINUTE_MS, limit, MINUTE_MS, "chat-run");
+    return !isBlocked;
+  }
+
+  /** Sends text to the message's chat, quoting it. */
+  private reply({ driver, options }: AppChannel, message: InboundMessage, text: string): Promise<void> {
+    return driver.send(message.chatId, text, options, message.providerMessageId);
+  }
+
+  /**
    * Runs the message in the chat's session and sends each assistant text as
    * it's stored, quoting the message: others may be answered at the same time.
    */
-  private async answer(ctx: AppContext, { app, driver, options }: AppChannel, message: InboundMessage): Promise<void> {
-    const send = (text: string) => driver.send(message.chatId, text, options, message.providerMessageId);
+  private async answer(ctx: AppContext, channel: AppChannel, message: InboundMessage): Promise<void> {
+    const { app } = channel;
+    const send = (text: string) => this.reply(channel, message, text);
     let run;
     try {
       run = await this.agentRunService.start(ctx, {

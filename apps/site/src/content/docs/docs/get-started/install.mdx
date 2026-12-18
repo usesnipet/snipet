@@ -74,7 +74,8 @@ Where uploads, like agent avatars, are kept.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `REQUESTS_PER_CALLER_PER_MINUTE` | `300` | Requests per minute for each user, API key, end user, or IP when signed out. |
-| `AGENT_RUNS_PER_END_USER_PER_MINUTE` | `10` | Messages per minute each end user of an app can send. |
+| `AGENT_RUNS_PER_END_USER_PER_MINUTE` | `10` | Messages per minute each end user of an app can send, on your site or a chat platform. |
+| `CONCURRENT_CHAT_RUNS_PER_APP` | `20` | Messages a Telegram or Discord app answers at the same time. |
 | `ANONYMOUS_SIGNUPS_PER_IP_PER_HOUR` | `30` | New [anonymous users](/docs/auth/anonymous/) per IP per hour. |
 | `JWT_EXPIRES_IN_SECONDS` | `900` | How long a sign-in to Snipet's web app lasts before it is refreshed. |
 | `REFRESH_TOKEN_EXPIRES_IN_SECONDS` | `2592000` | How long a sign-in can be refreshed: 30 days. |

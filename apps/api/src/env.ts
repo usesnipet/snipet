@@ -168,8 +168,10 @@ const envSchema = z
     ANONYMOUS_SIGNUPS_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(30),
     // Account emails (signup, verification resend) one IP can trigger per hour.
     ACCOUNT_EMAILS_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(10),
-    // Agent runs one app end user (app token) can start per minute.
+    // Agent runs one app end user (app token or chat platform) can start per minute.
     AGENT_RUNS_PER_END_USER_PER_MINUTE: z.coerce.number().int().positive().default(10),
+    // Runs a chat platform app (Telegram, Discord) can have going at once, whoever started them.
+    CONCURRENT_CHAT_RUNS_PER_APP: z.coerce.number().int().positive().default(20),
     // Requests one caller (user, API key, app end user, or IP when anonymous) can make per minute, on any route.
     REQUESTS_PER_CALLER_PER_MINUTE: z.coerce.number().int().positive().default(300),
 

@@ -35,5 +35,6 @@ A reply in a server is visible to everyone in the channel, and it can draw on wh
 :::
 
 - Several messages at once: each gets its own answer, quoting the message. An answer doesn't take into account the ones still being written.
+- Up to 10 messages a minute per person, and 20 being answered at once per app. Over that, the bot asks to try again later. Change the limits with [environment variables](/docs/get-started/install/#limits).
 
 Changing the token reconnects the bot; deleting the app disconnects it.
