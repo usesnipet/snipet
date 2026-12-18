@@ -39,9 +39,15 @@ export interface ChannelDriver<Opts = unknown> extends BaseDriver<Opts> {
   parse?(body: unknown, options: Opts): InboundMessage[];
   /**
    * Opens the platform's connection and calls `onMessage` per message until
-   * the returned function closes it. Rejects when it can't open (a bad token).
+   * the returned function closes it. Rejects when it can't open (a bad token);
+   * calls `onError` when it fails once open (the token revoked), so the
+   * caller can close it and try again later.
    */
-  listen?(options: Opts, onMessage: (message: InboundMessage) => void): Promise<() => Promise<void>>;
+  listen?(
+    options: Opts,
+    onMessage: (message: InboundMessage) => void,
+    onError: (error: Error) => void,
+  ): Promise<() => Promise<void>>;
   /**
    * Sends text to a chat, formatted for the platform and split to its length
    * limit, quoting the message `replyTo` (a providerMessageId) when the

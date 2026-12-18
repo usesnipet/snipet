@@ -66,6 +66,7 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
   async listen(
     { botToken }: DiscordOptions,
     onMessage: (message: InboundMessage) => void,
+    onError: (error: Error) => void,
   ): Promise<() => Promise<void>> {
     const manager = new WebSocketManager({
       token: botToken,
@@ -75,9 +76,11 @@ export class DiscordChannelDriver extends Driver(optionsSchema) implements Chann
     // Set by READY, which comes before any message.
     let botId = "";
     let isClosing = false;
-    // No listener for Error here: one would also keep it from being thrown.
+    // Fatal closes (4004 revoked token, disallowed intents) end in Error and no reconnect.
+    // Without a listener the emitter throws it and the whole process goes down.
+    manager.on(WebSocketShardEvents.Error, (error) => onError(error));
     manager.on(WebSocketShardEvents.Ready, ({ user, guilds }) => {
-      this.logger?.log(`discord bot ${user.id}: connection ready, in ${guilds.length} servers`);
+      this.logger?.log(`discord bot ${user.username}: connection ready, in ${guilds.length} servers`);
     });
     manager.on(WebSocketShardEvents.Resumed, () => this.logger?.log(`discord bot ${botId}: connection resumed`));
     manager.on(WebSocketShardEvents.Closed, (code) => {

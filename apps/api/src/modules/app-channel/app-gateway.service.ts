@@ -17,7 +17,7 @@ type Listener = {
   /** The app's updatedAt then: a newer one means its settings changed, and it reconnects. */
   version: number;
   close?: () => Promise<void>;
-  /** Set when it failed to open. */
+  /** Set when it failed to open, or failed once open. */
   failedAt?: number;
 };
 
@@ -88,16 +88,24 @@ export class AppGatewayService implements OnApplicationBootstrap, OnApplicationS
     // Before it opens: one that hangs holds every other app's connection back.
     this.logger.log(`app ${app.id} (tenant ${app.tenantId}): connecting to ${app.appKey}`);
     try {
-      listener.close = await driver.listen!(options, (message) => {
-        // Not unscoped: the message's context gets the app's tenant from its auth.
-        const ctx = AppContext.create(`gateway:${app.id}`);
-        this.appChannelService.handle(ctx, channel, message).catch((error: unknown) => {
-          this.logger.error(
-            `app ${app.id}: handling message ${message.providerMessageId} failed: ${errorMessage(error)}`,
-            errorStack(error),
-          );
-        });
-      });
+      listener.close = await driver.listen!(
+        options,
+        (message) => {
+          // Not unscoped: the message's context gets the app's tenant from its auth.
+          const ctx = AppContext.create(`gateway:${app.id}`);
+          this.appChannelService.handle(ctx, channel, message).catch((error: unknown) => {
+            this.logger.error(
+              `app ${app.id}: handling message ${message.providerMessageId} failed: ${errorMessage(error)}`,
+              errorStack(error),
+            );
+          });
+        },
+        (error) => {
+          // Kept open until the retry: a fatal error has already closed it, a passing one may not have.
+          listener.failedAt ??= Date.now();
+          this.logger.warn(`app ${app.id}: connection to ${app.appKey} failed, retrying later: ${errorMessage(error)}`);
+        },
+      );
       this.logger.log(`app ${app.id}: connected to ${app.appKey}`);
     } catch (error) {
       listener.failedAt = Date.now();

@@ -1,3 +1,5 @@
+import { jest } from "@jest/globals";
+
 import { AppGatewayService } from "./app-gateway.service.js";
 
 import type { ChannelDriver, InboundMessage } from "#src/core/app/driver.js";
@@ -10,20 +12,26 @@ function fakeDriver() {
   const opened: string[] = [];
   const closed: string[] = [];
   const deliver = new Map<string, (message: InboundMessage) => void>();
+  const fail = new Map<string, (error: Error) => void>();
   let failing = false;
   const driver = {
     key: "fake",
-    listen: (options: { name: string }, onMessage: (message: InboundMessage) => void) => {
+    listen: (
+      options: { name: string },
+      onMessage: (message: InboundMessage) => void,
+      onError: (error: Error) => void,
+    ) => {
       if (failing) return Promise.reject(new Error("bad token"));
       opened.push(options.name);
       deliver.set(options.name, onMessage);
+      fail.set(options.name, onError);
       return Promise.resolve(() => {
         closed.push(options.name);
         return Promise.resolve();
       });
     },
   } as unknown as ChannelDriver;
-  return { driver, opened, closed, deliver, setFailing: (value: boolean) => (failing = value) };
+  return { driver, opened, closed, deliver, fail, setFailing: (value: boolean) => (failing = value) };
 }
 
 const channelOf = (driver: ChannelDriver, id: string, updatedAt = 1): AppChannel => ({
@@ -85,6 +93,24 @@ describe("AppGatewayService.reconcile", () => {
     setChannels([channelOf(fake.driver, "a", 2)]);
     await service.reconcile();
     expect(fake.opened).toEqual(["a@2"]);
+  });
+
+  it("reopens a connection that failed once open, after the retry wait", async () => {
+    const { service, fake, setChannels } = setup();
+    setChannels([channelOf(fake.driver, "a")]);
+    await service.reconcile();
+
+    fake.fail.get("a@1")!(new Error("Authentication failed"));
+    await service.reconcile();
+    expect(fake.opened).toEqual(["a@1"]);
+
+    const now = Date.now();
+    jest.spyOn(Date, "now").mockReturnValue(now + 5 * 60_000);
+    await service.reconcile();
+    jest.restoreAllMocks();
+
+    expect(fake.closed).toEqual(["a@1"]);
+    expect(fake.opened).toEqual(["a@1", "a@1"]);
   });
 
   it("closes every connection on shutdown", async () => {
