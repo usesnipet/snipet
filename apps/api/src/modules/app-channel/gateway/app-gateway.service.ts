@@ -1,11 +1,10 @@
 import { AppContext } from "#src/common/context/app-context.js";
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
 
-import { AppService } from "../app/app.service.js";
+import { AppService } from "../../app/app.service.js";
+import { AppChannelService } from "../app-channel.service.js";
 
-import { AppChannelService } from "./app-channel.service.js";
-
-import type { AppChannel } from "../app/app.service.js";
+import type { AppChannel } from "../../app/app.service.js";
 
 /** How often the open connections are matched to the apps: a new or changed app is connected within this. */
 const RECONCILE_INTERVAL_MS = 30_000;

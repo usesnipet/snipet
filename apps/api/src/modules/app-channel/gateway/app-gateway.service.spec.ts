@@ -3,9 +3,9 @@ import { jest } from "@jest/globals";
 import { AppGatewayService } from "./app-gateway.service.js";
 
 import type { ChannelDriver, InboundMessage } from "#src/core/app/driver.js";
-import type { AppEntity } from "../app/app.entity.js";
-import type { AppChannel, AppService } from "../app/app.service.js";
-import type { AppChannelService } from "./app-channel.service.js";
+import type { AppEntity } from "../../app/app.entity.js";
+import type { AppChannel, AppService } from "../../app/app.service.js";
+import type { AppChannelService } from "../app-channel.service.js";
 
 /** A driver whose connections are recorded; `failing` makes listen reject. */
 function fakeDriver() {
